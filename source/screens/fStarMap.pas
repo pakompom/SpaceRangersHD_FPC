@@ -481,34 +481,14 @@ end;
 procedure TfStarMap.ApplySpaceZoom(Scale: Double);
 var
   Control: TObjectGI;
-  Size, Center: TPoint;
-
-  procedure FitBackground(const Name: WideString);
-  var
-    Background: TObjectGI;
-  begin
-    Background := GetByName(Name);
-    Background.DisplayScale := Scale;
-    // These layers project their own parallax; they do not use world scrolling.
-    Background.SetPosition(Classes.Point(Center.X - MapControls.AbsolutePosition.X, Center.Y - MapControls.AbsolutePosition.Y));
-    Background.SetOrigin(Center);
-    Background.SetSize(Size);
-    Background.UpdateAbsolutePosition;
-    Background.UpdateSubtreeHitBounds;
-  end;
-
 begin
   if MapControls = nil then
     Exit;
   if not HardwareRenderingEnabled then
     Scale := 1;
+  // StarField and SpaceImg keep their viewport geometry and project camera
+  // movement as parallax. Only world-positioned children follow camera zoom.
   MapControls.ChildWorldScale := Scale;
-  Size := Classes.Point(Ceil(GameScreenWidth / Scale), Ceil(GameScreenHeight / Scale));
-  Center := Classes.Point(Round(MapControls.AbsolutePosition.X / Scale), Round(MapControls.AbsolutePosition.Y / Scale));
-  FitBackground('StarField');
-  FitBackground('SpaceImg');
-  StarField.MarkViewDirty;
-  (GetByName('SpaceImg') as TSpaceImgGI).ProjectImages;
   Control := MapControls.FirstChild;
   while Control <> nil do
   begin
