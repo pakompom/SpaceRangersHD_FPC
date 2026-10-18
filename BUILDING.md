@@ -47,7 +47,7 @@ enabled; compiler and runtime caches live in `.local/fpc/<cpu>-<system>/`.
 | macOS | `.local/<profile>/Space Rangers HD.app` |
 | Windows 32 / 64 bit | `.local/win32-i386/<profile>/bin/` / `.local/win64-x86_64/<profile>/bin/` |
 | Browser | `.local/wasm/<profile>/bin/` |
-| Android | `.local/android-arm64/<profile>/Rangers.apk` |
+| Android | `.local/android-<arch>/<profile>/Rangers.apk` |
 | iOS / simulator | `.local/<target>-<cpu>/<profile>/SpaceRangersHD.app` |
 | Switch | `.local/switch-aarch64/<profile>/bin/Rangers.nro` |
 
@@ -92,12 +92,15 @@ Saves are stored in this browser. Use `--port` to select a different server port
 ## Android
 
 Requires JDK 17+, Android SDK platform 35, build-tools 35+ and NDK r28+.
-Build on macOS or x86_64 Linux for ARM64 devices running Android 8.0+.
+Build on macOS or x86_64 Linux for ARM64 or ARMv7 devices running Android 8.0+.
 Set `ANDROID_HOME`, `ANDROID_NDK_HOME` or `JAVA_HOME` to override tool locations.
 
 ```sh
 ./tools/build.py --target=android
 ```
+
+ARM64 is the default; add `--android-arch=arm32` to build for ARMv7 with NEON.
+Both architectures use the same application ID and signing key.
 
 Install the APK, copy your game folder to the device, and choose **Select game
 folder** in the launcher. Keep `build/android-signing/` to sign updates with the

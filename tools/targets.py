@@ -24,6 +24,9 @@ def add_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--release", action="store_true", help="Select the optimized build.")
     parser.add_argument("--lto", action="store_true", help="Select LLVM link-time optimization.")
     parser.add_argument(
+        "--android-arch", choices=("arm64", "arm32"), help="Android CPU; defaults to arm64."
+    )
+    parser.add_argument(
         "--simulator-arch",
         choices=("arm64", "x86_64"),
         help="Simulator CPU; defaults to the host CPU.",
@@ -59,12 +62,17 @@ class BuildConfig:
     lto: bool = False
     root: Path = ROOT
     simulator_arch: str | None = None
+    android_arch: str | None = None
 
     def __post_init__(self) -> None:
         if self.target not in TARGETS:
             raise ValueError(f"Unsupported target: {self.target}")
         if self.target == "switch" and self.lto:
             raise ValueError("Switch currently links native ELF objects; omit --lto.")
+        if self.android_arch is not None and (
+            self.target != "android" or self.android_arch not in ("arm64", "arm32")
+        ):
+            raise ValueError("--android-arch requires --target=android and arm64 or arm32.")
         if self.simulator_arch is not None and (
             self.target != "ios-simulator" or self.simulator_arch not in ("arm64", "x86_64")
         ):
@@ -78,6 +86,8 @@ class BuildConfig:
             return "i386" if self.target == "win32" else "x86_64"
         if self.target == "wasm":
             return "wasm32"
+        if self.target == "android" and self.android_arch == "arm32":
+            return "arm"
         if self.target in ("android", "ios", "switch"):
             return "aarch64"
         if self.simulator_arch:
@@ -87,6 +97,18 @@ class BuildConfig:
     @property
     def ios_arch(self) -> str:
         return "arm64" if self.cpu == "aarch64" else self.cpu
+
+    @property
+    def android_abi(self) -> str:
+        return "armeabi-v7a" if self.cpu == "arm" else "arm64-v8a"
+
+    @property
+    def android_triple(self) -> str:
+        return "arm-linux-androideabi" if self.cpu == "arm" else "aarch64-linux-android"
+
+    @property
+    def android_clang_target(self) -> str:
+        return "armv7a-linux-androideabi" if self.cpu == "arm" else "aarch64-linux-android"
 
     @property
     def profile(self) -> str:
@@ -102,7 +124,7 @@ class BuildConfig:
         elif self.target == "wasm":
             directory /= "wasm"
         elif self.target == "android":
-            directory /= "android-arm64"
+            directory /= "android-arm32" if self.cpu == "arm" else "android-arm64"
         elif self.target == "switch":
             directory /= "switch-aarch64"
         elif self.target in ("ios", "ios-simulator"):

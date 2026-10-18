@@ -29,7 +29,11 @@ def main() -> None:
     args, game_options = parser.parse_known_args()
     try:
         config = BuildConfig(
-            args.target, args.release, args.lto, simulator_arch=args.simulator_arch
+            args.target,
+            args.release,
+            args.lto,
+            simulator_arch=args.simulator_arch,
+            android_arch=args.android_arch,
         )
     except ValueError as error:
         parser.error(str(error))

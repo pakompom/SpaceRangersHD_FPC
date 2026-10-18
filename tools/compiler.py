@@ -234,6 +234,7 @@ def compiler_target(plan: CompilerPlan) -> tuple[str, list[str]]:
     system = plan.system
     native = "ppcx64" if cpu == "x86_64" else "ppca64"
     cross = {
+        "arm": "ppcrossarm",
         "i386": "ppcross386",
         "x86_64": "ppcrossx64",
         "aarch64": "ppcrossa64",
@@ -404,6 +405,8 @@ def prepare_target_runtime(
     apple_mobile = target in ("ios", "ios-simulator")
     windows_host = plan.windows_host
     llvm_flags = (*llvm_options(toolchain / "clang" if toolchain else "clang"), f"-j{build_jobs()}")
+    if cpu == "arm":
+        llvm_flags += ("-CpARMV7A", "-CfVFPV3_D16", "-CaEABI", "-gw3")
     if target in ("linux", "android", "switch", "win32", "win64"):
         llvm_flags += ("-Aclang-llvm",)
     if cpu == "x86_64":
@@ -454,7 +457,7 @@ def prepare_target_runtime(
     elif target == "android":
         options += ["-Cg", "-XP", f"-FD{toolchain}"]
         target_flags = [
-            "CPU_TARGET=aarch64",
+            f"CPU_TARGET={cpu}",
             "OS_TARGET=android",
             "BINUTILSPREFIX=",
             f"CROSSBINDIR={toolchain}",
@@ -516,10 +519,10 @@ def prepare_target_runtime(
                         name,
                         [
                             toolchain / "clang",
-                            f"--target=aarch64-linux-android{ANDROID_MIN_API}",
+                            f"--target={config.android_clang_target}{ANDROID_MIN_API}",
                             "-x",
                             "assembler",
-                            "-Wa,-defsym,CPU64=1",
+                            *(["-Wa,-defsym,CPU64=1"] if cpu == "aarch64" else []),
                             "-c",
                             source / f"rtl/android/{name}.as",
                             "-o",

@@ -1,4 +1,4 @@
-"""Build, package, and verify the ARM64 Android application."""
+"""Build, package, and verify the Android application."""
 
 import json
 import os
@@ -119,10 +119,10 @@ def ndk_toolchain(ndk: Path) -> Path:
     return toolchain
 
 
-def cmake_options(ndk: Path, prefix: Path) -> list[str]:
+def cmake_options(ndk: Path, prefix: Path, config: BuildConfig) -> list[str]:
     return [
         f"-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake",
-        "-DANDROID_ABI=arm64-v8a",
+        f"-DANDROID_ABI={config.android_abi}",
         f"-DANDROID_PLATFORM=android-{ANDROID_MIN_API}",
         "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
         "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
@@ -144,28 +144,28 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
     require_tool("ninja")
     compiler, flags = prepare_compiler(config, toolchain / "bin")
     prefix = config.work / "dependencies/prefix"
-    build_codecs(config.work, cmake_options(ndk, prefix), rebuild)
+    build_codecs(config.work, cmake_options(ndk, prefix, config), rebuild)
     native = build_okgf(
         config.work,
         config.release,
-        *cmake_options(ndk, prefix),
+        *cmake_options(ndk, prefix, config),
         "-DBUILD_SHARED_LIBS=ON",
         rebuild=rebuild,
         jobs=build_jobs(),
     )
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
-    syslibs = toolchain / "sysroot/usr/lib/aarch64-linux-android"
+    syslibs = toolchain / "sysroot/usr/lib" / config.android_triple
     # NDK r23+ supplies compiler-rt and libunwind instead of libgcc.
     builtins = Path(
         output(
             str(toolchain / "bin/clang"),
-            f"--target=aarch64-linux-android{ANDROID_MIN_API}",
+            f"--target={config.android_clang_target}{ANDROID_MIN_API}",
             "--print-libgcc-file-name",
         )
     )
-    unwind = builtins.parent / "aarch64/libunwind.a"
+    unwind = builtins.parent / config.cpu / "libunwind.a"
     if not unwind.is_file():
-        raise FileNotFoundError(f"NDK ARM64 unwinder is missing: {unwind}")
+        raise FileNotFoundError(f"NDK {config.android_abi} unwinder is missing: {unwind}")
     libraries = [
         native / "libokgf.so",
         native / "libSDL2.so",
@@ -188,7 +188,7 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
     return package_android(config, native, ndk)
 
 
-def verify_library(library: Path, readelf: Path) -> None:
+def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
     """Check the library going into the APK using the NDK's ELF reader."""
     info = json.loads(
         output(
@@ -202,8 +202,11 @@ def verify_library(library: Path, readelf: Path) -> None:
         )
     )[0]
     summary, header = info["FileSummary"], info["ElfHeader"]
-    if summary["Format"] != "elf64-littleaarch64" or not header["Type"].startswith("SharedObject"):
-        raise RuntimeError(f"{library.name}: expected an ARM64 Android shared library")
+    expected_format = "elf32-littlearm" if config.cpu == "arm" else "elf64-littleaarch64"
+    if summary["Format"] != expected_format or not header["Type"].startswith("SharedObject"):
+        raise RuntimeError(
+            f"{library.name}: expected an {config.android_abi} Android shared library"
+        )
     segments = [entry["ProgramHeader"] for entry in info["ProgramHeaders"]]
     loads = [entry for entry in segments if entry["Type"]["Name"] == "PT_LOAD"]
     if not loads or any(
@@ -222,10 +225,12 @@ def verify_library(library: Path, readelf: Path) -> None:
             raise RuntimeError(
                 f"{library.name}: RELRO protection ends within a {ANDROID_PAGE_SIZE // 1024} KiB page"
             )
+    # LLVM uses ARM EHABI on ARM32 and DWARF unwinding on ARM64.
+    unwind_segment = "PT_ARM_EXIDX" if config.cpu == "arm" else "PT_GNU_EH_FRAME"
     if library.name == "libRangers.so" and not any(
-        entry["Type"]["Name"] == "PT_GNU_EH_FRAME" and entry["MemSize"] for entry in segments
+        entry["Type"]["Name"] == unwind_segment and entry["MemSize"] for entry in segments
     ):
-        raise RuntimeError("libRangers.so needs PT_GNU_EH_FRAME for exception handling")
+        raise RuntimeError(f"libRangers.so needs {unwind_segment} for exception handling")
     needed = set(info["NeededLibraries"])
     missing = needed - LIBRARIES.keys() - SYSTEM_LIBRARIES
     if missing:
@@ -246,7 +251,7 @@ def verify_library(library: Path, readelf: Path) -> None:
     if re.search(r"\b(?:TEXTREL|RPATH|RUNPATH)\b", dynamic):
         raise RuntimeError(f"{library.name}: unexpected text relocations or runtime search path")
     print(
-        f"Verified {library.name}: ARM64, {ANDROID_PAGE_SIZE // 1024} KiB pages, exports and dependencies.",
+        f"Verified {library.name}: {config.android_abi}, {ANDROID_PAGE_SIZE // 1024} KiB pages, exports and dependencies.",
         flush=True,
     )
 
@@ -365,8 +370,8 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
                         f"strip-{library.stem}",
                         [llvm / "llvm-strip", "--strip-unneeded", packaged],
                     )
-                verify_library(packaged, llvm / "llvm-readelf")
-                archive.write(packaged, "lib/arm64-v8a/" + library.name)
+                verify_library(packaged, llvm / "llvm-readelf", config)
+                archive.write(packaged, f"lib/{config.android_abi}/" + library.name)
             for name, path in licenses.items():
                 archive.write(path, "assets/licenses/" + name)
     aligned = work / "aligned.apk"
@@ -433,9 +438,11 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
         names = archive.namelist()
         if len(names) != len(set(names)):
             raise RuntimeError("APK contains duplicate entries")
-        expected = {f"lib/arm64-v8a/{name}" for name in LIBRARIES}
+        expected = {f"lib/{config.android_abi}/{name}" for name in LIBRARIES}
         if {name for name in names if name.startswith("lib/")} != expected:
-            raise RuntimeError("APK does not contain exactly the required ARM64 libraries")
+            raise RuntimeError(
+                f"APK does not contain exactly the required {config.android_abi} libraries"
+            )
         if not {"classes.dex", "AndroidManifest.xml", "resources.arsc"} <= set(names):
             raise RuntimeError("APK is missing its application metadata")
     if config.release:
