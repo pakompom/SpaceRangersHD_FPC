@@ -25,6 +25,9 @@ It is not affiliated with the game's developers or publisher.
 - Selected fixes adapted from
   [giantplaceholder/spacerangershd-fpc-fixes](https://github.com/giantplaceholder/spacerangershd-fpc-fixes),
   under its [MIT license](licenses/spacerangershd-fpc-fixes.txt).
+- Selected fixes adapted from
+  [rushellxyz/SpaceRangersHD_FPC](https://github.com/rushellxyz/SpaceRangersHD_FPC),
+  under the same [MIT license](LICENSE).
 
 The recovered game and third-party sources retain their original terms; they
 are not covered by this project’s MIT license. Third-party source retains its
