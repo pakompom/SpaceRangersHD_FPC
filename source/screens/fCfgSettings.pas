@@ -2001,21 +2001,11 @@ begin
     RestartNeeded := True;
   end;
   Index := GetOptionValue('Resolution');
-  if SelectedGameDisplayMode <> Index then
-  begin
-    if GameDisplayModes[Index].Width = 0 then
-    begin
-      if (GameDisplayModes[SelectedGameDisplayMode].Width <> DesktopDisplayMode.Width)
-          or (GameDisplayModes[SelectedGameDisplayMode].Height <> DesktopDisplayMode.Height) then
-        RestartNeeded := True;
-    end
-    else if (GameDisplayModes[Index].Width <> GameDisplayModes[SelectedGameDisplayMode].Width)
-        or (GameDisplayModes[Index].Height <> GameDisplayModes[SelectedGameDisplayMode].Height) then
-      RestartNeeded := True;
-    SelectedGameDisplayMode := Index;
-  end;
   if Index >= 0 then
   begin
+    // Auto must follow future display changes even when it matches the current size.
+    if SelectedGameDisplayMode <> Index then
+      RestartNeeded := True;
     Text := WideString(IntToStr(GameDisplayModes[Index].Width) + ',' + IntToStr(GameDisplayModes[Index].Height));
     if RequestedRefreshRate > 0 then
       Text := Text + ',' + WideString(IntToStr(RequestedRefreshRate));
@@ -2034,7 +2024,11 @@ begin
   end;
   if not GameWindowIsFullscreenOnly and (Boolean(GetOptionValue('Window')) <> WindowedModeRequested) then
   begin
-    ResetNeeded := True;
+    // Desktop Auto and the available resolutions depend on the new client area.
+    if GameWindowUsesRenderResolution then
+      ResetNeeded := True
+    else
+      RestartNeeded := True;
     WindowedModeRequested := Boolean(GetOptionValue('Window'));
     UserSettingsConfig.SetOrAddParam('Window', BoolToWideString(WindowedModeRequested));
   end;
