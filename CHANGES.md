@@ -140,6 +140,12 @@ are omitted.
   presents a cleared frame so Wayland can map the surface. Runtime reinitialization
   refreshes the detected display mode; canvas settings show the resolved dimensions for
   Auto resolution.
+- **Desktop resolution and window sizing.** Resolution selects the logical game
+  canvas; SDL scales that canvas to the window's backing pixels. Desktop choices
+  and Auto use the current monitor's screen coordinates and usable client area.
+  Oversized saved layouts are resolved before building controls and render buffers,
+  and saved window positions are kept on screen. Retina density does not halve
+  the window or double the game layout.
 - **Frame pacing and device resets.** `source/ui/GI_MessageLoop.pas` lets SDL
   vsync/browser callbacks pace presentation without the extra legacy delays, and
   measures FPS from submitted frames. `platform/GameGraphics.pas` recreates textures

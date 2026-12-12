@@ -3832,8 +3832,8 @@ begin
     end
     else
     begin
-      Bounds.Left := SDL_WINDOWPOS_CENTERED;
-      Bounds.Top := SDL_WINDOWPOS_CENTERED;
+      Bounds.Left := SDL_WINDOWPOS_CENTERED or GameDisplayIndex;
+      Bounds.Top := Bounds.Left;
     end;
     Bounds.Right := Bounds.Left + Width;
     Bounds.Bottom := Bounds.Top + Height;
@@ -3855,6 +3855,8 @@ begin
   begin
     SDL_SetWindowPosition(GameSDLWindow, Bounds.Left, Bounds.Top);
     SDL_SetWindowBordered(GameSDLWindow, Ord(Style <> $10000000));
+    // A saved position may target another monitor or lie outside today's desktop.
+    FitGameWindowToDesktop;
   end;
 end;
 
@@ -4458,10 +4460,40 @@ var
   SmallestArea: Integer;
   Modes: TBlockParEC;
   Mode: TDisplayModeGR;
+  DesktopSize: TPoint;
+  HasDesktopSize, DesktopModeListed: Boolean;
+
+  procedure AddGameMode(const Choice: TDisplayModeGR);
+  begin
+    GameDisplayModes[GameDisplayModeCount] := Choice;
+    if (Choice.Width = DesktopDisplayMode.Width) and (Choice.Height = DesktopDisplayMode.Height) then
+      DesktopModeListed := True;
+    if (SmallestArea < 0) or (Integer(Choice.Width * Choice.Height) < SmallestArea) then
+    begin
+      SmallestArea := Choice.Width * Choice.Height;
+      SmallestGameDisplayMode := GameDisplayModeCount;
+    end;
+    if (Choice.Width = Cardinal(GameScreenWidth)) and (Choice.Height = Cardinal(GameScreenHeight)) then
+      SelectedGameDisplayMode := GameDisplayModeCount;
+    if GameDisplayModeCount > 0 then
+      AvailableResolutions := AvailableResolutions + ', ';
+    AvailableResolutions := AvailableResolutions + SysUtils.IntToStr(Int64(Choice.Width)) + 'x' + SysUtils.IntToStr(Int64(Choice.Height));
+    Inc(GameDisplayModeCount);
+  end;
+
 begin
   // Refresh after display changes or a runtime restart; the previous mode list
   // does not imply that the desktop or browser viewport still has the same size.
   Direct3D.GetAdapterDisplayMode(D3DADAPTER_DEFAULT, DesktopDisplayMode);
+  // SDL display modes include exclusive fullscreen sizes. This port presents
+  // into a window or the current desktop, so its canvas must use that desktop's
+  // coordinate space. Retina backing pixels do not enlarge the game layout.
+  HasDesktopSize := GetGameDesktopLayoutSize(WindowedModeRequested, DesktopSize.X, DesktopSize.Y);
+  if HasDesktopSize then
+  begin
+    DesktopDisplayMode.Width := DesktopSize.X;
+    DesktopDisplayMode.Height := DesktopSize.Y;
+  end;
   FillChar(Mode, SizeOf(Mode), 0);
   GameDisplayModeCount := 0;
   SelectedGameDisplayMode := -1;
@@ -4506,6 +4538,11 @@ begin
     GameScreenHeight := DesktopDisplayMode.Height;
     UseDesktopDisplayMode := True;
   end;
+  if HasDesktopSize then
+  begin
+    GameScreenWidth := Min(GameScreenWidth, Integer(DesktopDisplayMode.Width));
+    GameScreenHeight := Min(GameScreenHeight, Integer(DesktopDisplayMode.Height));
+  end;
   UseAutomaticRobotDisplayMode := False;
   if (RobotSettings.ScreenWidth < 1024) or (RobotSettings.ScreenHeight < 720) then
     UseAutomaticRobotDisplayMode := True;
@@ -4524,10 +4561,10 @@ begin
         Modes.SetOrAddParam(ModeKey, WideString(SysUtils.IntToStr(Int64(Mode.RefreshRate)) + ',' + SysUtils.IntToStr(Index)));
     end;
   end;
-  GameDisplayModeCount := Modes.GetParamCount;
   RobotDisplayModeCount := Modes.GetParamCount;
-  SetLength(GameDisplayModes, GameDisplayModeCount + 2);
+  SetLength(GameDisplayModes, Modes.GetParamCount + 3);
   SetLength(RobotDisplayModes, RobotDisplayModeCount + 2);
+  DesktopModeListed := False;
   LogGameMessage(
       gllInfo,
       'renderer',
@@ -4543,21 +4580,16 @@ begin
         SysUtils.StrToInt(AnsiString(ExtractDelimitedPartW(ModeKey, 1, ','))),
         Mode
     );
-    GameDisplayModes[Index] := Mode;
     RobotDisplayModes[Index] := Mode;
-    if (SmallestArea < 0) or (Integer(Mode.Width * Mode.Height) < SmallestArea) then
-    begin
-      SmallestArea := Mode.Width * Mode.Height;
-      SmallestGameDisplayMode := Index;
-    end;
-    if (Mode.Width = Cardinal(GameScreenWidth)) and (Mode.Height = Cardinal(GameScreenHeight)) then
-      SelectedGameDisplayMode := Index;
     if (Cardinal(RobotSettings.ScreenWidth) = Mode.Width) and (Cardinal(RobotSettings.ScreenHeight) = Mode.Height) then
       SelectedRobotDisplayMode := Index;
-    if Index > 0 then
-      AvailableResolutions := AvailableResolutions + ', ';
-    AvailableResolutions := AvailableResolutions + SysUtils.IntToStr(Int64(Mode.Width)) + 'x' + SysUtils.IntToStr(Int64(Mode.Height));
+    if HasDesktopSize and ((Mode.Width < 1024) or (Mode.Width > DesktopDisplayMode.Width) or (Mode.Height > DesktopDisplayMode.Height)) then
+      Continue;
+    AddGameMode(Mode);
   end;
+  // The usable client area need not be an exclusive display mode.
+  if HasDesktopSize and not DesktopModeListed then
+    AddGameMode(DesktopDisplayMode);
   Modes.Free;
   if AvailableResolutions <> '' then
     LogGameMessage(gllInfo, 'renderer', 'Available resolutions: ' + AvailableResolutions);
@@ -4721,6 +4753,7 @@ var
   DeviceFlags: Cardinal;
   Identifier: TD3DAdapterIdentifier9;
   Caps: TD3DCaps9;
+  DesktopSize: TPoint;
 begin
   FreeScreenRenderBuffers;
   WindowedModeRequested := False;
@@ -4794,6 +4827,15 @@ begin
     EnumerateAndSelectDisplayModes;
     PreparePresentationParameters;
     ApplyMainWindowGeometry;
+    // The final monitor and window borders are known only after placement.
+    // Resolve the canvas before allocating render buffers and controls.
+    if GetGameDesktopLayoutSize(WindowedModeRequested, DesktopSize.X, DesktopSize.Y)
+        and ((DesktopDisplayMode.Width <> Cardinal(DesktopSize.X)) or (DesktopDisplayMode.Height <> Cardinal(DesktopSize.Y))) then
+    begin
+      EnumerateAndSelectDisplayModes;
+      PreparePresentationParameters;
+      ApplyMainWindowGeometry;
+    end;
     if Direct3DDevice = nil then
     begin
       DeviceFlags := 0;
@@ -5166,12 +5208,15 @@ function ApplyPendingDisplayChange: Boolean;
 var
   Mode: TDisplayModeGR;
   Loop: TMessageLoopGI;
-  HudSize: TPoint;
+  HudSize, DesktopSize: TPoint;
+  HasDesktopSize, DesktopLayoutTooLarge: Boolean;
 begin
   Result := False;
   if not PendingDisplayChange then
     Exit;
-  if not UseDesktopDisplayMode and not GameUiLayoutChangePending then
+  HasDesktopSize := GetGameDesktopLayoutSize(WindowedModeRequested, DesktopSize.X, DesktopSize.Y);
+  DesktopLayoutTooLarge := HasDesktopSize and ((NormalGameLayoutSize.X > DesktopSize.X) or (NormalGameLayoutSize.Y > DesktopSize.Y));
+  if not UseDesktopDisplayMode and not GameUiLayoutChangePending and not DesktopLayoutTooLarge then
   begin
     PendingDisplayChange := False;
     Exit;
@@ -5180,6 +5225,16 @@ begin
     Exit;
   if Direct3D.GetAdapterDisplayMode(D3DADAPTER_DEFAULT, Mode) <> 0 then
     Exit;
+  if HasDesktopSize then
+  begin
+    Mode.Width := DesktopSize.X;
+    Mode.Height := DesktopSize.Y;
+    if not UseDesktopDisplayMode then
+    begin
+      Mode.Width := Min(Mode.Width, Cardinal(NormalGameLayoutSize.X));
+      Mode.Height := Min(Mode.Height, Cardinal(NormalGameLayoutSize.Y));
+    end;
+  end;
   HudSize := MobileHudSizeForLayout(Classes.Point(Mode.Width, Mode.Height));
   if (Mode.Width = Cardinal(NormalGameLayoutSize.X))
       and (Mode.Height = Cardinal(NormalGameLayoutSize.Y))
@@ -5246,7 +5301,7 @@ begin
     if MessageLoopStack <> nil then
       for Index := 0 to MessageLoopStack.Count - 1 do
         TMessageLoopGI(MessageLoopStack[Index]).CancelPointerInput;
-    if (Message = WM_GAME_DISPLAY_CHANGED) and GameWindowUsesNativeRaster then
+    if Message = WM_GAME_DISPLAY_CHANGED then
     begin
       PendingDisplayChange := True;
       LastDisplayChangeTick := GameTickCount;

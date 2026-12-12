@@ -767,16 +767,13 @@ begin
     TestCooperativeLevel;
   GameGraphicsTransform := GameGraphicsIdentityTransform;
   Move(Parameters, Params, SizeOf(Params));
-  // Direct3D accepts zero back-buffer dimensions in windowed mode and takes
-  // the client size. The game sets that size before creating/resetting the device.
-  // Browser and Android surfaces resize independently of the requested layout.
+  // A zero back-buffer dimension retains the configured logical canvas.
+  // Window points can differ from pixels, and fitting a window to the desktop
+  // must not change the game's layout during a device reset.
   if Params.Windowed and ((Params.BackBufferWidth = 0) or (Params.BackBufferHeight = 0)) then
   begin
     Require(GameSDLWindow <> nil, 'window for automatic back-buffer size');
-    if GameWindowUsesRenderResolution then
-      GetGameWindowLogicalSize(WindowWidth, WindowHeight)
-    else
-      SDL_GetWindowSize(GameSDLWindow, WindowWidth, WindowHeight);
+    GetGameWindowLogicalSize(WindowWidth, WindowHeight);
     if Params.BackBufferWidth = 0 then
       Params.BackBufferWidth := WindowWidth;
     if Params.BackBufferHeight = 0 then
@@ -1441,7 +1438,7 @@ var
   Scale: Double;
 begin
   Value := Default(TSDL_DisplayMode);
-  Result := SDL_GetCurrentDisplayMode(0, Value);
+  Result := SDL_GetCurrentDisplayMode(GameDisplayIndex, Value);
   if GameWindowIsFullscreenOnly then
   begin
     GetGameAutomaticLayoutSize(1024, 768, Width, Height);
@@ -1588,7 +1585,7 @@ begin
     BuildRenderModes;
     Exit(Length(RenderModes));
   end;
-  Result := Max(0, SDL_GetNumDisplayModes(0));
+  Result := Max(0, SDL_GetNumDisplayModes(GameDisplayIndex));
 end;
 function TSDLGraphics.EnumAdapterModes(Adapter, Format, Mode: Cardinal; out DisplayMode): LongInt;
 var
@@ -1603,7 +1600,7 @@ begin
     Result := 0;
   end
   else
-    Result := SDL_GetDisplayMode(0, Mode, Value);
+    Result := SDL_GetDisplayMode(GameDisplayIndex, Mode, Value);
   if Result = 0 then
   begin
     Data[0] := Value.W;
