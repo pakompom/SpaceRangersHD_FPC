@@ -56,6 +56,8 @@ procedure GetGameWindowLogicalSize(out Width, Height: Integer);
 function GetGameWindowPixelScale: Single;
 function GetGameDisplayMetrics: TGameDisplayMetrics;
 function GetGamePresentationRect(Width, Height: Integer): TRect;
+// Use the same display snapshot for native overlay bounds and scaled UI.
+function GetGameUiPresentation: TGamePresentation;
 function GetGameMobileUiScale(DpPerSourcePixel: Single = 1): Single;
 procedure GetGameAutomaticLayoutSize(MinWidth, MinHeight: Integer; out Width, Height: Integer);
 procedure OpenGameWindow(Width, Height: Integer; Windowed, VSync: Boolean);
@@ -543,6 +545,11 @@ begin
   Result := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight).PixelScale;
 end;
 
+function GetGameUiPresentation: TGamePresentation;
+begin
+  Result := CalculateGamePresentation(UiDisplayMetrics, LogicalWidth, LogicalHeight);
+end;
+
 function GetGameMobileUiScale(DpPerSourcePixel: Single): Single;
 var
   Scale: Double;
@@ -554,7 +561,7 @@ begin
   begin
     Scale := 1;
     if (LogicalWidth > 0) and (LogicalHeight > 0) then
-      Scale := CalculateGamePresentation(UiDisplayMetrics, LogicalWidth, LogicalHeight).PixelScale;
+      Scale := GetGameUiPresentation.PixelScale;
     Result := UiDisplayMetrics.Density * DpPerSourcePixel / Scale;
   end;
 end;

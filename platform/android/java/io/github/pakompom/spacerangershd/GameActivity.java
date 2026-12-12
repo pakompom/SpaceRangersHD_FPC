@@ -160,10 +160,14 @@ public final class GameActivity extends SDLActivity {
         position.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         position.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         mLayout.addView(tools, position);
-        Button toggle = new Button(this);
-        toggle.setText(textContext.getString(R.string.controls_title));
-        toggle.setAlpha(.4f);
-        tools.addView(toggle);
+        // Keep the tap target inside the corner reserved by MobileControlsInset,
+        // regardless of the translated title or Android's font size.
+        int size = Math.round(48 * getResources().getDisplayMetrics().density);
+        ImageButton toggle = new ImageButton(this);
+        toggle.setImageResource(R.drawable.ic_controls);
+        toggle.setContentDescription(textContext.getString(R.string.controls_title));
+        toggle.setBackgroundColor(0x9918202a);
+        tools.addView(toggle, size, size);
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(0xee18202a);

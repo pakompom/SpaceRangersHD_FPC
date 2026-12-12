@@ -447,11 +447,35 @@ begin
   FitMobileLayout;
 end;
 
+function ArcadeControlInsets: TPoint;
+var
+  Presentation: TGamePresentation;
+  Width, Height: Integer;
+  TouchUnit, X, Y: Double;
+begin
+  Result := Classes.Point(0, 0);
+  if not GameWindowIsMobile then
+    Exit;
+  Presentation := GetGameUiPresentation;
+  Width := Presentation.Metrics.OutputSize.X;
+  Height := Presentation.Metrics.OutputSize.Y;
+  if (Width <= 0) or (Height <= 0) then
+    Exit;
+  // Match ArcadeControls.layoutControls: both corners need 164 dp across,
+  // but the fire buttons only need 76 dp vertically. Add the 16 dp inset
+  // and 1 dp outline, then discount any letterboxing around the game.
+  TouchUnit := Min(Presentation.Metrics.Density, Min(Height / 400, Width / 360));
+  Presentation.OutputToLogical(Ceil(181 * TouchUnit) + 1, Height - Ceil(93 * TouchUnit) - 1, X, Y);
+  Result.X := Max(0, Ceil(X));
+  Result.Y := Max(0, Ceil(GameScreenHeight - Y));
+end;
+
 procedure TfAB.FitMobileLayout;
 var
   Panel, Help: TObjectGI;
-  Scale, WeaponScale: Single;
-  Margin, WeaponTop, TouchBand, ControlsBottom: Integer;
+  Scale, WeaponScale, CenterScale: Single;
+  Margin, WeaponLeft, WeaponTop, ControlsBottom, LeftInset, RightInset: Integer;
+  TouchInset: TPoint;
   FirstButton, LastButton: TObjectGI;
 
   procedure Anchor(Control: TObjectGI; X, Y: Integer);
@@ -479,28 +503,38 @@ begin
   Panel := GetByName('PanelWeapon');
   FitMobileControl(Panel, Classes.Rect(Margin, Margin, GameScreenWidth - Margin, GameScreenHeight - Margin), MobileHudScale * 0.8, 0.76);
   Scale := Panel.DisplayScale;
-  WeaponScale := Scale;
-  WeaponTop := GameScreenHeight - Margin - Ceil(Panel.ClientSize.Y * Scale);
-  Anchor(Panel, (GameScreenWidth - Round(Panel.ClientSize.X * Scale)) div 2, WeaponTop);
-  TouchBand := Ceil(GameScreenHeight * 0.45);
-  MobileShipStatusBottom := Floor(GameScreenHeight * 0.72) - Margin;
+  TouchInset := ArcadeControlInsets;
+  // Decorative ends can overlap the corner controls. Use the local button
+  // geometry even when the panel is inactive and its hit bounds are stale.
   FirstButton := WeaponButtons[0];
   LastButton := GetByName('ButShip');
-  if (FirstButton.LogicalToScreenPoint(FirstButton.HitTestBounds.TopLeft).X < TouchBand)
-      or (LastButton.LogicalToScreenPoint(LastButton.HitTestBounds.BottomRight).X > GameScreenWidth - TouchBand) then
+  LeftInset := Panel.OriginPoint.X + FirstButton.LocalPosition.X - FirstButton.OriginPoint.X;
+  RightInset := Panel.ClientSize.X - Panel.OriginPoint.X - LastButton.LocalPosition.X + LastButton.OriginPoint.X - LastButton.ClientSize.X;
+  CenterScale := (GameScreenWidth - 2 * (TouchInset.X + Margin)) / Max(1, Panel.ClientSize.X - 2 * Min(LeftInset, RightInset));
+  // Prefer a small reduction to moving the strip into the play area.
+  WeaponTop := GameScreenHeight - Margin;
+  if CenterScale >= Scale * 0.85 then
   begin
-    // On narrower displays, retain large targets above the corner controls.
-    Dec(WeaponTop, TouchBand);
-    Anchor(Panel, (GameScreenWidth - Round(Panel.ClientSize.X * Scale)) div 2, WeaponTop);
-    MobileShipStatusBottom := Min(MobileShipStatusBottom, WeaponTop - Margin);
+    Scale := Min(Scale, CenterScale);
+    WeaponLeft := (GameScreenWidth - Round(Panel.ClientSize.X * Scale)) div 2;
+  end
+  else
+  begin
+    // On narrow screens fit beside the stick, just above the fire buttons.
+    Scale := Min(Scale, (GameScreenWidth - TouchInset.X - Margin * 2) / Max(1, Panel.ClientSize.X - LeftInset));
+    WeaponLeft := TouchInset.X + Margin - Round(LeftInset * Scale);
+    Dec(WeaponTop, TouchInset.Y);
   end;
+  WeaponScale := Scale;
+  Dec(WeaponTop, Ceil(Panel.ClientSize.Y * Scale));
+  Anchor(Panel, WeaponLeft, WeaponTop);
+  MobileShipStatusBottom := Min(Floor(GameScreenHeight * 0.72), WeaponTop) - Margin;
 
   // Keep the larger status controls separate from the weapon strip. Reserve
   // the right side for ship portraits and health rings, above the fire buttons.
   Panel := GetByName('PRight');
   Help := GetByName('LHelp');
-  // The Android Controls toggle occupies the upper-left corner (about 48 dp).
-  ControlsBottom := Ceil(56 * GetGameMobileUiScale);
+  ControlsBottom := MobileControlsInset;
   Scale :=
       Min(
           MobileHudScale,

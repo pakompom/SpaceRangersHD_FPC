@@ -5531,7 +5531,11 @@ begin
   if ApplyEffects then
   begin
     if BackgroundShade then
-      AuxRenderBuffer.AdjustBrightness(-50);
+      // Separate floating mobile panels from text on the screen beneath.
+      if GameMobileUiEnabled then
+        AuxRenderBuffer.AdjustBrightness(-70)
+      else
+        AuxRenderBuffer.AdjustBrightness(-50);
     if BackgroundGrayscale then
       AuxRenderBuffer.ConvertToGrayscale;
   end;

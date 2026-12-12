@@ -263,6 +263,7 @@ begin
       end;
     end;
   end;
+  MainPanel.FitContent(GetByName('ButFormClose').Parent);
   (GetByName('PM_EndTurn') as TGraphButtonGI).UpCallback := EndTurnClicked;
   (GetByName('PM_Ship') as TGraphButtonGI).UpCallback := ShipClicked;
   InfoPanel := GetByName('PanelInfo') as TPanelScrollBarGI;

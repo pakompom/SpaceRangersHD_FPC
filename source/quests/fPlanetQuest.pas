@@ -1367,7 +1367,7 @@ var
     Top := Ceil((Frame.Top + Insets.Top) / Double(MobileTextScale)) + Padding;
     // Leave room for the Android Controls toggle above the first story line.
     if Story then
-      Top := Max(Top, Ceil(56 * GetGameMobileUiScale / MobileTextScale));
+      Top := Max(Top, Ceil(MobileControlsInset / MobileTextScale));
     Right := Floor((Frame.Right - Insets.Right) / Double(MobileTextScale)) - Padding;
     Bottom := Floor((Frame.Bottom - Insets.Bottom) / Double(MobileTextScale)) - Padding;
     if MeasureWidthOnly then
@@ -1412,7 +1412,7 @@ begin
   Window.SetActive(HasStats);
   MobileStatsToggle.SetActive(False);
   (GetByName('QuestPanel') as TPanelGI).SetActive(not MobileStatsExpanded);
-  ExpandedStatsBounds := Rect(12, Max(12, Ceil(56 * GetGameMobileUiScale)), GameScreenWidth - 12, MobileSidebarBounds.Bottom);
+  ExpandedStatsBounds := Rect(12, Max(12, MobileControlsInset), GameScreenWidth - 12, MobileSidebarBounds.Bottom);
   StatsBounds := MobileSidebarBounds;
   if MobileStatsExpanded then
     StatsBounds := ExpandedStatsBounds;

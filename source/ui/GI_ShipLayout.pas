@@ -10,7 +10,8 @@ uses
 
 // Called once after each fresh ship control tree has been loaded. This prepares
 // replacement artwork and reparents controls; it is not a repeatable relayout.
-procedure PrepareMobileShipInventory(Screen: TMessageLoopGI; const Bounds: TRect; StorageCount, HoldColumns, HoldRows: Integer);
+procedure PrepareMobileShipInventory(Screen: TMessageLoopGI; StorageCount, HoldColumns, HoldRows: Integer);
+procedure PlaceMobileShipInventory(Screen: TMessageLoopGI; const Bounds: TRect; ShowStorage, ShowDestroyer: Boolean);
 
 implementation
 
@@ -41,14 +42,116 @@ begin
   Result := ScaledChildPosition(AbsolutePosition, LocalPosition, ContentScale);
 end;
 
-procedure PrepareMobileShipInventory(Screen: TMessageLoopGI; const Bounds: TRect; StorageCount, HoldColumns, HoldRows: Integer);
+procedure PlaceMobileShipInventory(Screen: TMessageLoopGI; const Bounds: TRect; ShowStorage, ShowDestroyer: Boolean);
+const
+  Gap = 12;
 var
-  Service, Storage, StorageClip, Body, Grid, Child, Next: TObjectGI;
+  Service, Storage, Body, Bridge: TObjectGI;
+  BodyPosition, ServiceSize, StorageSize: TPoint;
+  Width, Height, BodyWidth, Left, Top, SideHeight, SideTop, SideWidth, DrawerWidth, Inset, RowWidth: Integer;
+  ScaleBody, ScaleService, ScaleStorage, MaxService, MaxStorage, RowFit, StackFit, Fit: Single;
+
+  function RowTop(X, PanelHeight: Integer): Integer;
+  begin
+    if X >= Bounds.Left + Inset then
+      Result := Bounds.Top + Gap + (Height - PanelHeight) div 2
+    else
+      Result := SideTop + (SideHeight - PanelHeight) div 2;
+  end;
+
+begin
+  Service := Screen.GetByName('SC_Panel');
+  Storage := Screen.GetByName('MobileStorage');
+  Service.SetActive(ShowStorage);
+  Storage.SetActive(ShowStorage);
+  Body := Screen.GetByName('UsePanel').Parent;
+  BodyPosition := Body.LocalPosition;
+  // Keep the slide-out Use action clear of storage. Only the destroyer
+  // needs the extra panel beyond the pilot and cargo artwork on the right.
+  BodyWidth := Body.ClientSize.X;
+  if not ShowDestroyer then
+    Dec(BodyWidth, Screen.GetByName('PanelDestr').ClientSize.X);
+  Width := Bounds.Right - Bounds.Left - 2 * Gap;
+  Height := Bounds.Bottom - Bounds.Top - 2 * Gap;
+  Inset := EnsureRange(MobileControlsInset, Gap, Height div 2);
+  ScaleBody := Min(GetGameMobileUiScale, Height / Body.ClientSize.Y);
+  if ShowStorage then
+  begin
+    // Leave room for Android's Controls button above the left column.
+    SideTop := Bounds.Top + Inset;
+    SideHeight := Bounds.Bottom - Gap - SideTop;
+    MaxService := Min(GetGameMobileUiScale(0.9), Height / Service.ClientSize.Y);
+    MaxStorage := Min(GetGameMobileUiScale(1.15), Height / Storage.ClientSize.Y);
+    ScaleService := Min(MaxService, SideHeight / Service.ClientSize.Y);
+    ScaleStorage := Min(MaxStorage, SideHeight / Storage.ClientSize.Y);
+    // Use a single column when the extra height lets all three panels
+    // stay larger than they would in a row.
+    RowFit :=
+        Min(1, (Width - 2 * Gap) / (Service.ClientSize.X * ScaleService + Storage.ClientSize.X * ScaleStorage + BodyWidth * ScaleBody));
+    StackFit :=
+        Min(1, (Width - Gap) / (Max(Service.ClientSize.X * ScaleService, Storage.ClientSize.X * ScaleStorage) + BodyWidth * ScaleBody));
+    StackFit := Min(StackFit, (SideHeight - Gap) / (Service.ClientSize.Y * ScaleService + Storage.ClientSize.Y * ScaleStorage));
+    Fit := Max(RowFit, StackFit);
+    ScaleService := ScaleService * Fit;
+    ScaleStorage := ScaleStorage * Fit;
+    // On wide screens storage clears the toggle even at the left margin.
+    // Grow the service panel too if the entire row fits beside the toggle.
+    if (RowFit = 1) and (Round(Service.ClientSize.X * ScaleService) + 2 * Gap >= Inset) then
+    begin
+      RowWidth := Width - 2 * Gap - Ceil(BodyWidth * ScaleBody);
+      ScaleStorage := Min(MaxStorage, (RowWidth - Round(Service.ClientSize.X * ScaleService)) / Storage.ClientSize.X);
+      if RowWidth - 2 * (Inset - Gap) >= Round(Storage.ClientSize.X * ScaleStorage) + Round(Service.ClientSize.X * MaxService) then
+        ScaleService := MaxService;
+    end;
+    ServiceSize := Point(Round(Service.ClientSize.X * ScaleService), Round(Service.ClientSize.Y * ScaleService));
+    StorageSize := Point(Round(Storage.ClientSize.X * ScaleStorage), Round(Storage.ClientSize.Y * ScaleStorage));
+    if StackFit > RowFit then
+      SideWidth := Max(ServiceSize.X, StorageSize.X)
+    else
+      SideWidth := ServiceSize.X + Gap + StorageSize.X;
+    ScaleBody := Min(ScaleBody, (Width - SideWidth - Gap) / BodyWidth);
+    Left := Bounds.Left + Gap + (Width - SideWidth - Gap - Round(BodyWidth * ScaleBody)) div 2;
+    if StackFit > RowFit then
+    begin
+      Top := SideTop + (SideHeight - ServiceSize.Y - Gap - StorageSize.Y) div 2;
+      PlaceControlAtScreen(Service, Point(Left + (SideWidth - ServiceSize.X) div 2, Top), ScaleService);
+      Inc(Top, ServiceSize.Y + Gap);
+      PlaceControlAtScreen(Storage, Point(Left + (SideWidth - StorageSize.X) div 2, Top), ScaleStorage);
+    end
+    else
+    begin
+      PlaceControlAtScreen(Service, Point(Left, RowTop(Left, ServiceSize.Y)), ScaleService);
+      PlaceControlAtScreen(Storage, Point(Left + ServiceSize.X + Gap, RowTop(Left + ServiceSize.X + Gap, StorageSize.Y)), ScaleStorage);
+    end;
+    Inc(Left, SideWidth + Gap);
+  end
+  else
+  begin
+    // Center the ship in flight. Only the drawer can safely extend under
+    // the Controls button since it opens halfway down the screen.
+    DrawerWidth := Screen.GetByName('PanelRight').Parent.LocalPosition.X;
+    ScaleBody := Min(ScaleBody, Min(Width / BodyWidth, (Width + Gap - Inset) / (BodyWidth - DrawerWidth)));
+    Left := Max(Gap, Inset - Round(DrawerWidth * ScaleBody));
+    Left := Bounds.Left + Max(Left, Gap + (Width - Round((BodyWidth + DrawerWidth) * ScaleBody)) div 2);
+  end;
+  Top := Bounds.Top + Gap + (Height - Round(Body.ClientSize.Y * ScaleBody)) div 2;
+  PlaceControlAtScreen(Body, Point(Left, Top), ScaleBody);
+  // The capital-ship bridge button is a sibling of the equipment panel.
+  Bridge := Screen.GetByName('CustomBridgeInto');
+  Bridge.DisplayScale := Body.DisplayScale;
+  Bridge.SetPosition(
+      Point(Bridge.LocalPosition.X - BodyPosition.X + Body.LocalPosition.X, Bridge.LocalPosition.Y - BodyPosition.Y + Body.LocalPosition.Y)
+  );
+end;
+
+procedure PrepareMobileShipInventory(Screen: TMessageLoopGI; StorageCount, HoldColumns, HoldRows: Integer);
+var
+  Service, Storage, StorageClip, Grid, Child, Next: TObjectGI;
   StorageImage, HoldImage: TImageGI;
   Source: TGraphBufGR;
-  ScaleService, ScaleStorage, ScaleBody, Fit, CellScale: Single;
-  Gap, Top, Height, RemovedHeight, Width, Left, I, X, Y, CellWidth, CellHeight: Integer;
-  GridPosition, GridSize, OriginalGridSize, BodyPosition: TPoint;
+  CellScale: Single;
+  Height, RemovedHeight, I, X, Y, CellWidth, CellHeight: Integer;
+  GridPosition, GridSize, OriginalGridSize: TPoint;
   ScaledGrid: TScaledContentsPanelGI;
   Cell: TRect;
 
@@ -144,10 +247,7 @@ begin
   Service := Screen.GetByName('SC_Panel');
   Storage := Screen.GetByName('SC_Storage_Panel');
   StorageClip := Storage.Parent;
-  Body := Screen.GetByName('UsePanel').Parent;
-  BodyPosition := Body.LocalPosition;
-  // Put storage beside the service controls. Their former vertical stack was
-  // already taller than the usable screen before any mobile enlargement.
+  // Let the service and storage panels move independently.
   StorageClip.Reparent(Service.Parent);
   StorageClip.SetDepth(Service.Depth);
   StorageClip.SetName('MobileStorage');
@@ -199,33 +299,6 @@ begin
       end;
       Child := Next;
     end;
-
-    Gap := 12;
-    Top := Bounds.Top + Ceil(GetGameMobileUiScale(56));
-    Height := Bounds.Bottom - Bounds.Top - Gap * 2;
-    ScaleService := Min(GetGameMobileUiScale(0.9), (Bounds.Bottom - Top - Gap) / 318);
-    ScaleStorage := Min(GetGameMobileUiScale(1.15), Height / Storage.ClientSize.Y);
-    ScaleBody := Min(1, Height / Body.ClientSize.Y);
-    // The body's first 100 source pixels are the hidden edge of its sliding
-    // panels. Its visible equipment begins there and stays beside storage.
-    Width := Round(Service.ClientSize.X * ScaleService + Storage.ClientSize.X * ScaleStorage + (Body.ClientSize.X - 100) * ScaleBody);
-    Fit := Min(1, (Bounds.Right - Bounds.Left - 4 * Gap) / Width);
-    ScaleService := ScaleService * Fit;
-    ScaleStorage := ScaleStorage * Fit;
-    ScaleBody := ScaleBody * Fit;
-    Left := Bounds.Left + Gap;
-    PlaceControlAtScreen(Service, Point(Left, Top), ScaleService);
-    Inc(Left, Round(Service.ClientSize.X * ScaleService) + Gap);
-    PlaceControlAtScreen(StorageClip, Point(Left, Bounds.Top + Gap), ScaleStorage);
-    Inc(Left, Round(Storage.ClientSize.X * ScaleStorage) + Gap);
-    PlaceControlAtScreen(Body, Point(Left - Round(100 * ScaleBody), Bounds.Top + Gap), ScaleBody);
-    // The capital-ship bridge button is a sibling of the equipment panel.
-    Child := Screen.GetByName('CustomBridgeInto');
-    Child.DisplayScale := ScaleBody;
-    Child.SetPosition(
-        Point(Child.LocalPosition.X - BodyPosition.X + Body.LocalPosition.X, Child.LocalPosition.Y - BodyPosition.Y + Body.LocalPosition.Y)
-    );
-    Screen.RootUiObject.UpdateAbsolutePosition;
 
     Grid := Screen.GetByName('PanelItemRH');
     GridPosition := Grid.LocalPosition;

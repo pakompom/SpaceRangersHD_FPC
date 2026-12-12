@@ -1106,7 +1106,7 @@ begin
   end;
   SelfSkillPointColor := GetStyleColorGI('Ship.ExpPointsToSpendOnSelf', 45, 105, 124);
   OtherSkillPointColor := GetStyleColorGI('Ship.ExpPointsToSpendOnOther', 180, 60, 60);
-  PrepareMobileShipInventory(Self, MainPanel.ContentBounds, StorageVisibleCount, RemoteHoldColumns, RemoteHoldRows);
+  PrepareMobileShipInventory(Self, StorageVisibleCount, RemoteHoldColumns, RemoteHoldRows);
   if GameMobileUiEnabled then
     StoragePanelRestTop := 0;
 end;
@@ -1158,6 +1158,13 @@ begin
     MainPanel.Hide
   else
     MainPanel.Show;
+  if GameMobileUiEnabled then
+    PlaceMobileShipInventory(
+        Self,
+        MainPanel.ContentBounds,
+        CanUseLocalStorage,
+        (GetPlayer = PlayerHoldShip) and (GetPlayer.GetHull.CapitalShip = 1)
+    );
   for I := 0 to PlayerHoldShip.Inventory.Count - 1 do
   begin
     Item := PlayerHoldShip.Inventory[I];
@@ -1589,12 +1596,10 @@ begin
       Control.SetActive(False);
   end;
   RefreshLoadEquippedRocketsButton;
-  GetByName('SC_Panel').SetActive(CanUseLocalStorage);
   if GameMobileUiEnabled then
-  begin
-    GetByName('MobileStorage').SetActive(CanUseLocalStorage);
-    StorageDownClicked(nil);
-  end;
+    StorageDownClicked(nil)
+  else
+    GetByName('SC_Panel').SetActive(CanUseLocalStorage);
   CustomCursorEnabled := True;
   UpdateActionCursor(ReopenRequested);
   SetCursorActive(True);

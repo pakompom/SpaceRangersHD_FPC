@@ -9,7 +9,7 @@
   <string name="launcher_export">Export saves</string>
   <string name="launcher_export_filename" translatable="false">SpaceRangersHD-saves-%1$s.zip</string>
   <string name="launcher_import_help">You need your own copy of the game. Copy its installation folder from your computer to this device, then select it. The files are copied into app storage. After import, the app no longer needs the original folder. The optional Mods folder is imported too.</string>
-  <string name="launcher_help">Drag with two fingers to move the camera in space. Open Controls in the corner for the keyboard and extra buttons. Android Back works as Esc.\n\nUninstalling the app or clearing its storage deletes your saves. Export them first. Exports also include logs.\n\nExit the game before importing, restoring or exporting files. Use Restore saves to load an archive made by Export saves.</string>
+  <string name="launcher_help">Drag with two fingers to move the camera in space. Tap the gamepad in the top left corner for the keyboard and extra buttons. Android Back works as Esc.\n\nUninstalling the app or clearing its storage deletes your saves. Export them first. Exports also include logs.\n\nExit the game before importing, restoring or exporting files. Use Restore saves to load an archive made by Export saves.</string>
   <string name="launcher_ready">Game files installed. Ready to play.</string>
   <string name="launcher_select_folder">Select a game folder to get started.</string>
   <string name="launcher_importing">Importing game files… Keep this screen open.</string>

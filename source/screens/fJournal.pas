@@ -115,6 +115,7 @@ begin
     with FindByNameRecursive('ButFormClose').Parent do
       SetPosition(Types.Point(LocalPosition.X + ExtraScreenWidth div 2, LocalPosition.Y + MainPanel.VerticalContentOffset));
   end;
+  MainPanel.FitContent(GetByName('ButFormClose').Parent);
   InfoPanel := GetByName('PanelInfo') as TPanelScrollBarGI;
 end;
 

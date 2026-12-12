@@ -133,7 +133,8 @@ begin
   Scratch.FillPixels(0);
   // Keep the rounded header, the centre separator and the lower bezel.
   // Only plain strips repeat; the original corners are never stretched.
-  Scratch.DrawNinePatch(0, 0, Width, TextBottom, Frame, Rect(0, 0, Frame.Width, 430), Rect(190, 54, 190, 42));
+  // The curved top corners and silver side caps extend through row 165.
+  Scratch.DrawNinePatch(0, 0, Width, TextBottom, Frame, Rect(0, 0, Frame.Width, 430), Rect(190, 172, 190, 42));
   Scratch.DrawNinePatch(0, TextBottom, Width, Height - TextBottom, Frame, Rect(0, 430, Frame.Width, Frame.Height), Rect(190, 32, 190, 52));
   GraphBuf.BlendRect32(Point(0, 0), Scratch, Rect(0, 0, Width, Height));
   SetSize(Point(Width, Height));
@@ -177,7 +178,7 @@ end;
 procedure LayoutMobileDialogue(TalkPanel: TObjectGI; const Bounds: TRect);
 var
   Scale: Single;
-  Width, Height, PanelLeft, PanelTop: Integer;
+  Width, Height, PanelLeft, PanelTop, TextTop, Inset: Integer;
   Child: TObjectGI;
   TextPanel, ChoicePanel: TPanelScrollBarGI;
   Artwork: TDialogueArtworkGI;
@@ -199,6 +200,7 @@ begin
   Scale := Min(GetGameMobileUiScale(1.05), (Bounds.Bottom - PanelTop - 8) / 460);
   Scale := Min(Scale, (Bounds.Right - Bounds.Left - 24) / (2 * Width));
   Height := Min(620, Floor((Bounds.Bottom - PanelTop - 8) / Scale));
+  PanelTop := Bounds.Top + (Bounds.Bottom - Bounds.Top - Round(Height * Scale)) div 2;
   PanelLeft := Max(Bounds.Left + 12, (Bounds.Left + Bounds.Right) div 2 - Round(Width * Scale) - 42);
   PlaceControlAtScreen(TalkPanel, Point(PanelLeft, PanelTop), Scale);
   TalkPanel.SetSize(Point(Width, Height));
@@ -216,8 +218,12 @@ begin
   Artwork.SetName('MobileDialogueArtwork');
   Artwork.SetDepth(FrameDepth);
 
-  // Leave the first story line below Android's Controls toggle.
-  TextPanel.SetPosition(Point(25, Max(55, Ceil((56 * GetGameMobileUiScale - PanelTop) / Scale))));
+  // A wide screen can put the whole text column beside the Controls button.
+  TextTop := 55;
+  Inset := MobileControlsInset;
+  if PanelLeft + 25 * Scale < Inset then
+    TextTop := Max(TextTop, Ceil((Inset - PanelTop) / Scale));
+  TextPanel.SetPosition(Point(25, TextTop));
   TextPanel.SetSize(Point(Width - 66, 1));
   PrepareScroll(TextPanel);
   PrepareScroll(ChoicePanel);

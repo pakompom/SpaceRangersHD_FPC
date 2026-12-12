@@ -190,7 +190,11 @@ begin
     SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
     FindByNameRecursive('BGBuf').SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
     with FindByNameRecursive('ButExit').Parent do
-      SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, LocalPosition.Y + MainPanel.VerticalContentOffset));
+      // The map also supplies the save preview in unscaled coordinates.
+      if GameMobileUiEnabled and HardwareRenderingEnabled then
+        SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, Max(0, (MainPanel.ContentBounds.Bottom - ClientSize.Y) div 2)))
+      else
+        SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, LocalPosition.Y + MainPanel.VerticalContentOffset));
   end;
   with GetByName('MainPanel') do
   begin

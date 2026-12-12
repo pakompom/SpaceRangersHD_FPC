@@ -135,6 +135,7 @@ begin
     with FindByNameRecursive('ButClose').Parent do
       SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, LocalPosition.Y + MainPanel.VerticalContentOffset));
   end;
+  MainPanel.FitContent(GetByName('ButClose').Parent);
   RewardWindow := GetByName('RewardWnd') as TWindowGI;
   (GetByName('ButClose') as TGraphButtonGI).UpCallback := CloseClicked;
   GetByName('MainPanel').KeyDownCallback := KeyDown;

@@ -64,6 +64,7 @@ function ScaledChildPosition(const ParentPosition, ChildPosition: TPoint; Relati
 function ControlViewportBounds(Control: TObjectGI): TRect;
 function ControlIntersectsViewport(Control: TObjectGI; Margin: Single = 0): Boolean;
 
+function MobileControlsInset: Integer;
 procedure FitMobileControl(Control: TObjectGI; const Bounds: TRect; MaximumScale: Single = 0; PreferredDpScale: Single = 1);
 
 procedure BreakUiMessage;
@@ -417,6 +418,22 @@ begin
             or (Cardinal(GameScreenWidth) * (1 + Margin) < Left * Scale)
             or (Cardinal(GameScreenHeight) * -Margin > Bottom * Scale)
             or (Cardinal(GameScreenHeight) * (1 + Margin) < Top * Scale));
+end;
+
+function MobileControlsInset: Integer;
+var
+  Presentation: TGamePresentation;
+  Edge: Double;
+begin
+  // GameActivity.createTools places a 48 dp square in the top left corner.
+  // Leave another 8 dp between it and adjacent touch targets.
+  Result := 0;
+  if not GameWindowIsMobile then
+    Exit;
+  Presentation := GetGameUiPresentation;
+  Edge := 56 * Presentation.Metrics.Density;
+  if (Presentation.OutputRect.Left < Edge) and (Presentation.OutputRect.Top < Edge) then
+    Result := Ceil(Edge / Presentation.PixelScale);
 end;
 
 procedure FitMobileControl(Control: TObjectGI; const Bounds: TRect; MaximumScale: Single; PreferredDpScale: Single);
