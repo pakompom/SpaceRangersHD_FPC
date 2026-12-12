@@ -841,15 +841,18 @@ var
   NextBuffer, Buffer: TSoundBuffer;
 begin
   Lock.Enter;
-  NextBuffer := FirstBuffer;
-  while NextBuffer <> nil do
-  begin
-    Buffer := NextBuffer;
-    NextBuffer := NextBuffer.Next;
-    if (Buffer.Controller = nil) and not Buffer.Streaming and Buffer.IsPlaying then
-      RemoveBuffer(Buffer);
+  try
+    NextBuffer := FirstBuffer;
+    while NextBuffer <> nil do
+    begin
+      Buffer := NextBuffer;
+      NextBuffer := NextBuffer.Next;
+      if (Buffer.Controller = nil) and not Buffer.Streaming and Buffer.IsPlaying then
+        RemoveBuffer(Buffer);
+    end;
+  finally
+    Lock.Leave;
   end;
-  Lock.Leave;
 end;
 
 function TSoundControl.AddBuffer: TSoundBuffer;
