@@ -324,3 +324,5 @@ Applying the setting reloads the interface.
   `DISABLE_AUTOSEARCH` there, or pass the same symbols with FPC's `-d` option, to
   omit either integration. Disabled or unsupported imports report an unavailable
   library; they never fall back to the original DLL.
+- **Quest images.** The mod loader accepts flat CacheData files such as
+  ZeaQuestEnch's image list alongside the usual packaged format.
