@@ -3887,9 +3887,9 @@ var
       LogGameMessage(gllWarning, 'config', 'Configuration file contains no entries: ' + FileName);
   end;
 
-  procedure LoadCacheDatConfig(Root: TDataEC; FileName: WideString; ModCache: Boolean);
+  procedure LoadCacheDatConfig(Root: TDataEC; FileName: WideString);
   begin
-    Root.LoadFromEncryptedDatFile(FileName, ModCache);
+    Root.LoadFromEncryptedDatFile(FileName);
     if Root.IsEmpty then
       LogGameMessage(gllWarning, 'config', 'Configuration file contains no entries: ' + FileName);
   end;
@@ -3952,7 +3952,7 @@ begin
   if DumpLoadedConfig then
     LanguageDataConfig.SaveTextFile('Lang.txt', False, True);
   CacheDataRoot := TDataEC.Create;
-  LoadCacheDatConfig(CacheDataRoot, 'CFG\CacheData.dat', False);
+  LoadCacheDatConfig(CacheDataRoot, 'CFG\CacheData.dat');
   Index := 0;
   if not SkipModsOnReload then
   begin
@@ -3964,7 +3964,7 @@ begin
       begin
         HasOverrides := True;
         Data := TDataEC.Create;
-        LoadCacheDatConfig(Data, 'Mods\' + ModPath + 'CFG\CacheData.dat', True);
+        LoadCacheDatConfig(Data, 'Mods\' + ModPath + 'CFG\CacheData.dat');
         CacheDataRoot.MergeFrom(Data);
         Data.Free;
       end;

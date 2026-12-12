@@ -330,5 +330,3 @@ Applying the setting reloads the interface.
   one, uncomment its switch in `source/mods/NativeMods.inc` or pass it with
   FPC's `-d` option. The switches are `DISABLE_UTILITY_FUNCTIONS_PACK`,
   `DISABLE_AUTOSEARCH` and `DISABLE_FEM_AGENT`.
-- **Quest images.** The mod loader accepts flat CacheData files such as
-  ZeaQuestEnch's image list alongside the usual packaged format.

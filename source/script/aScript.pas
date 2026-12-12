@@ -4549,14 +4549,16 @@ var
 begin
   Name := ExtractDelimitedPartW(Cell.AsString, 1, ',');
 {$IFDEF NATIVE_SCRIPT_MODS}
-  Signature := '';
-  if (DefinitionBlock <> nil) and (DefinitionBlock.CountParams(Name) > 0) then
+  if DefinitionBlock.CountParams(Name) > 0 then
+  begin
     Signature := DefinitionBlock.GetParam(Name);
-  ExportName := Name;
-  if Signature <> '' then
-    ExportName := ExtractDelimitedPartW(Signature, 1, ',');
-  if InitNativeScriptFunction(Cell, ModuleHandle, ExportName, Signature) then
-    Exit;
+    if CountDelimitedPartsW(Signature, ',') >= 2 then
+    begin
+      ExportName := ExtractDelimitedPartW(Signature, 1, ',');
+      if InitNativeScriptFunction(Cell, ModuleHandle, ExportName, Signature) then
+        Exit;
+    end;
+  end;
 {$ENDIF}
   raise EScriptImportError.Create('Library function not found: ' + LibraryName + '.' + Name);
 end;
@@ -4567,13 +4569,6 @@ var
   Name: WideString;
   Cell: TVarEC;
 begin
-{$IFDEF NATIVE_SCRIPT_MODS}
-  if DefinitionBlock = nil then
-  begin
-    InitAllNativeScriptFunctions(Scope, ModuleHandle);
-    Exit;
-  end;
-{$ENDIF}
   Count := DefinitionBlock.GetParamCount;
   for I := 0 to Count - 1 do
   begin
@@ -4616,14 +4611,9 @@ var
     Definition := nil;
     if GameDataConfig <> nil then
       Definition := GameDataConfig.FindBlockByPath('ScriptLibs.' + Name);
-    if Definition = nil then
-{$IFDEF NATIVE_SCRIPT_MODS}
-      Module := LoadNativeScriptLibrary(Name)
-{$ELSE}
-      Module := 0
-{$ENDIF}
-    else
-      Module := LoadScriptLibrary(Definition.GetParam('Path'));
+    if (Definition = nil) or (Definition.CountParams('Path') = 0) then
+      raise EScriptImportError.Create('Library unavailable: ' + Name);
+    Module := LoadScriptLibrary(Definition.GetParam('Path'));
     if Module = 0 then
       raise EScriptImportError.Create('Library unavailable: ' + Name);
     Result := TLibraryHandler.Create(Name, Module, Definition);
