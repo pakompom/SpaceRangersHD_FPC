@@ -40,19 +40,26 @@ type
     MaximumSpeed: Single;
     CurrentStar: TStar;
     OwnerShip: TShip;
-    Target: TObject;
+  private
+    FTarget: TObject;
+    procedure SetTarget(Value: TObject);
+  public
     PreviousTarget: TObject;
     ShotIndex: Integer;
     TurnDirection: Single;
     SourceHeading: Single;
     FlightTicks: Integer;
     DestroyQueued: Boolean;
+  private
+    MayCollideWithMissile: Boolean;
+  public
     FilmObject: TEFilmObj;
     SavedTargetKind: TMissileTargetKind;
     SavedPreviousTargetKind: TMissileTargetKind;
     LastTargetPosition: TPointF;
     LastTargetDistance: Single;
     OvershootTicks: Integer;
+    property Target: TObject read FTarget write SetTarget;
     procedure SaveToBuffer(Buffer: TBufEC); virtual;
     procedure LoadFromBuffer(Buffer: TBufEC; World: TGalaxy); virtual;
     function GetGraphSuffix: WideString; virtual;
@@ -153,6 +160,19 @@ begin
       CurrentStar.Missiles.Delete(Index);
   end;
   inherited Destroy;
+end;
+
+procedure TMissile.SetTarget(Value: TObject);
+begin
+  FTarget := Value;
+  // Mark both ends for the lifetime of the missiles. Retargeting can only
+  // cause an extra scan. Never inspect the old target as star teardown frees
+  // items before missiles.
+  if Value is TMissile then
+  begin
+    MayCollideWithMissile := True;
+    TMissile(Value).MayCollideWithMissile := True;
+  end;
 end;
 
 procedure TMissile.InitializeShot(Star: TStar; OwnerShip: TShip; Weapon: TWeapon; Target: TObject; ShotIndex: Integer);
@@ -447,10 +467,11 @@ begin
   CurrentStar := TStar(Buffer.GetUInt32);
   OwnerShip := TShip(Buffer.GetUInt32);
   SavedTargetKind := TMissileTargetKind(Buffer.GetByte);
+  // Bypass SetTarget until ResolveLoadedReferences turns the ID into an object.
   if SavedTargetKind = mtkNone then
-    Target := nil
+    FTarget := nil
   else
-    Target := TObject(Buffer.GetUInt32);
+    FTarget := TObject(Buffer.GetUInt32);
   ShotIndex := Buffer.GetByte;
   FlightTicks := Buffer.GetInt32;
   SourceHeading := Buffer.GetSingle;
@@ -593,7 +614,7 @@ var
   I, J, VerticalSign: Integer;
   Asteroid: TAsteroid;
   Ship: TShip;
-  HasTarget: Boolean;
+  HasTarget, CheckAllShipRelations, HitsShip: Boolean;
   Item: TItem;
   DesiredSpeed, DistanceSquared: Single;
   Drop: PMovingDropItemEntry;
@@ -727,32 +748,35 @@ begin
     if RecordFilm then
       PrimaryFilm.SetObjectPosition(StepIndex, FilmObject, Position);
     Stage := 17;
-    for I := 0 to CurrentStar.Missiles.Count - 1 do
-    begin
-      Stage := 18;
-      OtherMissile := CurrentStar.Missiles[I];
-      if (OtherMissile <> Self)
-          and ((Target = OtherMissile) or (OtherMissile.Target = Self))
-          and SegmentIntersectsCircle(PreviousPosition, Position, OtherMissile.Position, 10) then
+    // Only targeted missile pairs can collide. Keep the original scan order
+    // when either direction exists, including targets assigned by scripts.
+    if MayCollideWithMissile then
+      for I := 0 to CurrentStar.Missiles.Count - 1 do
       begin
-        Stage := 19;
-        if RecordFilm then
+        Stage := 18;
+        OtherMissile := CurrentStar.Missiles[I];
+        if (OtherMissile <> Self)
+            and ((Target = OtherMissile) or (OtherMissile.Target = Self))
+            and SegmentIntersectsCircle(PreviousPosition, Position, OtherMissile.Position, 10) then
         begin
-          Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
-          EffectFilm := PrimaryFilm.AddObject(0, Effect);
-          PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
-          PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
-          PrimaryFilm.AttachObject(StepIndex, EffectFilm);
-          PrimaryFilm.DetachObject(StepIndex, FilmObject);
-          ReleaseSpaceObject(Graphic);
-          PrimaryFilm.DetachObject(StepIndex, OtherMissile.FilmObject);
-          ReleaseSpaceObject(OtherMissile.Graphic);
+          Stage := 19;
+          if RecordFilm then
+          begin
+            Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+            EffectFilm := PrimaryFilm.AddObject(0, Effect);
+            PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
+            PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
+            PrimaryFilm.AttachObject(StepIndex, EffectFilm);
+            PrimaryFilm.DetachObject(StepIndex, FilmObject);
+            ReleaseSpaceObject(Graphic);
+            PrimaryFilm.DetachObject(StepIndex, OtherMissile.FilmObject);
+            ReleaseSpaceObject(OtherMissile.Graphic);
+          end;
+          OtherMissile.DestroyQueued := True;
+          DestroyQueued := True;
+          Exit;
         end;
-        OtherMissile.DestroyQueued := True;
-        DestroyQueued := True;
-        Exit;
       end;
-    end;
     Stage := 20;
     for I := 0 to CurrentStar.Items.Count - 1 do
     begin
@@ -779,18 +803,28 @@ begin
       end;
     end;
     Stage := 24;
+    // Pirate relations can draw from the global RNG in chaotic mode.
+    // Preserve those draws even when the missile misses.
+    CheckAllShipRelations := (Galaxy <> nil) and Galaxy.IsChaoticRandomEnabled;
     for I := 0 to CurrentStar.Ships.Count - 1 do
     begin
       Stage := 25;
       Ship := CurrentStar.Ships[I];
       if not Ship.IsHullDestroyed and Ship.InNormalSpace then
       begin
-        if TryReturnToOwner(StepIndex, RecordFilm, PreviousPosition, Ship) then
-          Exit;
-        if (OwnerShip <> Ship) and ((Target = Ship) or (OwnerShip = nil) or (OwnerShip.GetRelationLevelToShip(Ship) = rlHostile)) then
+        if OwnerShip = Ship then
+        begin
+          if TryReturnToOwner(StepIndex, RecordFilm, PreviousPosition, Ship) then
+            Exit;
+          Continue;
+        end;
+        HitsShip := SegmentIntersectsCircle(PreviousPosition, Position, Ship.Position, 20);
+        if not HitsShip and not CheckAllShipRelations then
+          Continue;
+        if (Target = Ship) or (OwnerShip = nil) or (OwnerShip.GetRelationLevelToShip(Ship) = rlHostile) then
         begin
           Stage := 26;
-          if SegmentIntersectsCircle(PreviousPosition, Position, Ship.Position, 20) then
+          if HitsShip then
           begin
             Result := Ship;
             Exit;
