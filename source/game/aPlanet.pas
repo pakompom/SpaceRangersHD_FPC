@@ -2386,7 +2386,7 @@ begin
     Star := aGalaxy.Galaxy.Stars[i];
     if (Star.ControlFaction = sfDominators)
         and (CurrentStar.DominatorSeries = Star.DominatorSeries)
-        and (Star.Status.CustomFaction = '') then
+        and (Star.Status.HostileFaction = '') then
       Inc(SeriesStars);
   end;
   SeriesControl := System.Round(SeriesStars / aGalaxy.Galaxy.Stars.Count * 100);
@@ -2465,10 +2465,26 @@ begin
   Orbit.AngleDegrees := WrapHeadingDegrees(Orbit.AngleDegrees);
   if aGalaxy.Galaxy.SpecialSimulationMode <> 0 then
     Exit;
-  if (OwnerId <> oiUninhabited) and (CurrentStar.Status.CustomFaction <> '') then
+  if (OwnerId <> oiUninhabited) and (CurrentStar.Status.HostileFaction <> '') then
   begin
-    if NextRandomUnitFloat(RandomState) < 0.7 then
+    if CurrentStar.ControlFaction = sfDominators then
+    begin
+      if NextRandomUnitFloat(RandomState) < 0.7 then
+        AdvanceInventionProgress;
+      if NextRandomUnitFloat(RandomState) < 0.2 then
+        RefreshEquipmentShopInventory;
+    end
+    else
+    begin
+      if Population > CalculateBasePopulation then
+        Inc(Population, 300)
+      else
+        Inc(Population, Trunc(Population * 0.02));
+      UpdateMarketState;
+      Inc(Money, Trunc(Population * 0.001));
       AdvanceInventionProgress;
+      RefreshEquipmentShopInventory;
+    end;
     Exit;
   end;
   try
@@ -2725,7 +2741,7 @@ begin
           for I := 1 to Min(10, aGalaxy.Galaxy.Stars.Count - 1) do
           begin
             NearbyStar := CurrentStar.StarDistances[I].Star;
-            if (NearbyStar.ControlFaction = sfDominators) or (NearbyStar.Status.CustomFaction <> '') then
+            if (NearbyStar.ControlFaction = sfDominators) or (NearbyStar.Status.HostileFaction <> '') then
               Dec(N)
             else if NearbyStar.ControlFaction = sfCoalition then
               Inc(N, 2);
@@ -2876,7 +2892,7 @@ var
     for I := 1 to Min(10, aGalaxy.Galaxy.Stars.Count - 1) do
     begin
       Neighbor := Star.StarDistances[I].Star;
-      if (Neighbor.ControlFaction = sfDominators) or (Neighbor.Status.CustomFaction <> '') then
+      if (Neighbor.ControlFaction = sfDominators) or (Neighbor.Status.HostileFaction <> '') then
         Dec(Score)
       else if Neighbor.ControlFaction = sfCoalition then
         Inc(Score, 2);
@@ -2888,7 +2904,7 @@ var
   begin
     if TargetStar.ControlFaction = sfPirates then
     begin
-      if TargetStar.Status.CustomFaction <> '' then
+      if TargetStar.Status.HostileFaction <> '' then
       begin
         Action := 0;
         Exit;
@@ -2962,7 +2978,7 @@ var
       begin
         Dominion.FlyToStar := TargetStar;
         Dominion.FlyDate := aGalaxy.Galaxy.CurrentTurn + 10;
-        if (GetPlayer <> nil) and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0) and (TargetStar.Status.CustomFaction = '') then
+        if (GetPlayer <> nil) and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0) and (TargetStar.Status.HostileFaction = '') then
         begin
           Text := FormatText1(LocalizedText('Artefacts.ArtAnalyzer.AttackPirates'), TextHighlightColorTag, '<Star>', TargetStar.Name);
           if Text <> '' then
@@ -2989,7 +3005,7 @@ var
       Inc(Dispatched);
     end;
     if (Action = 4) and (Dispatched > 0) and (TargetStar.ControlFaction = sfCoalition) then
-      if (GetPlayer <> nil) and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0) and (TargetStar.Status.CustomFaction = '') then
+      if (GetPlayer <> nil) and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0) and (TargetStar.Status.HostileFaction = '') then
       begin
         Text := FormatText1(LocalizedText('Artefacts.ArtAnalyzer.AttackPirates'), TextHighlightColorTag, '<Star>', TargetStar.Name);
         if Text <> '' then
@@ -3039,7 +3055,7 @@ begin
     else
       NeighborLimit := 10;
     Inc(StarIndex);
-    if (SourceStar.ControlFaction <> sfPirates) or (SourceStar.Status.CustomFaction <> '') or (SourceStar.Battle <> 0) then
+    if (SourceStar.ControlFaction <> sfPirates) or (SourceStar.Status.HostileFaction <> '') or (SourceStar.Battle <> 0) then
       Continue;
     HasBlocker := False;
     OtherPirates := 0;
@@ -3114,7 +3130,7 @@ var
   begin
     Score := 0;
     for i := 1 to Min(10, aGalaxy.Galaxy.Stars.Count - 1) do
-      if Star.StarDistances[i].Star.Status.CustomFaction <> '' then
+      if Star.StarDistances[i].Star.Status.HostileFaction <> '' then
         Dec(Score)
       else
         case Star.StarDistances[i].Star.ControlFaction of
@@ -3147,7 +3163,7 @@ begin
   begin
     Star := aGalaxy.Galaxy.Stars[i];
     if (Star.ControlFaction <> sfCoalition)
-        or (Star.Status.CustomFaction <> '')
+        or (Star.Status.HostileFaction <> '')
         or (Star.Battle <> 0)
         or Star.NoComeKling
         or IsStarProtectedByScript(Star) then
@@ -3971,8 +3987,8 @@ begin
   end
   else if (CustomFaction <> '') and (OwnerId <> oiUninhabited) then
     Text := LocalizedText('Planet.' + CustomFaction + '.Info.TextAboutPlanet')
-  else if (CurrentStar.Status.CustomFaction <> '') and (OwnerId <> oiUninhabited) then
-    Text := LocalizedText('Planet.' + CurrentStar.Status.CustomFaction + '.Info.TextAboutPlanet')
+  else if (CurrentStar.Status.HostileFaction <> '') and (OwnerId <> oiUninhabited) then
+    Text := LocalizedText('Planet.' + CurrentStar.Status.HostileFaction + '.Info.TextAboutPlanet')
   else
     case OwnerId of
       oiMaloc..oiGaal, oiPirate: Text := LocalizedText('Planet.Civil.Info.TextAboutPlanet');
@@ -4023,8 +4039,8 @@ function TPlanet.GetFactionResourceName: WideString;
 begin
   if CustomFaction <> '' then
     Result := CustomFaction
-  else if CurrentStar.Status.CustomFaction <> '' then
-    Result := CurrentStar.Status.CustomFaction
+  else if CurrentStar.CustomFaction <> '' then
+    Result := CurrentStar.CustomFaction
   else if CurrentStar.ControlFaction = sfDominators then
     Result := aConst.DominatorSeriesNames[CurrentStar.DominatorSeries]
   else if IsMainPiratePlanet then
@@ -4912,10 +4928,10 @@ begin
     Exit;
   end;
   Result := 0;
-  if CurrentStar.Status.CustomFaction <> '' then
+  if CurrentStar.Status.HostileFaction <> '' then
   begin
     if TShip(Ship).ScriptShip <> nil then
-      if TScriptShip(TShip(Ship).ScriptShip).StateText = CurrentStar.Status.CustomFaction then
+      if TScriptShip(TShip(Ship).ScriptShip).StateText = CurrentStar.CustomFaction then
         Result := 100;
     Exit;
   end;
@@ -5943,7 +5959,7 @@ begin
           Continue;
         if Star.Constellation.Id = 20 then
           Continue;
-        if Star.Status.CustomFaction <> '' then
+        if Star.Status.HostileFaction <> '' then
           Continue;
         if Rules[RuleIndex].ToPlanetInCurStar <> gcAny then
         begin

@@ -2180,6 +2180,7 @@ function OwnerToFilmColor(OwnerId: TOwnerId): Cardinal;
 
 function CustomFactionToFilmColor(Faction: WideString): Cardinal;
 
+function LookupStarFactionColorTag(const Faction: WideString; ControlFaction: TStarFaction): WideString;
 function LookupNamedColorTag(Name: WideString): WideString;
 
 function GetCustomFactionPlanetIconNumber(Faction: WideString): Integer;
@@ -2546,6 +2547,22 @@ begin
       end;
     end;
   Result := OwnerToFilmColor(oiUninhabited);
+end;
+
+function LookupStarFactionColorTag(const Faction: WideString; ControlFaction: TStarFaction): WideString;
+var
+  Block: TBlockParEC;
+  Key, Text: WideString;
+begin
+  Block := GameDataConfig.GetBlock('Race').FindBlock('Color');
+  Key := Faction + IntToWideString(Ord(ControlFaction));
+  if (Block <> nil) and (Block.CountParamsByPath(Key) > 0) then
+  begin
+    Text := Block.GetParam(Key);
+    if CountDelimitedPartsW(Text, ',') >= 3 then
+      Exit('<color=' + Text + '>');
+  end;
+  Result := LookupNamedColorTag(Faction);
 end;
 
 function LookupNamedColorTag(Name: WideString): WideString;

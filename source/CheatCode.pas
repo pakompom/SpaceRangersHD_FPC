@@ -349,7 +349,7 @@ begin
     for StarIndex := 0 to Galaxy.Stars.Count - 1 do
     begin
       Star := Galaxy.Stars[StarIndex];
-      if not ((Star.ControlFaction = sfDominators) and (Star.Status.CustomFaction = '')) then
+      if not ((Star.ControlFaction = sfDominators) and (Star.Status.HostileFaction = '')) then
         Continue;
       PlanetIndex := -1;
       while True do
@@ -383,7 +383,7 @@ begin
     for StarIndex := 0 to Galaxy.Stars.Count - 1 do
     begin
       Star := Galaxy.Stars[StarIndex];
-      if not ((Star.ControlFaction = sfPirates) and (Star.Status.CustomFaction = '')) then
+      if not ((Star.ControlFaction = sfPirates) and (Star.Status.HostileFaction = '')) then
         Continue;
       PlanetIndex := -1;
       while True do
@@ -423,7 +423,7 @@ begin
     for StarIndex := 0 to Galaxy.Stars.Count - 1 do
     begin
       Star := Galaxy.Stars[StarIndex];
-      if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
         for PlanetIndex := 0 to Star.Planets.Count - 1 do
         begin
           Planet := Star.Planets[PlanetIndex];
@@ -454,7 +454,7 @@ begin
       if not ((Star.ControlFaction = sfDominators)
           and (Star.Battle = 0)
           and Galaxy.HasUnresolvedDominatorSeries([dsBlazer, dsKeller, dsTerron])
-          and (Star.Status.CustomFaction = '')) then
+          and (Star.Status.HostileFaction = '')) then
         Continue;
       Eligible := 0;
       for ShipIndex := 0 to Star.Ships.Count - 1 do
@@ -495,7 +495,7 @@ begin
     for DistanceIndex := 1 to Galaxy.Stars.Count - 1 do
     begin
       Star := GetPlayer.CurrentStar.StarDistances[DistanceIndex].Star;
-      if not ((Star.ControlFaction = sfPirates) and (Star.Battle = 0) and (Star.Status.CustomFaction = '')) then
+      if not ((Star.ControlFaction = sfPirates) and (Star.Battle = 0) and (Star.Status.HostileFaction = '')) then
         Continue;
       Eligible := 0;
       for ShipIndex := 0 to Star.Ships.Count - 1 do
@@ -1118,7 +1118,7 @@ begin
     for I := 0 to Galaxy.Stars.Count - 1 do
     begin
       Star := Galaxy.Stars[I];
-      if (Star.ControlFaction in [sfCoalition, sfPirates]) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction in [sfCoalition, sfPirates]) and (Star.Status.HostileFaction = '') then
       begin
         Attempts := 0;
         repeat

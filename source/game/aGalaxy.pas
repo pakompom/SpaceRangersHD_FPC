@@ -627,6 +627,7 @@ type
     Missiles: TObjectList;
     SystemProcessName: WideString;
     Status: TStarStatus;
+    CustomFaction: WideString;
     SafeRadius: Single;
     DamageRadius: Single;
     Reserved64: Integer;
@@ -662,6 +663,7 @@ type
     PlayerFilmPath: TSPath;
     MovementStepCount: Integer;
     MovementStepScale: Extended;
+    procedure SetCustomFaction(const Value: WideString);
     constructor Create;
     destructor Destroy; override;
     procedure GenerateSystemContents(TerronSystem: Boolean);
@@ -2968,7 +2970,7 @@ begin
           and Hole.Star1.IsConstellationVisible
           and (Hole.Star1.DaysSincePlayerVisit >= 30)
           and (Hole.Star1.ControlFaction <> sfDominators)
-          and (Hole.Star1.Status.CustomFaction = '') then
+          and (Hole.Star1.Status.HostileFaction = '') then
         Break;
     end;
     if j > 100 then
@@ -4682,6 +4684,17 @@ begin
   Buffer.AddIntegerValue(Distance);
 end;
 
+// SubFaction tags change the displayed allegiance while leaving normal
+// faction control in force. Only the full tag is stored in the save.
+procedure TStar.SetCustomFaction(const Value: WideString);
+begin
+  CustomFaction := Value;
+  if FindTextOffsetW(Value, 'SubFaction') = 0 then
+    Status.HostileFaction := ''
+  else
+    Status.HostileFaction := Value;
+end;
+
 constructor TStar.Create;
 begin
   inherited Create;
@@ -4727,6 +4740,7 @@ begin
     Entry.Payload := nil;
     FreeEC(Entry);
   end;
+  Status.HostileFaction := '';
   MovingDropItems.Free;
   MovingDropItems := nil;
   Items.Free;
@@ -5033,7 +5047,7 @@ begin
   Buffer.AddAnsiChar(AnsiChar(ControlFaction));
   Buffer.AddAnsiChar(AnsiChar(PreviousControlFaction));
   Buffer.AddAnsiChar(AnsiChar(DominatorSeries));
-  Buffer.AddWideStringZ(Status.CustomFaction);
+  Buffer.AddWideStringZ(CustomFaction);
   Buffer.AddSingle(SafeRadius);
   Buffer.AddSingle(DamageRadius);
   Buffer.AddWideChar(WideChar(Radius));
@@ -5193,9 +5207,9 @@ begin
     DominatorSeries := TDominatorSeries(Buffer.GetByte);
     Stage := 12;
     if LoadedSaveVersion >= 149 then
-      Status.CustomFaction := Buffer.ReadWideString
+      SetCustomFaction(Buffer.ReadWideString)
     else
-      Status.CustomFaction := '';
+      SetCustomFaction('');
     if LoadedSaveVersion = 149 then
       Buffer.GetByte;
     Stage := 13;
@@ -5620,7 +5634,7 @@ begin
   TrySetAchievementProgress('ASTEROID', GetPlayer.AchievementStats.AsteroidsDestroyed);
   if ControlFaction <> sfCoalition then
     Exit;
-  if Status.CustomFaction <> '' then
+  if Status.HostileFaction <> '' then
     Exit;
   if Battle <> 0 then
     Exit;
@@ -5897,7 +5911,7 @@ begin
               and Target.InHyperspace
               and (Target.OrderTarget is TStar)
               and ((Target.OrderTarget as TStar).ControlFaction = sfCoalition)
-              and ((Target.OrderTarget as TStar).Status.CustomFaction = '')
+              and ((Target.OrderTarget as TStar).Status.HostileFaction = '')
               and not IsStarProtectedByScript(Target.OrderTarget as TStar)
               and ((Galaxy.CurrentTurn > GalaxyWarmupTurns) or (GetPlayer.CurrentStar <> Target.OrderTarget))
               and (Galaxy.CurrentTurn mod 7 = 0) then
@@ -9030,7 +9044,7 @@ begin
   for Index := 0 to Stars.Count - 1 do
   begin
     Star := Stars[Index];
-    if (Star.Status.CustomFaction = '') and (Star.ControlFaction = Faction) then
+    if (Star.Status.HostileFaction = '') and (Star.ControlFaction = Faction) then
       Inc(Result);
   end;
 end;
@@ -9050,7 +9064,7 @@ begin
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Star.ControlFaction = sfDominators) and (Star.Status.CustomFaction = '') then
+    if (Star.ControlFaction = sfDominators) and (Star.Status.HostileFaction = '') then
     begin
       Inc(DominatorStars);
       if Star.DominatorSeries = Series then
@@ -9356,7 +9370,7 @@ begin
       for J := 1 to Galaxy.Stars.Count - 1 do
       begin
         Other := Star.StarDistances[J].Star;
-        if (Other.ControlFaction = FriendlyFaction) and (Other.Status.CustomFaction = '') then
+        if (Other.ControlFaction = FriendlyFaction) and (Other.Status.HostileFaction = '') then
           Inc(Weight, Star.StarDistances[J].Distance);
       end;
       if Origin <> nil then
@@ -10096,7 +10110,7 @@ begin
     for J := 0 to Constellation.Stars.Count - 1 do
     begin
       Star := Constellation.Stars[J];
-      if (Star.ControlFaction = sfDominators) or (Star.Status.CustomFaction <> '') then
+      if (Star.ControlFaction = sfDominators) or (Star.Status.HostileFaction <> '') then
         Hostile := True;
     end;
     if not Hostile then
@@ -10479,7 +10493,7 @@ begin
       Ship := TShip(Group.TargetStar.Ships[i]);
       if Ship.IsOutsideStarSpace then
         Continue;
-      if Group.TargetStar.Status.CustomFaction <> '' then
+      if Group.TargetStar.Status.HostileFaction <> '' then
       begin
         if Ship.CurrentStanding <> ssCustom then
           Continue;
@@ -10506,7 +10520,7 @@ begin
       Star := TStar(Constellation.Stars[Index]);
       if (Star.ControlFaction = sfCoalition)
           and (Star.Battle = 0)
-          and (Star.Status.CustomFaction = '')
+          and (Star.Status.HostileFaction = '')
           and (not Star.HasLiberationGroupOrder or (Galaxy.GetFactionControlPercent(sfCoalition) <= EmergencyControlPercent)) then
       begin
         for j := 0 to Star.Planets.Count - 1 do
@@ -10551,7 +10565,7 @@ begin
         Star := TStar(Constellation.Stars[Index]);
         if (Star.ControlFaction = sfCoalition)
             and (Star.Battle = 0)
-            and (Star.Status.CustomFaction = '')
+            and (Star.Status.HostileFaction = '')
             and (not Star.HasLiberationGroupOrder or (Galaxy.GetFactionControlPercent(sfCoalition) <= EmergencyControlPercent)) then
         begin
           for j := 0 to Star.Ships.Count - 1 do
@@ -10628,6 +10642,7 @@ begin
     Star := Galaxy.Stars[I];
     if (Star.ShipTypeCounts[rstMilitaryBase] <> 0)
         and (not Star.Constellation.HasDominatorPresence)
+        and (Star.CustomFaction = '')
         and (SeededRandomUnitFloat((GenerationSeed + I) * CurrentTurn * Star.GenerationSeed) >= 0.2) then
     begin
       for J := 0 to Star.Ships.Count - 1 do
@@ -10937,7 +10952,7 @@ begin
           Exit;
         if not ((Ship.OwnerId in PlanetOwnerMasks.Coalition) and (Ship is TNormalShip) and (Ship.OwnerId <> oiPirate)) then
           Continue;
-        if (Star.ControlFaction = sfDominators) or (Star.Status.CustomFaction <> '') then
+        if (Star.ControlFaction = sfDominators) or (Star.Status.HostileFaction <> '') then
           Exit;
         if Ship.CurrentStanding in [ssCoalitionMilitary, ssCoalitionActive] then
         begin
@@ -11495,7 +11510,7 @@ begin
       PiratesPresent := True
     else if CoalitionLeaning then
       CoalitionPresent := True;
-  if (ControlFaction = sfDominators) or (Status.CustomFaction <> '') then
+  if (ControlFaction = sfDominators) or (Status.HostileFaction <> '') then
   begin
     if NeutralPresent then
       CoalitionPresent := True;
@@ -11518,7 +11533,7 @@ begin
       and not CoalitionPresent
       and not PiratesPresent
       and (ControlFaction = sfDominators)
-      and (Status.CustomFaction = '')
+      and (Status.HostileFaction = '')
       and (((DominatorSeries = dsBlazer) and (Galaxy.BlazerSeriesResolvedTurn <> 0))
           or ((DominatorSeries = dsTerron) and (Galaxy.TerronSeriesResolvedTurn <> 0))) then
     if Galaxy.CoalitionDefeatedTurn = 0 then
@@ -11649,7 +11664,7 @@ begin
       and CoalitionPresent
       and not DominatorsPresent
       and (ControlFaction = sfCoalition)
-      and (Status.CustomFaction = '')
+      and (Status.HostileFaction = '')
       and (Galaxy.CurrentTurn - 1 <= LastDominatorPresenceTurn)
       and IsConstellationVisible
       and (Galaxy.CountPlanetNewsByType(gnDominatorAttackRepelled) < 2)
@@ -11667,7 +11682,7 @@ begin
       and CoalitionPresent
       and not PiratesPresent
       and (ControlFaction = sfCoalition)
-      and (Status.CustomFaction = '')
+      and (Status.HostileFaction = '')
       and (Galaxy.CurrentTurn - 1 <= LastPiratePresenceTurn)
       and IsConstellationVisible
       and (Galaxy.CountPlanetNewsByType(gnPirateAttackRepelled) < 2)
@@ -11691,7 +11706,7 @@ begin
         and (Galaxy.CountPlanetNewsByType(gnDominatorAttack) < 2)
         and (Battle = 0)
         and (ControlFaction = sfCoalition)
-        and (Status.CustomFaction = '')
+        and (Status.HostileFaction = '')
         and (Galaxy.CoalitionDefeatedTurn = 0) then
       Galaxy.AddPlanetNews(
           gnDominatorAttack,
@@ -11711,7 +11726,7 @@ begin
         and (Galaxy.CountPlanetNewsByType(gnPirateAttack) < 2)
         and (Battle = 0)
         and (ControlFaction = sfCoalition)
-        and (Status.CustomFaction = '')
+        and (Status.HostileFaction = '')
         and (Galaxy.CoalitionDefeatedTurn = 0) then
       Galaxy.AddPlanetNews(
           gnPirateAttack,
@@ -11730,12 +11745,12 @@ begin
     Battle := 1;
     Exit;
   end;
-  if CustomPresent and (Status.CustomFaction = '') then
+  if CustomPresent and (Status.HostileFaction = '') then
   begin
     Battle := 1;
     Exit;
   end;
-  if Status.CustomFaction <> '' then
+  if Status.HostileFaction <> '' then
   begin
     Battle := Byte(CoalitionPresent or PiratesPresent or DominatorsPresent);
     Exit;
@@ -12343,7 +12358,7 @@ var
   I: Integer;
   Ship: TShip;
 begin
-  Faction := Status.CustomFaction;
+  Faction := Status.HostileFaction;
   Result := 0;
   Strength := 0;
   if Faction <> '' then
@@ -12373,7 +12388,7 @@ var
 begin
   Count := 0;
   Strength := 0;
-  OwnFaction := Status.CustomFaction;
+  OwnFaction := Status.HostileFaction;
   Faction := '';
   for I := 0 to Ships.Count - 1 do
   begin
@@ -12658,7 +12673,7 @@ begin
   for I := 1 to Galaxy.Stars.Count - 1 do
   begin
     Star := StarDistances[I].Star;
-    if (Star.ControlFaction = Faction) and (Star.Battle = Byte(InBattle)) and (Star.Status.CustomFaction = '') then
+    if (Star.ControlFaction = Faction) and (Star.Battle = Byte(InBattle)) and (Star.Status.HostileFaction = '') then
     begin
       Result := Star;
       Exit;
@@ -12708,7 +12723,7 @@ begin
       and (Galaxy.PlanetNews.Count < MaxPlanetNews)
       and (ControlFaction <> sfDominators)
       and (Battle = 0)
-      and (Status.CustomFaction = '')
+      and (Status.HostileFaction = '')
       and (Galaxy.CoalitionDefeatedTurn <= 0)
       and (Constellation.Id <> 20) then
   begin

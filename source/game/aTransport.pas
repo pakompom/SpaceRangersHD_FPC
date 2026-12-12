@@ -442,7 +442,7 @@ begin
           and ((Star.Ships.Count <= 15) or (Star.Ships.Count <= SmallestShipCount) or (PlanetQueue.Count <= 0))
           and (Star.ControlFaction <> sfDominators)
           and (Star.Constellation.Id <> 20)
-          and (Star.Status.CustomFaction = '') then
+          and (Star.Status.HostileFaction = '') then
         for J := 0 to Star.Planets.Count - 1 do
         begin
           Planet := Star.Planets[J];
@@ -451,7 +451,7 @@ begin
               and ((LastDockedPlanet.CurrentStar = CurrentStar)
                   or (CurrentStar = Star)
                   or (CurrentStar.ControlFaction = sfDominators)
-                  or (CurrentStar.Status.CustomFaction <> '')) then
+                  or (CurrentStar.Status.HostileFaction <> '')) then
           begin
             PlanetQueue.Add(Planet);
             SmallestShipCount := Min(SmallestShipCount, Star.Ships.Count);
@@ -979,7 +979,7 @@ var
 begin
   if ((EnemyShip = nil) or (EnemyShip.CurrentStar <> CurrentStar) or (EnemyShip.CurrentStanding in [ssDominator, ssCustom]))
       and (UsableWeaponCount <> 0)
-      and ((CurrentStar.ControlFaction <> sfCoalition) or (CurrentStar.Status.CustomFaction <> '')) then
+      and ((CurrentStar.ControlFaction <> sfCoalition) or (CurrentStar.Status.HostileFaction <> '')) then
     for I := 0 to CurrentStar.Ships.Count - 1 do
     begin
       Ship := CurrentStar.Ships[I];

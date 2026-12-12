@@ -820,8 +820,8 @@ var
 
   function GetInfoStarFactionName(Star: TStar): WideString;
   begin
-    if Star.Status.CustomFaction <> WideString('') then
-      Result := Star.Status.CustomFaction
+    if Star.CustomFaction <> WideString('') then
+      Result := Star.CustomFaction
     else if Star.ControlFaction = sfDominators then
       Result := DominatorSeriesNames[Star.DominatorSeries]
     else if Star.ControlFaction = sfPirates then
@@ -846,7 +846,7 @@ begin
     Image
         .GraphBuf
         .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
-  if (Star.ControlFaction <> sfCoalition) or (Star.Status.CustomFaction <> WideString('')) then
+  if (Star.ControlFaction <> sfCoalition) or (Star.CustomFaction <> WideString('')) then
   begin
     Emblem := TImageGI.Create(InfoPanel);
     Emblem.SetPositionModeW(True);
@@ -1431,7 +1431,7 @@ var
                 + FormatText1(LocalizedText('FormInfo.Star'), TextHighlightColorTag, '<StarName>', Planet.CurrentStar.Name);
         Description := Description + #13#10 + Planet.GetInfoText(True);
         GoodsText := '';
-        if (Planet.IsCoalitionOwned or (Planet.OwnerId = oiPirate)) and (Planet.CurrentStar.Status.CustomFaction = WideString('')) then
+        if (Planet.IsCoalitionOwned or (Planet.OwnerId = oiPirate)) and (Planet.CurrentStar.Status.HostileFaction = WideString('')) then
         begin
           for GoodIndex := Low(GoodsTextOrder) to High(GoodsTextOrder) do
           begin
@@ -1499,8 +1499,8 @@ var
                 '<StarName>',
                 (Value as TStar).Name
             );
-        if TStar(Value).Status.CustomFaction <> WideString('') then
-          Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledBy' + TStar(Value).Status.CustomFaction)
+        if TStar(Value).CustomFaction <> WideString('') then
+          Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledBy' + TStar(Value).CustomFaction)
         else
           case TStar(Value).ControlFaction of
             sfCoalition: Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledByCoalition');
@@ -1722,7 +1722,7 @@ var
           Exit;
         if (CandidateStar.ControlFaction = sfPirates) and not IncludePirates then
           Exit;
-        if (CandidateStar.Status.CustomFaction <> WideString(''))
+        if (CandidateStar.Status.HostileFaction <> WideString(''))
             and (not IncludeDominators or not IncludeCoalition or not IncludePirates) then
           Exit;
         if (RangeFilter <> 0) and (RangeFilter < Round(PointDistance(CandidateStar.Position, GetPlayer.CurrentStar.Position))) then
@@ -1736,23 +1736,23 @@ var
       begin
         CandidatePlanet := Value as TPlanet;
         if (CandidatePlanet.OwnerId = oiDominator)
-            and (CandidatePlanet.CurrentStar.Status.CustomFaction = WideString(''))
+            and (CandidatePlanet.CurrentStar.Status.HostileFaction = WideString(''))
             and not IncludeDominators then
           Exit;
         if (CandidatePlanet.OwnerId in [oiMaloc..oiGaal, oiPirate])
-            and (CandidatePlanet.CurrentStar.Status.CustomFaction = WideString(''))
+            and (CandidatePlanet.CurrentStar.Status.HostileFaction = WideString(''))
             and not IncludeCoalition then
           Exit;
-        if (CandidatePlanet.CurrentStar.Status.CustomFaction <> WideString('')) and (not IncludeDominators or not IncludeCoalition) then
+        if (CandidatePlanet.CurrentStar.Status.HostileFaction <> WideString('')) and (not IncludeDominators or not IncludeCoalition) then
           Exit;
         if (CandidatePlanet.OwnerId = oiUninhabited) and not IncludeUninhabited then
           Exit;
         if (((CandidatePlanet.OwnerId = oiPirate)
-                and (CandidatePlanet.CurrentStar.Status.CustomFaction = WideString(''))
+                and (CandidatePlanet.CurrentStar.Status.HostileFaction = WideString(''))
                 and (CandidatePlanet.OwnerId in Owners)
                 and IncludeCoalition)
             or (RaceToOwner(CandidatePlanet.RaceId) in Owners)
-            or (CandidatePlanet.CurrentStar.Status.CustomFaction <> WideString(''))
+            or (CandidatePlanet.CurrentStar.Status.HostileFaction <> WideString(''))
             or (not IncludeDominators and not IncludeCoalition)) then
         begin
           if (RangeFilter <> 0)
@@ -2134,7 +2134,7 @@ begin
           Continue;
         if (RangeFilter <> 0) and (RangeFilter < Round(PointDistance(Star.Position, GetPlayer.CurrentStar.Position))) then
           Continue;
-        if Star.Status.CustomFaction = WideString('') then
+        if Star.Status.HostileFaction = WideString('') then
         begin
           for Index := 0 to Star.Planets.Count - 1 do
           begin

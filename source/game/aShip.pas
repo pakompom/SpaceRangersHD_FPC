@@ -3344,7 +3344,7 @@ begin
     Candidate := Galaxy.Stars[I];
     if (Candidate <> CurrentStar)
         and (Candidate.ControlFaction = sfCoalition)
-        and (Candidate.Status.CustomFaction = '')
+        and (Candidate.Status.HostileFaction = '')
         and (Candidate.Battle = 0)
         and (GetPlayer.CurrentStar <> Candidate)
         and (Candidate.ShipTypeCounts[stRanger] < 3) then
@@ -3685,13 +3685,13 @@ begin
     else
       Star := nil;
     if (Star <> nil)
-        and (((Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = ''))
+        and (((Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = ''))
             or (GetFuelTanks.Fuel div 2 >= PointDistance(CurrentStar.Position, Star.Position))) then
     begin
       if (Star <> CurrentStar)
           and (((JumpRange * JumpRange) >= PointDistanceSquared(CurrentStar.Position, Star.Position))
               or (GetFuelTanks.Fuel = GetFuelTanks.Capacity))
-          and (not (Self is TPirate) or ((Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = ''))) then
+          and (not (Self is TPirate) or ((Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = ''))) then
       begin
         OrderJump(Star, True);
         Result := True;
@@ -3703,9 +3703,9 @@ begin
       Star := PartnerShip.CurrentStar;
       if (((JumpRange * JumpRange) >= PointDistanceSquared(CurrentStar.Position, Star.Position))
               or (GetFuelTanks.Fuel = GetFuelTanks.Capacity))
-          and (((Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = ''))
+          and (((Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = ''))
               or (GetFuelTanks.Fuel div 2 >= PointDistance(CurrentStar.Position, Star.Position)))
-          and (not (Self is TPirate) or ((Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = ''))) then
+          and (not (Self is TPirate) or ((Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = ''))) then
       begin
         OrderJump(Star, True);
         Result := True;
@@ -6156,7 +6156,7 @@ begin
             and (not (Other is TWarrior) or ((Other as TWarrior).WarriorType <> wtFlagship))
             and ((GetPlayer <> Other)
                 or (CurrentStar.ControlFaction <> sfCoalition)
-                or (CurrentStar.Status.CustomFaction <> '')
+                or (CurrentStar.Status.HostileFaction <> '')
                 or (TypeId <> stWarrior)
                 or (GetPlayer.OwnerId <> oiPirate)
                 or not (Target is TNormalShip)
@@ -6164,7 +6164,7 @@ begin
                     and ((Target.TypeId <> stRanger) or (Target.GetDominantCareer = rcPirate))))
             and ((GetPlayer <> Other)
                 or (CurrentStar.ControlFaction <> sfPirates)
-                or (CurrentStar.Status.CustomFaction <> '')
+                or (CurrentStar.Status.HostileFaction <> '')
                 or (TypeId <> stPirate)
                 or (OwnerId <> oiPirate)
                 or (GetPlayer.OwnerId = oiPirate)
@@ -12416,7 +12416,7 @@ begin
         if ((GetPlayer = Self)
                 or (TypeId <> stRanger)
                 or (PartnerShip = nil)
-                or ((TStar(OrderTarget).ControlFaction <> sfDominators) and (TStar(OrderTarget).Status.CustomFaction = '')))
+                or ((TStar(OrderTarget).ControlFaction <> sfDominators) and (TStar(OrderTarget).Status.HostileFaction = '')))
             and ((GetPlayer <> Self) or ((Galaxy.AmmoModEnabled <> 1) and (GetPlayer.QueuedTravelTarget = nil))) then
         begin
           Fuel := GetFuelTanks.Fuel - Integer(Round(PointDistance((OrderTarget as TStar).Position, CurrentStar.Position)));
@@ -13830,7 +13830,7 @@ begin
         Star := CurrentStar.StarDistances[I].Star;
         if (Star.ControlFaction = sfDominators)
             and (Star.Battle = 0)
-            and (Star.Status.CustomFaction = '')
+            and (Star.Status.HostileFaction = '')
             and ((Star.DominatorSeries = dsKeller) or ((NextRandomUnitFloat(RandomState) >= 0.8) and (PowerFactor >= 2))) then
         begin
           Available := 0;

@@ -2802,7 +2802,7 @@ begin
         Binding.Planets[0].Planet := AnchorPlanet;
         Continue;
       end;
-      if Star.Status.CustomFaction <> '' then
+      if Star.Status.HostileFaction <> '' then
         Exit;
       MinOrbitSquared := Sqr(Binding.Planets[K].MinOrbitPercent / 100 * (Star.MapDiameter / 2));
       MaxOrbitSquared := Sqr(Binding.Planets[K].MaxOrbitPercent / 100 * (Star.MapDiameter / 2));

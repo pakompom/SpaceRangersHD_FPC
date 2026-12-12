@@ -538,7 +538,7 @@ begin
         SearchError('Invalid cached star');
       if (Request.ExcludeConstellation20 <> 0) and (Star.Constellation <> nil) and (Star.Constellation.Id = 20) then
         Continue;
-      if (DllText(Star.Status.CustomFaction) = '') and (Star.Planets <> nil) then
+      if (DllText(Star.Status.HostileFaction) = '') and (Star.Planets <> nil) then
         for J := 0 to Star.Planets.Count - 1 do
         begin
           Obj := Star.Planets[J];

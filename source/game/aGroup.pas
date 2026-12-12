@@ -304,10 +304,10 @@ begin
     WaitMode := GroupWaitArrival;
     WaitUntilTurn := 0;
   end;
-  if TargetStar.Status.CustomFaction <> '' then
+  if TargetStar.Status.HostileFaction <> '' then
     Text :=
         PickLocalizedTextVariant(
-            'GalaxyNews.Group.WarriorLiberator.Create' + TargetStar.Status.CustomFaction,
+            'GalaxyNews.Group.WarriorLiberator.Create' + TargetStar.Status.HostileFaction,
             RandomState * (Galaxy.CurrentTurn mod 71)
         )
   else if TargetStar.ControlFaction = sfPirates then

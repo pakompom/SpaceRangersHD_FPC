@@ -810,7 +810,7 @@ var
 begin
   ClearPlanetQueue;
   PlanetQueue := TList.Create;
-  if (Speed <> 0) and (CurrentStar.Status.CustomFaction = '') then
+  if (Speed <> 0) and (CurrentStar.Status.HostileFaction = '') then
     for I := 0 to CurrentStar.Planets.Count - 1 do
     begin
       Planet := CurrentStar.Planets[I];
@@ -1945,7 +1945,7 @@ begin
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') and (Star.ConstellationGraphIndex <> 20) then
+    if (Star.ControlFaction = sfCoalition) and (Star.CustomFaction = '') and (Star.ConstellationGraphIndex <> 20) then
     begin
       FlagshipFactor := 1;
       GarrisonStrength := 0;
@@ -1986,7 +1986,7 @@ begin
         begin
           NearbyStar := Star.StarDistances[J].Star;
           if NearbyStar.ConstellationGraphIndex <> 20 then
-            if NearbyStar.Status.CustomFaction <> '' then
+            if NearbyStar.Status.HostileFaction <> '' then
               NearbyThreat := NearbyThreat + 5 / (J + 5)
             else
               case NearbyStar.ControlFaction of
@@ -2300,7 +2300,7 @@ begin
     Result := True;
     Exit;
   end;
-  if ((CurrentStar.ControlFaction <> sfCoalition) or (CurrentStar.Status.CustomFaction <> ''))
+  if ((CurrentStar.ControlFaction <> sfCoalition) or (CurrentStar.Status.HostileFaction <> ''))
       and (OtherShip.CurrentStanding in [ssPirateActive, ssPirateMilitary]) then
   begin
     Result := True;

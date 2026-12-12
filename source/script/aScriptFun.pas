@@ -1291,6 +1291,8 @@ procedure SF_SetCustomMissileWeaponStats(av: array of TVarEC; code: TCodeEC);
 
 procedure SF_SetCustomWeaponSE(av: array of TVarEC; code: TCodeEC);
 
+procedure SF_StarHostileFaction(av: array of TVarEC; code: TCodeEC);
+
 procedure SF_StarCustomFaction(av: array of TVarEC; code: TCodeEC);
 
 procedure SF_ShipCustomFaction(av: array of TVarEC; code: TCodeEC);
@@ -11432,7 +11434,7 @@ begin
   while I < Galaxy.Stars.Count do
   begin
     Other := Star.StarDistances[I].Star as TStar;
-    if (Other.ControlFaction = sfDominators) or (Other.Status.CustomFaction <> '') then
+    if (Other.ControlFaction = sfDominators) or (Other.Status.HostileFaction <> '') then
       Break;
     Inc(I);
   end;
@@ -11457,7 +11459,7 @@ begin
   if Star = nil then
     raise Exception.Create('Error.Script StarEnemyThreatLevel');
   if (Star.ControlFaction = sfDominators)
-      or (Star.Status.CustomFaction <> '')
+      or (Star.Status.HostileFaction <> '')
       or (IncludePirates and (Star.ControlFaction = sfPirates)) then
   begin
     av[0].AsInteger := 3;
@@ -11490,7 +11492,7 @@ begin
     Other := TStar(Star.StarDistances[I].Star);
     // Native code tests the original star's custom/pirate fields here.
     if (Other.ControlFaction = sfDominators)
-        or (Star.Status.CustomFaction <> '')
+        or (Star.Status.HostileFaction <> '')
         or (IncludePirates and (Star.ControlFaction = sfPirates)) then
       for J := 0 to Other.Ships.Count - 1 do
       begin
@@ -11536,7 +11538,7 @@ begin
     Candidate := Star.StarDistances[I].Star;
     if (Star.StarDistances[I].Distance >= MinDistance)
         and (Candidate.ControlFaction = sfCoalition)
-        and (Candidate.Status.CustomFaction = '')
+        and (Candidate.Status.HostileFaction = '')
         and (Candidate.Battle = 0)
         and (Galaxy.KellerTargetStar <> Candidate)
         and Candidate.IsConstellationVisible then
@@ -12626,7 +12628,7 @@ begin
       J := 0;
       while (J < Galaxy.Stars.Count)
           and ((Star.StarDistances[J].Star as TStar).ControlFaction <> sfDominators)
-          and ((Star.StarDistances[J].Star as TStar).Status.CustomFaction = '') do
+          and ((Star.StarDistances[J].Star as TStar).Status.HostileFaction = '') do
         Inc(J);
       if J = Galaxy.Stars.Count then
         EnemyDistance := 1
@@ -13335,7 +13337,7 @@ begin
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Faction < 0) or ((TStarFaction(Faction) = Star.ControlFaction) and (Star.Status.CustomFaction = '')) then
+    if (Faction < 0) or ((TStarFaction(Faction) = Star.ControlFaction) and (Star.Status.HostileFaction = '')) then
       for J := 0 to Star.Planets.Count - 1 do
       begin
         Planet := Star.Planets[J];
@@ -13353,7 +13355,7 @@ begin
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Faction < 0) or ((TStarFaction(Faction) = Star.ControlFaction) and (Star.Status.CustomFaction = '')) then
+    if (Faction < 0) or ((TStarFaction(Faction) = Star.ControlFaction) and (Star.Status.HostileFaction = '')) then
       for J := 0 to Star.Planets.Count - 1 do
       begin
         Planet := Star.Planets[J];
@@ -13587,7 +13589,7 @@ begin
   for Index := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[Index];
-    if (Star.Status.CustomFaction = '') and (Star.ControlFaction = Faction) then
+    if (Star.Status.HostileFaction = '') and (Star.ControlFaction = Faction) then
       Inc(Count);
   end;
   av[0].AsInteger := Count;
@@ -17920,18 +17922,27 @@ begin
 
 end;
 
+procedure SF_StarHostileFaction(av: array of TVarEC; code: TCodeEC);
+begin
+  if High(av) <> 1 then
+    raise Exception.Create('Error.Script StarHostileFaction');
+  av[0].AsString := TStar(av[1].AsDword).Status.HostileFaction;
+end;
+
 procedure SF_StarCustomFaction(av: array of TVarEC; code: TCodeEC);
 var
   Obj: TStar;
+  ResetFaction: Boolean;
 begin
   if High(av) < 1 then
     raise Exception.Create('Error.Script StarCustomFaction');
   Obj := TStar(av[1].AsDword);
-  av[0].AsString := Obj.Status.CustomFaction;
+  av[0].AsString := Obj.CustomFaction;
   if High(av) > 1 then
   begin
-    Obj.Status.CustomFaction := av[2].AsString;
-    if av[2].AsString = '' then
+    ResetFaction := (av[2].AsString = '') and (Obj.Status.HostileFaction <> '');
+    Obj.SetCustomFaction(av[2].AsString);
+    if ResetFaction then
       Obj.ResetControlFaction;
   end;
 end;
@@ -18754,6 +18765,7 @@ begin
   Scope.Add('SetCustomWeaponDamageData', vkExternFun).AsExternFun := @SF_SetCustomWeaponDamageData;
   Scope.Add('SetCustomWeaponShotData', vkExternFun).AsExternFun := @SF_SetCustomWeaponShotData;
   Scope.Add('SetCustomMissileWeaponStats', vkExternFun).AsExternFun := @SF_SetCustomMissileWeaponStats;
+  Scope.Add('StarHostileFaction', vkExternFun).AsExternFun := @SF_StarHostileFaction;
   Scope.Add('StarCustomFaction', vkExternFun).AsExternFun := @SF_StarCustomFaction;
   Scope.Add('ShipCustomFaction', vkExternFun).AsExternFun := @SF_ShipCustomFaction;
   Scope.Add('EqCustomFaction', vkExternFun).AsExternFun := @SF_EqCustomFaction;

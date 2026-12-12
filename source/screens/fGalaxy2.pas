@@ -468,8 +468,8 @@ begin
           Break;
       end;
       Text := Star.Name;
-      if Star.Status.CustomFaction <> '' then
-        ColoredName := WrapTextInColor(Text, LookupNamedColorTag(Star.Status.CustomFaction))
+      if Star.CustomFaction <> '' then
+        ColoredName := WrapTextInColor(Text, LookupStarFactionColorTag(Star.CustomFaction, Star.ControlFaction))
       else
       begin
         ColoredName := '';
@@ -1724,7 +1724,7 @@ begin
       Planet := Objects[I];
       if (Planet.OwnerId in [oiMaloc..oiGaal, oiPirate])
           and not Planet.IsMainPiratePlanet
-          and (Planet.CurrentStar.Status.CustomFaction = '') then
+          and (Planet.CurrentStar.Status.HostileFaction = '') then
       begin
         IconX := NameWidth + 5 + RowHeight + 5 + 1;
         with TImageGI.Create(Owner) do
@@ -2100,7 +2100,7 @@ begin
   PirateStations := 0;
   ScriptedCoalition := 0;
   ScriptedPirates := 0;
-  StarFaction := Star.Status.CustomFaction;
+  StarFaction := Star.Status.HostileFaction;
   OtherFaction := '';
   Summary := '';
   for Series := dsBlazer to dsTerron do

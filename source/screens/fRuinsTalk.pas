@@ -5351,7 +5351,7 @@ begin
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction = sfCoalition)
                 and ((Star.Battle = 0) or (Star.CountPirateShips(False) <= 0))
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -5429,7 +5429,7 @@ begin
                 and (Star.CountShipsByTypeMask(StationTypes) <= 1)
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction in [sfCoalition, sfPirates])
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -5508,7 +5508,7 @@ begin
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction = sfCoalition)
                 and ((Star.Battle = 0) or (Star.CountPirateShips(False) <= 0))
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -5587,7 +5587,7 @@ begin
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction = sfCoalition)
                 and ((Star.Battle = 0) or (Star.CountPirateShips(False) <= 0))
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -5666,7 +5666,7 @@ begin
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction = sfCoalition)
                 and ((Star.Battle = 0) or (Star.CountPirateShips(False) <= 0))
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -5745,7 +5745,7 @@ begin
                 and (Star.ShipTypeCounts[stKling] <= 0)
                 and (Star.ControlFaction = sfCoalition)
                 and ((Star.Battle = 0) or (Star.CountPirateShips(False) <= 0))
-                and (Star.Status.CustomFaction = '')
+                and (Star.Status.HostileFaction = '')
                 and (GetPlayer.CurrentStar <> Star)
                 and (Star.DaysSincePlayerVisit >= 30)
                 and Star.IsConstellationVisible then
@@ -8361,7 +8361,7 @@ begin
             and (Star.ShipTypeCounts[stKling] <= 0)
             and (Star.ControlFaction = sfPirates)
             and (Star.Battle = 0)
-            and (Star.Status.CustomFaction = '')
+            and (Star.Status.HostileFaction = '')
             and (GetPlayer.DockedTo.CurrentStar <> Star)
             and Star.IsConstellationVisible then
         begin
@@ -8614,7 +8614,7 @@ begin
         Origin := Galaxy.Stars[J];
         if (Candidate <> Origin)
             and (Origin.ControlFaction = sfPirates)
-            and (Origin.Status.CustomFaction = '')
+            and (Origin.Status.HostileFaction = '')
             and (Origin.Battle = 0)
             and (Origin.CountForcesByOwnerGroups(Strength, True, True, False, False) <= 0) then
           for K := 0 to Origin.Ships.Count - 1 do
@@ -8658,7 +8658,7 @@ begin
       begin
         Origin := Target.StarDistances[J].Star;
         if (Origin.ControlFaction = sfPirates)
-            and (Origin.Status.CustomFaction = '')
+            and (Origin.Status.HostileFaction = '')
             and (Origin.Battle = 0)
             and (Origin.CountForcesByOwnerGroups(Strength, True, True, False, False) <= 0) then
           for K := 0 to Origin.Ships.Count - 1 do
@@ -8742,7 +8742,7 @@ begin
       if Star = nil then
         Continue;
       if Star.IsConstellationVisible
-          and ((Star.ControlFaction <> sfCoalition) or (Star.Status.CustomFaction <> ''))
+          and ((Star.ControlFaction <> sfCoalition) or (Star.Status.HostileFaction <> ''))
           and ((Group.Route[2].WaitUntilTurn < Turn) or (Target = nil)) then
       begin
         Target := Star;
@@ -8757,7 +8757,7 @@ begin
     // The native fallback is outside the destination eligibility conjunction.
     if ((Star <> nil)
             and Star.IsConstellationVisible
-            and ((Star.ControlFaction <> sfCoalition) or (Star.Status.CustomFaction <> ''))
+            and ((Star.ControlFaction <> sfCoalition) or (Star.Status.HostileFaction <> ''))
             and (Base.FlyDate < Turn))
         or (Target = nil) then
     begin
@@ -8909,7 +8909,7 @@ begin
             and (Star.Constellation.ShipTypeCounts[rstDominion] <= 0)
             and (Star.Dominion = nil)
             and (Star.ControlFaction = Faction)
-            and (Star.Status.CustomFaction = '')
+            and (Star.Status.HostileFaction = '')
             and (GetPlayer.DockedTo.CurrentStar <> Star)
             and Star.IsConstellationVisible then
         begin

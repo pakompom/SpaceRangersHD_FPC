@@ -349,11 +349,11 @@ begin
           if (GetPlayer.CurrentPlanet.CustomFaction <> '')
               and (LocalizedColorText('FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CustomFaction) <> '') then
             Text := PickLocalizedTextVariant('FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CustomFaction, Random(100000))
-          else if (GetPlayer.CurrentPlanet.CurrentStar.Status.CustomFaction <> '')
-              and (LocalizedColorText('FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CurrentStar.Status.CustomFaction) <> '') then
+          else if (GetPlayer.CurrentPlanet.CurrentStar.Status.HostileFaction <> '')
+              and (LocalizedColorText('FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CurrentStar.Status.HostileFaction) <> '') then
             Text :=
                 PickLocalizedTextVariant(
-                    'FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CurrentStar.Status.CustomFaction,
+                    'FormGameEnd.LossInPlanet' + GetPlayer.CurrentPlanet.CurrentStar.Status.HostileFaction,
                     Random(100000)
                 );
           ReplaceTextToken(Text, '<Planet>', GetPlayer.CurrentPlanet.Name, TextHighlightColorTag);

@@ -1676,7 +1676,7 @@ begin
           Planet := OrderTarget as TPlanet;
           if not (Planet.OwnerId in [oiMaloc..oiGaal, oiPirate]) then
             Continue;
-          if CurrentStar.Status.CustomFaction <> '' then
+          if CurrentStar.Status.HostileFaction <> '' then
             Continue;
           if (Definitions[EntryIndex].ToPlanetRace <> []) and not (Planet.RaceId in Definitions[EntryIndex].ToPlanetRace) then
             Continue;
@@ -1790,7 +1790,7 @@ begin
             Continue;
           if Definitions[EntryIndex].ToStarControlByKling <> gcAny then
           begin
-            if (OrderTarget as TStar).Status.CustomFaction <> '' then
+            if (OrderTarget as TStar).Status.HostileFaction <> '' then
               Continue;
             if (((Definitions[EntryIndex].ToStarControlByKling = gcYes) and (not ((OrderTarget as TStar).ControlFaction = sfDominators)))
                 or ((Definitions[EntryIndex].ToStarControlByKling = gcNo) and ((OrderTarget as TStar).ControlFaction = sfDominators))) then
@@ -1798,7 +1798,7 @@ begin
           end;
           if Definitions[EntryIndex].ToStarControlByPirates <> gcAny then
           begin
-            if (OrderTarget as TStar).Status.CustomFaction <> '' then
+            if (OrderTarget as TStar).Status.HostileFaction <> '' then
               Continue;
             if (((Definitions[EntryIndex].ToStarControlByPirates = gcYes) and (not ((OrderTarget as TStar).ControlFaction = sfPirates)))
                 or ((Definitions[EntryIndex].ToStarControlByPirates = gcNo) and ((OrderTarget as TStar).ControlFaction = sfPirates))) then
@@ -2089,7 +2089,7 @@ begin
           Continue;
         if not (LastDockedPlanet.OwnerId in [oiMaloc..oiGaal, oiPirate]) then
           Continue;
-        if LastDockedPlanet.CurrentStar.Status.CustomFaction <> '' then
+        if LastDockedPlanet.CurrentStar.Status.HostileFaction <> '' then
           Continue;
         if not (LastDockedPlanet.RaceId in Definitions[EntryIndex].LastPlanetRace) then
           Continue;

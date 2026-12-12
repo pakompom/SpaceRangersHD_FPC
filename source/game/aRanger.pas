@@ -855,14 +855,14 @@ begin
       begin
         if PartnerShip.CurrentStar = CurrentStar then
           SelectAlternateReachableDestination
-        else if (PartnerShip.CurrentStar.ControlFaction = sfCoalition) and (PartnerShip.CurrentStar.Status.CustomFaction = '') then
+        else if (PartnerShip.CurrentStar.ControlFaction = sfCoalition) and (PartnerShip.CurrentStar.Status.HostileFaction = '') then
         begin
           if (PartnerShip.Order = soJump)
               and (PartnerShip.OrderTarget is TStar)
               and (PartnerShip.OrderTarget <> CurrentStar)
               and (PartnerShip.OrderTarget <> PartnerShip.CurrentStar)
               and ((PartnerShip.OrderTarget as TStar).ControlFaction = sfCoalition)
-              and ((PartnerShip.OrderTarget as TStar).Status.CustomFaction = '') then
+              and ((PartnerShip.OrderTarget as TStar).Status.HostileFaction = '') then
           begin
             OrderJump(PartnerShip.OrderTarget as TStar, True);
             Exit;
@@ -1708,7 +1708,7 @@ begin
       Break;
     if Star.Constellation.Id = 20 then
       Continue;
-    if Star.Status.CustomFaction <> '' then
+    if Star.Status.HostileFaction <> '' then
       Exit;
     for J := 0 to Star.Planets.Count - 1 do
     begin
@@ -1900,7 +1900,7 @@ begin
       else if PartnerShip.Order = soJump then
       begin
         Star := PartnerShip.OrderTarget as TStar;
-        if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+        if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
         begin
           OrderJump(Star, False);
           Exit;
@@ -1960,7 +1960,7 @@ begin
       if CurrentStar.StarDistances[I].Distance > JumpRange then
         Break;
       Star := CurrentStar.StarDistances[I].Star;
-      if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '') then
       begin
         Turns := EstimateTravelTurnsToObject(Star);
         if BestTurns > Turns then
@@ -2039,7 +2039,7 @@ begin
     if CurrentStar.StarDistances[I].Distance > JumpRange then
       Break;
     Star := CurrentStar.StarDistances[I].Star;
-    if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.CustomFaction = '') then
+    if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '') then
     begin
       Turns := EstimateTravelTurnsToObject(Star) - LeavingBonus;
       if BestTurns > Turns then
@@ -2461,7 +2461,7 @@ begin
         if (Ship <> Victim) and not Ship.IsHullDestroyed and (Ship.TypeId in [stRanger..stPirate]) then
           Ship.ChangeRelationToRanger(Self, Round((50 - Ship.RelationToShip(Victim)) * Effect));
       end;
-      if Star.Status.CustomFaction = '' then
+      if Star.Status.HostileFaction = '' then
         for J := 0 to Star.Planets.Count - 1 do
         begin
           Planet := Star.Planets[J];
@@ -2483,7 +2483,7 @@ begin
     Effect := 0.2 * Effect;
   if MainPiratePlanet <> nil then
     MainPiratePlanet.ChangeRelationToRanger(Self, Round((50 - MainPiratePlanet.RelationToShip(Victim)) * Effect));
-  if (Victim.HomePlanet <> nil) and Victim.HomePlanet.IsCoalitionOwned and (Victim.HomePlanet.CurrentStar.Status.CustomFaction = '') then
+  if (Victim.HomePlanet <> nil) and Victim.HomePlanet.IsCoalitionOwned and (Victim.HomePlanet.CurrentStar.Status.HostileFaction = '') then
     Victim.HomePlanet.ChangeRelationToRanger(Self, Round((50 - Victim.HomePlanet.RelationToShip(Victim)) / 2));
 end;
 
@@ -2504,7 +2504,7 @@ begin
   for I := 0 to LastStar do
   begin
     Star := CurrentStar.StarDistances[I].Star;
-    if ((Star.ControlFaction = sfCoalition) or (Star.Battle <> 0)) and ((Star.Status.CustomFaction = '') or (Star.Battle <> 0)) then
+    if ((Star.ControlFaction = sfCoalition) or (Star.Battle <> 0)) and ((Star.Status.HostileFaction = '') or (Star.Battle <> 0)) then
     begin
       Effect := RemapClamped(I, 0, LastStar, 0.3, 0.05);
       if GetPlayer <> Self then
@@ -5043,7 +5043,7 @@ begin
           if (Star.Constellation.Id <> 20)
               and Star.IsConstellationVisible
               and (Star.ControlFaction <> sfDominators)
-              and (Star.Status.CustomFaction = '') then
+              and (Star.Status.HostileFaction = '') then
             for J := 0 to Star.Ships.Count - 1 do
             begin
               Target := Star.Ships[J];
@@ -5205,7 +5205,7 @@ begin
           if (Star.ShipTypeCounts[stKling] <= 0)
               and (Star.Battle = 0)
               and (Star.ControlFaction <> sfDominators)
-              and (Star.Status.CustomFaction = '')
+              and (Star.Status.HostileFaction = '')
               and (Star.Constellation.Id <> 20)
               and Star.IsConstellationVisible then
             for J := 0 to Star.Planets.Count - 1 do

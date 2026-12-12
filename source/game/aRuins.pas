@@ -1438,7 +1438,7 @@ begin
       or (NextRandomUnitFloat(RandomState) > 0.7)
       or Galaxy.IsFullStationTargetingEnabled
       or (CurrentStar.ControlFaction = sfDominators)
-      or (CurrentStar.Status.CustomFaction <> '') then
+      or (CurrentStar.Status.HostileFaction <> '') then
     for I := 0 to CurrentStar.Ships.Count - 1 do
     begin
       Ship := CurrentStar.Ships[I];
@@ -1545,14 +1545,14 @@ begin
     if CurrentStar.StarDistances[I].Distance > 40 then
       Break;
     Star := CurrentStar.StarDistances[I].Star;
-    if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+    if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
       for J := 0 to Star.Ships.Count - 1 do
       begin
         Ship := Star.Ships[J];
         if Ship.InNormalSpace
             and (Ship.Order = soJump)
             and (TStar(Ship.OrderTarget).ControlFaction = sfCoalition)
-            and (TStar(Ship.OrderTarget).Status.CustomFaction = '')
+            and (TStar(Ship.OrderTarget).Status.HostileFaction = '')
             and (Ship.EstimateOrderTravelTurns >= 2)
             and (Ship is TNormalShip)
             and (Ship.OwnerId <> oiPirate)
@@ -1792,7 +1792,7 @@ begin
         and (Star.Battle = 0)
         and not IsStarProtectedByScript(Star)
         and (Star.Dominion = nil)
-        and (Star.Status.CustomFaction = '') then
+        and (Star.Status.HostileFaction = '') then
       Candidates.Add(Star);
   end;
   if Candidates.Count = 0 then
@@ -1912,7 +1912,7 @@ begin
   EnemyShip := Attacker;
   if CurrentStanding = ssCustom then
     Exit;
-  Independent := not (CurrentStanding in FactionStandingMasks[CurrentStar.ControlFaction]) or (CurrentStar.Status.CustomFaction <> '');
+  Independent := not (CurrentStanding in FactionStandingMasks[CurrentStar.ControlFaction]) or (CurrentStar.Status.HostileFaction <> '');
   if Attacker.TypeId = stRanger then
   begin
     ChangeRelationToRanger(Attacker, -10);
@@ -2353,7 +2353,7 @@ begin
         Series := -1;
         ModuleIndex := -1;
         Result.OwnerId := Owner;
-        Result.PirateBuilt := (CurrentStar.ControlFaction = sfPirates) and (CurrentStar.Status.CustomFaction = '');
+        Result.PirateBuilt := (CurrentStar.ControlFaction = sfPirates) and (CurrentStar.Status.HostileFaction = '');
         if Buyer.CanGenerateSpecialHullModule then
           ModuleIndex := SelectHullOfferSpecialMicroModule(Result, Planet);
         if ModuleIndex < 0 then
@@ -2746,7 +2746,7 @@ begin
     Star := Galaxy.Stars[Index];
     if (Star.Battle = 0)
         and (Star.ControlFaction <> sfDominators)
-        and (Star.Status.CustomFaction = '')
+        and (Star.Status.HostileFaction = '')
         and (Star.ShipTypeCounts[rstPirateBase] <> 0) then
       for J := 0 to Star.Ships.Count - 1 do
       begin

@@ -558,7 +558,7 @@ type
     ThreatLevel: Byte;
     TrafficLevel: Byte;
     ControlFaction: TStarFaction;
-    CustomFaction: WideString;
+    HostileFaction: WideString;
     Battle: Byte;
     DominatorSeries: TDominatorSeries;
     PreviousControlFaction: TStarFaction;

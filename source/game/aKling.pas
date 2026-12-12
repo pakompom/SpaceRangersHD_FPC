@@ -529,7 +529,7 @@ begin
   DistanceRating := 0;
   for I := 0 to Galaxy.Stars.Count - 1 do
     if (CurrentStar.StarDistances[I].Star.ControlFaction <> sfDominators)
-        or (CurrentStar.StarDistances[I].Star.Status.CustomFaction <> '') then
+        or (CurrentStar.StarDistances[I].Star.Status.HostileFaction <> '') then
     begin
       DistanceRating := 40 * I;
       Break;
@@ -1189,7 +1189,7 @@ var
 begin
   ClearPlanetQueue;
   PlanetQueue := TList.Create;
-  if (Speed <> 0) and (CurrentStar.Status.CustomFaction = '') then
+  if (Speed <> 0) and (CurrentStar.Status.HostileFaction = '') then
     for I := 0 to CurrentStar.Planets.Count - 1 do
     begin
       Planet := CurrentStar.Planets[I];
@@ -1230,7 +1230,7 @@ begin
         and ((TerronShip = nil) or not TerronShip.InNormalSpace or (TerronShip.CurrentStar <> Star))
         and (Star.ControlFaction = sfDominators)
         and (Star.DominatorSeries = DominatorSeries)
-        and (Star.Status.CustomFaction = '')
+        and (Star.Status.HostileFaction = '')
         and (Star.Battle = 0) then
       Stars.Add(Star);
   end;
@@ -1287,7 +1287,7 @@ begin
           for J := 1 to Galaxy.Stars.Count - 1 do
           begin
             Neighbor := Star.StarDistances[J].Star;
-            if (Neighbor.ControlFaction = sfCoalition) and (Neighbor.Status.CustomFaction = '') then
+            if (Neighbor.ControlFaction = sfCoalition) and (Neighbor.Status.HostileFaction = '') then
               Inc(Score, Star.StarDistances[J].Distance)
             else if Neighbor.Battle <> 0 then
               Inc(Score, 2 * Star.StarDistances[J].Distance);
@@ -1326,7 +1326,7 @@ begin
         and ((BlazerShip = nil) or (BlazerShip.CurrentStar <> Star))
         and ((TerronShip = nil) or (TerronShip.CurrentStar <> Star))
         and (Star.ControlFaction = sfDominators)
-        and ((Star.DominatorSeries <> dsKeller) or (Star.Status.CustomFaction <> ''))
+        and ((Star.DominatorSeries <> dsKeller) or (Star.Status.HostileFaction <> ''))
         and not IsStarProtectedByScript(Star) then
     begin
       Score := 0;
@@ -1517,7 +1517,7 @@ begin
         and (Star.ControlFaction in [sfDominators])
         and (Star.DominatorSeries = DominatorSeries)
         and (Star.Battle = 0)
-        and (Star.Status.CustomFaction = '') then
+        and (Star.Status.HostileFaction = '') then
       Stars.Add(Star);
   end;
   if Stars.Count > 2 then
@@ -1597,7 +1597,7 @@ var
   begin
     Result := 1000;
     for I := 0 to Galaxy.Stars.Count - 1 do
-      if (Star.StarDistances[I].Star.ControlFaction <> sfDominators) and (Star.StarDistances[I].Star.Status.CustomFaction = '') then
+      if (Star.StarDistances[I].Star.ControlFaction <> sfDominators) and (Star.StarDistances[I].Star.Status.HostileFaction = '') then
       begin
         Result := I;
         Exit;
@@ -1613,7 +1613,7 @@ var
     for I := 0 to Galaxy.Stars.Count - 1 do
     begin
       OtherStar := Star.StarDistances[I].Star;
-      if (OtherStar.ControlFaction <> sfDominators) or (Series <> OtherStar.DominatorSeries) or (OtherStar.Status.CustomFaction <> '') then
+      if (OtherStar.ControlFaction <> sfDominators) or (Series <> OtherStar.DominatorSeries) or (OtherStar.Status.HostileFaction <> '') then
       begin
         Result := I;
         Exit;
@@ -1637,7 +1637,7 @@ var
       Action := 1
     else if TargetStar.ControlFaction = sfDominators then
     begin
-      if (TargetStar.DominatorSeries = Series) and (TargetStar.Status.CustomFaction = '') then
+      if (TargetStar.DominatorSeries = Series) and (TargetStar.Status.HostileFaction = '') then
       begin
         if OtherSeriesDistanceIndex(Origin) > NearbyRange then
           if (OtherSeriesDistanceIndex(Origin) > OtherSeriesDistanceIndex(TargetStar))
@@ -1711,7 +1711,7 @@ var
         Inc(Sent);
       end;
     end;
-    if (Action = 6) and (Sent > 0) and (TargetStar.ControlFaction <> sfDominators) and (TargetStar.Status.CustomFaction = '') then
+    if (Action = 6) and (Sent > 0) and (TargetStar.ControlFaction <> sfDominators) and (TargetStar.Status.HostileFaction = '') then
       if (GetPlayer <> nil) and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0) then
       begin
         Text := FormatText1(LocalizedText('Artefacts.ArtAnalyzer.AttackDomik'), TextHighlightColorTag, '<Star>', TargetStar.Name);
@@ -1754,7 +1754,7 @@ begin
     if (Origin.ControlFaction = sfDominators)
         and (Origin.Battle = 0)
         and (Origin.DominatorSeries = Series)
-        and (Origin.Status.CustomFaction = '') then
+        and (Origin.Status.HostileFaction = '') then
       if (NextRandomIntRange(1, 1000, Galaxy.RandomState) <= Chance)
           and (Origin.CountForcesByOwnerGroups(Strength, True, False, True, True) <= 0)
           and (Origin.CountDominatorForces(Series, False, True, Strength) <= 0) then

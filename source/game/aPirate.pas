@@ -658,7 +658,7 @@ begin
     Exit;
   if PirateType <> 0 then
   begin
-    if CurrentStar.Status.CustomFaction = '' then
+    if CurrentStar.Status.HostileFaction = '' then
       for I := 0 to CurrentStar.Planets.Count - 1 do
       begin
         Planet := CurrentStar.Planets[I];
@@ -674,7 +674,7 @@ begin
         Break;
       if Star.Constellation.Id <> 20 then
       begin
-        if Star.Status.CustomFaction <> '' then
+        if Star.Status.HostileFaction <> '' then
           Exit;
         for J := 0 to Star.Planets.Count - 1 do
         begin
@@ -767,7 +767,7 @@ begin
       else if PartnerShip.Order = soJump then
       begin
         Star := PartnerShip.OrderTarget as TStar;
-        if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+        if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
         begin
           OrderJump(Star, False);
           Exit;
@@ -777,7 +777,7 @@ begin
     else if (PartnerShip.Order = soJump) and (PartnerShip.OrderTarget is TStar) and (PartnerShip.OrderTarget <> CurrentStar) then
     begin
       Star := PartnerShip.OrderTarget as TStar;
-      if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
       begin
         OrderJump(Star, True);
         Exit;
@@ -786,7 +786,7 @@ begin
     else
     begin
       Star := PartnerShip.CurrentStar;
-      if (Star.ControlFaction = sfCoalition) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction = sfCoalition) and (Star.Status.HostileFaction = '') then
       begin
         OrderJump(Star, True);
         Exit;
@@ -837,7 +837,7 @@ begin
       if CurrentStar.StarDistances[I].Distance > JumpRange then
         Break;
       Star := CurrentStar.StarDistances[I].Star;
-      if (Star.ControlFaction <> sfDominators) and (Star.Status.CustomFaction = '') then
+      if (Star.ControlFaction <> sfDominators) and (Star.Status.HostileFaction = '') then
       begin
         CandidateTurns := EstimateTravelTurnsToObject(Star);
         if BestTurns > CandidateTurns then
@@ -1067,7 +1067,7 @@ begin
     case Ship.TypeId of
       stTransport:
         if (CurrentStar.ControlFaction = sfCoalition)
-            and (CurrentStar.Status.CustomFaction = '')
+            and (CurrentStar.Status.HostileFaction = '')
             and (CurrentStar = Ship.CurrentStar)
             and (TruceShip <> Ship)
             and (Ship.TruceShip <> Self)
@@ -1095,7 +1095,7 @@ begin
   begin
     if (CurrentStanding = ssPirateActive)
         and (Ship.CurrentStar.ControlFaction = sfPirates)
-        and (Ship.CurrentStar.Status.CustomFaction = '')
+        and (Ship.CurrentStar.Status.HostileFaction = '')
         and (Ship.CurrentStanding in [ssCoalitionMilitary, ssCoalitionActive]) then
     begin
       Result := 0;
@@ -1576,7 +1576,7 @@ begin
             or (Ship.TypeId = stTranclucator) then
           Continue;
         if (CurrentStar.ControlFaction = sfDominators)
-            or (CurrentStar.Status.CustomFaction <> '')
+            or (CurrentStar.Status.HostileFaction <> '')
             or ((CurrentStar.ControlFaction = sfPirates) and (OwnerId = oiPirate) and (Galaxy.CoalitionDefeatedTurn = 0)) then
         begin
           if not (Ship is TNormalShip) or ((OwnerId = oiPirate) and (Ship.OwnerId <> oiPirate)) then
@@ -1760,7 +1760,7 @@ begin
       and (((ChanceToWin(EnemyShip) < 1.1) and (GetHullIntegrityPercent > 30))
           or ((OwnerId = oiPirate)
               and (CurrentStar.ControlFaction = sfPirates)
-              and (CurrentStar.Status.CustomFaction = '')
+              and (CurrentStar.Status.HostileFaction = '')
               and (ChanceToWin(EnemyShip) < 2))) then
     RequestAlliesAttackShip(EnemyShip);
 end;
@@ -1920,7 +1920,7 @@ var
     OtherShip.AbductedByPirateClan := False;
     if (OwnerId = oiPirate)
         and (CurrentStar.ControlFaction = sfPirates)
-        and (CurrentStar.Status.CustomFaction = '')
+        and (CurrentStar.Status.HostileFaction = '')
         and (OtherShip is TNormalShip) then
       if TNormalShip(OtherShip).CurrentSystemKills.Pirate > 0 then
       begin
@@ -1969,7 +1969,7 @@ begin
       and (OtherShip is TNormalShip)
       and (OtherShip.OwnerId <> oiPirate)
       and (OtherShip.CurrentStar.ControlFaction = sfPirates)
-      and (OtherShip.CurrentStar.Status.CustomFaction = '')
+      and (OtherShip.CurrentStar.Status.HostileFaction = '')
       and (TNormalShip(OtherShip).CurrentSystemKills.Pirate > 0) then
   begin
     if 2 * Wealth * (1 / 15) < OfferedAmount then
@@ -2197,7 +2197,7 @@ begin
   if (PirateType <> 0)
       and (OtherShip.CurrentStanding in [ssCoalitionMilitary, ssCoalitionActive])
       and ((CurrentStar.ControlFaction <> sfPirates)
-          or (CurrentStar.Status.CustomFaction <> '')
+          or (CurrentStar.Status.HostileFaction <> '')
           or (MainPiratePlanet = nil)
           or (MainPiratePlanet.OwnerId <> oiPirate)
           or (TShip(Pointer(OtherShip)).CurrentStar = MainPiratePlanet.CurrentStar)) then
@@ -2217,8 +2217,8 @@ begin
   Result := False;
   if CurrentStar.Constellation.Id = 20 then
     Exit;
-  PirateSystem := (CurrentStar.ControlFaction = sfPirates) and (CurrentStar.Status.CustomFaction = '');
-  HostileSystem := (CurrentStar.ControlFaction = sfDominators) or (CurrentStar.Status.CustomFaction <> '');
+  PirateSystem := (CurrentStar.ControlFaction = sfPirates) and (CurrentStar.Status.HostileFaction = '');
+  HostileSystem := (CurrentStar.ControlFaction = sfDominators) or (CurrentStar.Status.HostileFaction <> '');
   Station := nil;
   if not PirateSystem then
     for I := 0 to CurrentStar.Ships.Count - 1 do
@@ -2295,7 +2295,7 @@ begin
             AnyAngle := Abs(Angle);
           end;
           if (Star.ControlFaction = sfPirates)
-              and (Star.Status.CustomFaction = '')
+              and (Star.Status.HostileFaction = '')
               and ((PirateStar = nil) or (Abs(Angle) < PirateAngle)) then
           begin
             PirateStar := Star;
