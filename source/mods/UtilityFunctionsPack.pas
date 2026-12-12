@@ -62,7 +62,6 @@ var
   UtilityCapitalTarget: Integer = 0;
   UtilityCapitalOverrideEnabled: Boolean = False;
   UtilityRandomState: Cardinal;
-  UtilityRegistered: Boolean = False;
 
 procedure UtilityError(const Text: string);
 begin
@@ -1947,9 +1946,6 @@ procedure RegisterUtilityFunctionsPack;
     RegisterNativeScriptFunction('UtilityFunctions', Signature, Callback);
   end;
 begin
-  if UtilityRegistered then
-    Exit;
-  UtilityRegistered := True;
   RegisterExport('void,AdjustRuinsGoodsPricesToStorage,int,int,float,float', @SF_UFP_AdjustRuinsGoodsPricesToStorage);
   RegisterExport('int,AdvancedAdjustmentSet,int,int', @SF_UFP_AdvancedAdjustmentSet);
   RegisterExport('int,CustomArtCostCalc,int', @SF_UFP_CustomArtCostCalc);
@@ -1997,6 +1993,5 @@ end;
 
 initialization
   UtilityRandomState := Cardinal(DateTimeToUnix(Now, False));
-  RegisterUtilityFunctionsPack;
 {$ENDIF}
 end.

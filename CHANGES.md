@@ -319,10 +319,16 @@ Applying the setting reloads the interface.
 - **AutoSearch.** `source/mods/AutoSearch.pas` provides the original mod's equipment
   search across platforms, preserving filter behavior and result order. Its
   configuration and script resources are still required.
-- **Build switches.** Both replacements are enabled by default in
-  `source/mods/NativeMods.inc`. Uncomment `DISABLE_UTILITY_FUNCTIONS_PACK` or
-  `DISABLE_AUTOSEARCH` there, or pass the same symbols with FPC's `-d` option, to
-  omit either integration. Disabled or unsupported imports report an unavailable
-  library; they never fall back to the original DLL.
+- **FemAgent.** EvoFemRangers can identify female agents and customize their
+  dialogue, career names and greetings.
+- **Mod selection.** The merged `ScriptLibs` configuration determines which
+  compiled libraries scripts can use. Keep the corresponding mod scripts and
+  data installed. Starting or loading another galaxy clears per-game hooks.
+  Disabled or unknown imports report an unavailable library. The port
+  never falls back to loading a Windows DLL.
+- **Build switches.** All three integrations are included by default. To omit
+  one, uncomment its switch in `source/mods/NativeMods.inc` or pass it with
+  FPC's `-d` option. The switches are `DISABLE_UTILITY_FUNCTIONS_PACK`,
+  `DISABLE_AUTOSEARCH` and `DISABLE_FEM_AGENT`.
 - **Quest images.** The mod loader accepts flat CacheData files such as
   ZeaQuestEnch's image list alongside the usual packaged format.

@@ -784,6 +784,9 @@ function CalculateRoundedFuelCost(Amount: Integer; OwnerId: TOwnerId): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_FEM_AGENT}
+  FemAgent,
+{$ENDIF}
   GameDiagnostics,
   GameWindow,
   SE_Process,
@@ -14260,7 +14263,11 @@ var
     if (Ship.OwnerId = oiPirate) and (Ship is TNormalShip) then
       Result := Result + 'PirateClan.'
     else if Ship.IsFemaleHumanPilot then
+{$IFDEF NATIVE_FEM_AGENT}
+      Result := Result + FemAgentTalkPrefix(Ship);
+{$ELSE}
       Result := Result + 'Female.';
+{$ENDIF}
   end;
 
 begin
@@ -14993,6 +15000,9 @@ begin
     Result := 'no greeting';
     Exit;
   end;
+{$IFDEF NATIVE_FEM_AGENT}
+  Key := FemAgentGreetingKey(Self, Key);
+{$ENDIF}
   Result := LookupTalkText(Key);
   if (Self is TKling) and ((Self as TKling).ActiveProgramAppliedTurn > 0) then
     ReplaceTextToken(Result, '<Name>', GetPlayer.GetProgramName((Self as TKling).ActiveProgramId), TextHighlightColorTag);
@@ -15876,6 +15886,10 @@ end;
 
 function TShip.IsFemaleHumanPilot: Boolean;
 begin
+{$IFDEF NATIVE_FEM_AGENT}
+  if FemAgentEnabled then
+    Exit(IsFemaleAgent(Self));
+{$ENDIF}
   Result :=
       (PilotRace = oiHuman)
           and (PortraitFaceId in [25..32])

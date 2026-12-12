@@ -35,6 +35,7 @@ uses
   GameEvents,
   Classes,
   SysUtils,
+  NativeModRuntime,
   DateUtils,
   GameWindow,
   GameSystem,

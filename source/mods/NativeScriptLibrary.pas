@@ -7,7 +7,10 @@ unit NativeScriptLibrary;
 interface
 
 uses
+  EC_BlockPar,
   EC_Expression;
+
+procedure ConfigureNativeScriptLibraries(Definitions: TBlockParEC);
 
 procedure RegisterNativeScriptFunction(const LibraryName, Signature: WideString; Callback: TExpressionCallback);
 function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
@@ -30,7 +33,10 @@ type
     Callback: TExpressionCallback;
   end;
 var
-  Libraries: array of WideString;
+  Libraries: array of record
+    Key: WideString;
+    Enabled: Boolean;
+  end;
   NativeExports: array of TNativeExport;
 
 function LibraryKey(const Path: WideString): WideString;
@@ -50,29 +56,66 @@ begin
     Delete(Result, Length(Result) - 3, 4);
 end;
 
-function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
+function LibraryIndex(const Path: WideString): Integer;
 var
   I: Integer;
   Key: WideString;
 begin
   Key := LibraryKey(Path);
   for I := 0 to High(Libraries) do
-    if Libraries[I] = Key then
-      Exit(I + 1);
+    if Libraries[I].Key = Key then
+      Exit(I);
+  Result := -1;
+end;
+
+// Keep slot numbers stable across reloads. ScriptLibs is merged from the
+// selected mods, including overrides and library aliases in their Main.dat.
+procedure ConfigureNativeScriptLibraries(Definitions: TBlockParEC);
+var
+  I, Index: Integer;
+  Definition: TBlockParEC;
+begin
+  for I := 0 to High(Libraries) do
+    Libraries[I].Enabled := False;
+  if Definitions = nil then
+    Exit;
+  for I := 0 to Definitions.BlockCount - 1 do
+  begin
+    Definition := Definitions.Blocks[I];
+    if Definition.CountParams('Path') = 0 then
+      Continue;
+    Index := LibraryIndex(Definition.GetParam('Path'));
+    if Index >= 0 then
+      Libraries[Index].Enabled := True;
+  end;
+end;
+
+function LoadNativeScriptLibrary(const Path: WideString): Cardinal;
+var
+  Index: Integer;
+begin
+  Index := LibraryIndex(Path);
+  if (Index >= 0) and Libraries[Index].Enabled then
+    Exit(Index + 1);
   Result := 0;
+end;
+
+function NativeScriptLibraryEnabled(Handle: Cardinal): Boolean;
+begin
+  Result := (Handle > 0) and (Handle <= Cardinal(Length(Libraries))) and Libraries[Handle - 1].Enabled;
 end;
 
 function FreeNativeScriptLibrary(Handle: Cardinal): Boolean;
 begin
   // Native code is part of the executable; freeing an import does not unload it.
-  Result := (Handle > 0) and (Handle <= Cardinal(Length(Libraries)));
+  Result := NativeScriptLibraryEnabled(Handle);
 end;
 
 function NativeScriptLibraryName(Handle: Cardinal): WideString;
 begin
-  if not FreeNativeScriptLibrary(Handle) then
+  if not NativeScriptLibraryEnabled(Handle) then
     raise ExceptionExpressionEC.Create('Unknown native script library');
-  Result := Libraries[Handle - 1];
+  Result := Libraries[Handle - 1].Key;
 end;
 
 procedure RegisterNativeScriptFunction(const LibraryName, Signature: WideString; Callback: TExpressionCallback);
@@ -82,14 +125,16 @@ var
   ExportName: WideString;
 begin
   ExportName := ExtractDelimitedPartW(Signature, 1, ',');
-  Handle := LoadNativeScriptLibrary(LibraryName);
+  Handle := LibraryIndex(LibraryName) + 1;
   if Handle = 0 then
   begin
     if Length(Libraries) >= $FFFF then
       raise ExceptionExpressionEC.Create('Too many native script libraries');
     SetLength(Libraries, Length(Libraries) + 1);
     Handle := Length(Libraries);
-    Libraries[Handle - 1] := LibraryKey(LibraryName);
+    Libraries[Handle - 1].Key := LibraryKey(LibraryName);
+    // Standalone script hosts can import compiled libraries without game data.
+    Libraries[Handle - 1].Enabled := True;
   end;
   // Registration can be repeated while rebuilding the script scope.
   for I := 0 to High(NativeExports) do
@@ -116,6 +161,8 @@ var
   Data: array of Dword;
 begin
   Result := False;
+  if not NativeScriptLibraryEnabled(Handle) then
+    Exit;
   for I := 0 to High(NativeExports) do
     if (NativeExports[I].LibraryHandle = Handle) and (NativeExports[I].Name = ExportName) then
     begin
@@ -162,6 +209,8 @@ var
   I: Integer;
   Cell: TVarEC;
 begin
+  if not NativeScriptLibraryEnabled(Handle) then
+    Exit;
   for I := 0 to High(NativeExports) do
     if NativeExports[I].LibraryHandle = Handle then
     begin
@@ -187,6 +236,8 @@ begin
   Slot := Cell.LibraryFunData[1];
   if (Slot < 1) or (Slot > Length(NativeExports)) then
     raise ExceptionExpressionEC.Create('Unresolved native library function: ' + Cell.GetString);
+  if not NativeScriptLibraryEnabled(NativeExports[Slot - 1].LibraryHandle) then
+    raise ExceptionExpressionEC.Create('Disabled native library function: ' + Cell.GetString);
   if Length(Cell.LibraryFunData) <> Length(av) + 1 then
     raise ExceptionExpressionEC.Create('Count variable: ' + Cell.Name);
   // A script may assign the result back into the variable holding the callee.
@@ -201,7 +252,16 @@ begin
       if I = 0 then
         Continue;
       case TLibraryValueKind(Cell.LibraryFunData[I + 1]) of
-        lvInt: Args[I].SetInt(av[I].GetInt);
+        lvInt:
+        begin
+          // The original ABI also carries object handles in int parameters
+          // for some callbacks. Preserve addresses through both integer cell kinds.
+          Args[I].ResetKind(vkInt);
+          if av[I].RealVType in [vkInt, vkDword] then
+            Args[I].SetDword(av[I].GetDword)
+          else
+            Args[I].SetInt(av[I].GetInt);
+        end;
         lvDword: Args[I].SetDword(av[I].GetDword);
         lvFloat:
         begin
@@ -219,7 +279,11 @@ begin
     NativeExports[Slot - 1].Callback(Args, Code);
     av[0].ResetKind(vkEmpty);
     case ReturnKind of
-      lvInt: av[0].SetInt(Args[0].GetInt);
+      lvInt:
+        if Args[0].RealVType = vkDword then
+          av[0].SetDword(Args[0].GetDword)
+        else
+          av[0].SetInt(Args[0].GetInt);
       lvDword: av[0].SetDword(Args[0].GetDword);
       lvFloat:
       begin

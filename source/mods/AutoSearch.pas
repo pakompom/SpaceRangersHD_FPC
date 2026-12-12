@@ -624,7 +624,5 @@ begin
   RegisterNativeScriptFunction('AutoSearch', 'dword,GetAutoSearchResult,int,int', @SF_GetResult);
 end;
 
-initialization
-  RegisterAutoSearch;
 {$ENDIF}
 end.

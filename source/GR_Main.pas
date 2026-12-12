@@ -2092,6 +2092,10 @@ uses
   GameAudio,
   aSaveLoad,
   aScript,
+{$IFDEF NATIVE_SCRIPT_MODS}
+  NativeScriptLibrary,
+  NativeModRuntime,
+{$ENDIF}
   ThreadCalc,
   fStarMap,
   GameInput,
@@ -3984,6 +3988,12 @@ end;
 
 procedure FreeDatConfigRoots;
 begin
+  // Handlers borrow their definitions from MainDataConfig.
+  FreeAndNil(ScriptLibraryCache);
+{$IFDEF NATIVE_SCRIPT_MODS}
+  ResetNativeMods;
+  ConfigureNativeScriptLibraries(nil);
+{$ENDIF}
   if CacheDataRoot <> nil then
   begin
     CacheDataRoot.Free;
@@ -4223,6 +4233,9 @@ begin
     ThreeDimensionalModeEnabled := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('3D'));
   UiStyleConfig := MainDataConfig.GetBlockByPath('ML');
   GameDataConfig := MainDataConfig.GetBlockByPath('Data');
+{$IFDEF NATIVE_SCRIPT_MODS}
+  ConfigureNativeScriptLibraries(GameDataConfig.FindBlock('ScriptLibs'));
+{$ENDIF}
   LoadInformationColorTags;
   UiDepthConfig := MainDataConfig.GetBlockByPath('ZPos');
   PlanetDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('Planet'));

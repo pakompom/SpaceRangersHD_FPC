@@ -212,6 +212,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_FEM_AGENT}
+  FemAgent,
+{$ENDIF}
   GameDiagnostics,
   TextQuest,
   EC_Cache,
@@ -1096,7 +1099,11 @@ begin
   if (TypeNameOverrideKey <> '') and (LanguageDataConfig.CountBlocks(Path + TypeNameOverrideKey) > 0) then
     Path := Path + TypeNameOverrideKey
   else if IsFemaleHumanPilot then
+{$IFDEF NATIVE_FEM_AGENT}
+    Path := Path + FemAgentCharacterSuffix(Self);
+{$ELSE}
     Path := Path + 'Female';
+{$ENDIF}
   for I := 0 to LanguageDataConfig.GetBlock(Path).GetParamCount - 1 do
   begin
     Text := LanguageDataConfig.GetBlock(Path).GetParamValue(I);

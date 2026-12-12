@@ -800,8 +800,8 @@ uses
 {$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
   UtilityFunctionsPack,
 {$ENDIF}
-{$IFDEF NATIVE_AUTOSEARCH}
-  AutoSearch,
+{$IFDEF NATIVE_SCRIPT_MODS}
+  NativeModRuntime,
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
@@ -1033,11 +1033,8 @@ var
   Stored: TStoredItem;
   ResourceFailure: Boolean;
 begin
-{$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
-  ResetUtilityFunctionsPack;
-{$ENDIF}
-{$IFDEF NATIVE_AUTOSEARCH}
-  ResetAutoSearch;
+{$IFDEF NATIVE_SCRIPT_MODS}
+  ResetNativeMods;
 {$ENDIF}
   Destroying := True;
   if GR_Main.CCInterface.GetProtectedStateXorSeed <> 0 then

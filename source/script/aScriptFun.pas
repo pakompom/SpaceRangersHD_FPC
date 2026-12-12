@@ -1313,12 +1313,6 @@ implementation
 
 uses
   GameDiagnostics,
-{$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
-  UtilityFunctionsPack,
-{$ENDIF}
-{$IFDEF NATIVE_AUTOSEARCH}
-  AutoSearch,
-{$ENDIF}
   BreakMessageGIException,
   aCalc,
   ab_Hit,
