@@ -10,6 +10,7 @@ uses
 const
 
   WAVE_FORMAT_PCM = 1;
+  WAVE_FORMAT_IEEE_FLOAT = 3;
 
   DS_OK = 0;
 

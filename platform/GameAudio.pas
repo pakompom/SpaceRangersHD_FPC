@@ -261,17 +261,39 @@ end;
 function TGameSoundBuffer.Sample(Frame, Channel: Integer): Single;
 var
   Offset: Integer;
-  Value: SmallInt;
+  Value16: SmallInt;
+  Value24: Integer;
+  FloatBits: Cardinal;
 begin
   if Wave.Channels = 1 then
     Channel := 0;
   Offset := Frame * Wave.BlockAlign + Channel * (Wave.BitsPerSample div 8);
-  if Wave.BitsPerSample = 8 then
-    Result := (Integer(Data[Offset]) - 128) / 128
+  case Wave.BitsPerSample of
+    8:
+      Result := (Integer(Data[Offset]) - 128) / 128;
+    16:
+      begin
+        Move(Data[Offset], Value16, SizeOf(Value16));
+        Result := LEtoN(Value16) / 32768;
+      end;
+    24:
+      begin
+        Value24 := Integer(Data[Offset]) or (Integer(Data[Offset + 1]) shl 8) or (Integer(Data[Offset + 2]) shl 16);
+        if (Value24 and $800000) <> 0 then
+          Dec(Value24, $1000000);
+        Result := Value24 / 8388608;
+      end;
+    32:
+      begin
+        Move(Data[Offset], FloatBits, SizeOf(FloatBits));
+        FloatBits := LEtoN(FloatBits);
+        // Keep non-finite samples out of the shared mix.
+        if (FloatBits and $7F800000) = $7F800000 then
+          Exit(0);
+        Move(FloatBits, Result, SizeOf(Result));
+      end;
   else
-  begin
-    Move(Data[Offset], Value, SizeOf(Value));
-    Result := LEtoN(Value) / 32768;
+    Result := 0;
   end;
 end;
 
@@ -463,9 +485,10 @@ begin
   if Format = nil then
     Exit(DSERR_INVALIDPARAM);
   Move(Format^, Value, SizeOf(Value));
-  if (Value.FormatTag <> 1)
-      or not (Value.Channels in [1, 2])
-      or not (Value.BitsPerSample in [8, 16])
+  if not (((Value.FormatTag = WAVE_FORMAT_PCM) and (Value.BitsPerSample in [8, 16, 24]))
+      or ((Value.FormatTag = WAVE_FORMAT_IEEE_FLOAT) and (Value.BitsPerSample = 32))) then
+    Exit(DSERR_BADFORMAT);
+  if not (Value.Channels in [1, 2])
       or (Value.SamplesPerSecond = 0)
       or (Value.BlockAlign <> Value.Channels * (Value.BitsPerSample div 8)) then
     Exit(DSERR_BADFORMAT);

@@ -16,22 +16,6 @@ type
 
   TCSoundEC = class;
 
-  TWaveFileHeader = packed record
-    RiffId: Cardinal;
-    RiffSize: Cardinal;
-    WaveId: Cardinal;
-    FormatId: Cardinal;
-    FormatSize: Cardinal;
-    FormatTag: Word;
-    Channels: Word;
-    SamplesPerSecond: Cardinal;
-    AverageBytesPerSecond: Cardinal;
-    BlockAlign: Word;
-    BitsPerSample: Word;
-    DataId: Cardinal;
-    DataSize: Cardinal;
-  end;
-
   TCSoundControlEC = class(TCacheControlEC)
     procedure QueueLoadIfMissing(PendingLoads: TList); override;
     function CreateData: TCacheDataEC; override;
@@ -53,10 +37,12 @@ implementation
 
 uses
   EC_Mem,
-  GR_Main,
-  GameSystem;
+  GR_Main;
 
 const
+  RiffId = $46464952; // little-endian 'RIFF'
+  WaveId = $45564157; // 'WAVE'
+  WaveFormatChunkId = $20746D66; // 'fmt '
   WaveDataChunkId = $61746164; // little-endian 'data'
   WaveChunkHeaderSize = 2 * SizeOf(Cardinal);
 
@@ -111,40 +97,58 @@ end;
 
 procedure TCSoundEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
 var
-  Offset: Integer;
-  Header: TWaveFileHeader;
+  ChunkId, ChunkSize: Cardinal;
+  NextChunk: Integer;
 begin
-  SourceBuffer.ReadBytes(@Header, SizeOf(Header));
-  if Header.DataId <> WaveDataChunkId then
+  if SourceBuffer.GetUInt32 <> RiffId then
+    RaiseWideMessage('Expected RIFF sound file');
+  // Some original Sound.pkg effects include the eight-byte RIFF header in the size.
+  // Bound each chunk by the actual resource length.
+  SourceBuffer.GetUInt32;
+  if SourceBuffer.GetUInt32 <> WaveId then
+    RaiseWideMessage('Expected WAVE sound file');
+
+  // Metadata can precede fmt or separate it from data. RIFF pads odd chunks to a word boundary.
+  Format := Default(TSoundWaveFormat);
+  while SourceBuffer.DataSize - SourceBuffer.Position >= WaveChunkHeaderSize do
   begin
-    Offset := 0;
-    while SourceBuffer.DataSize - WaveChunkHeaderSize > Offset do
-    begin
-      if SourceBuffer.GetUInt32At(Offset) = WaveDataChunkId then
-        Break;
-      Inc(Offset);
+    ChunkId := SourceBuffer.GetUInt32;
+    ChunkSize := SourceBuffer.GetUInt32;
+    if ChunkSize > Cardinal(SourceBuffer.DataSize - SourceBuffer.Position) then
+      RaiseWideMessage('Truncated WAVE chunk');
+    NextChunk := SourceBuffer.Position + Integer(ChunkSize);
+    case ChunkId of
+      WaveFormatChunkId:
+        begin
+          if ChunkSize < 16 then
+            RaiseWideMessage('Truncated WAVE format');
+          Format.FormatTag := SourceBuffer.GetWord;
+          Format.Channels := SourceBuffer.GetWord;
+          Format.SamplesPerSecond := SourceBuffer.GetUInt32;
+          Format.AverageBytesPerSecond := SourceBuffer.GetUInt32;
+          Format.BlockAlign := SourceBuffer.GetWord;
+          Format.BitsPerSample := SourceBuffer.GetWord;
+        end;
+      WaveDataChunkId:
+        begin
+          if (Format.FormatTag = 0) or (ChunkSize = 0) then
+            RaiseWideMessage('Missing WAVE format or samples');
+          if SampleData <> nil then
+          begin
+            FreeEC(SampleData);
+            SampleData := nil;
+          end;
+          SampleDataSize := ChunkSize;
+          SampleData := AllocEC(SampleDataSize);
+          SourceBuffer.ReadBytes(SampleData, SampleDataSize);
+          Exit;
+        end;
     end;
-    if SourceBuffer.DataSize - WaveChunkHeaderSize <= Offset then
-      RaiseWideMessage('WAVE format');
-    Header.DataId := WaveDataChunkId;
-    Header.DataSize := SourceBuffer.GetUInt32At(Offset + SizeOf(Header.DataId));
-    SourceBuffer.SetPosition(Offset + WaveChunkHeaderSize);
+    if NextChunk >= SourceBuffer.DataSize then
+      Break;
+    SourceBuffer.SetPosition(NextChunk + Integer(ChunkSize and 1));
   end;
-  Format.FormatTag := WAVE_FORMAT_PCM;
-  Format.Channels := Header.Channels;
-  Format.SamplesPerSecond := Header.SamplesPerSecond;
-  Format.BitsPerSample := Header.BitsPerSample;
-  Format.BlockAlign := Header.BlockAlign;
-  Format.AverageBytesPerSecond := Format.BlockAlign * Format.SamplesPerSecond;
-  Format.ExtraSize := 0;
-  SampleDataSize := Header.DataSize;
-  if SampleData <> nil then
-  begin
-    FreeEC(SampleData);
-    SampleData := nil;
-  end;
-  SampleData := AllocEC(SampleDataSize);
-  SourceBuffer.ReadBytes(SampleData, SampleDataSize);
+  RaiseWideMessage('Missing WAVE data');
 end;
 
 end.
