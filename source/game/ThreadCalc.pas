@@ -54,6 +54,7 @@ implementation
 
 uses
   aCalc,
+  fEquipmentShop,
   Types,
   GameSystem,
   GameDiagnostics,
@@ -75,6 +76,12 @@ end;
 
 procedure StartPlayerStarTurnCalculation;
 begin
+  // A scripted relocation can leave the previous shop's items in UI slots.
+  // Return them to their owner before trade and station destruction run.
+  if (TemporaryShopSlots <> nil) and (GetPlayer <> nil)
+      and (((TemporaryShopStation <> nil) and (GetPlayer.DockedTo <> TemporaryShopStation))
+          or ((TemporaryShopPlanet <> nil) and (GetPlayer.CurrentPlanet <> TemporaryShopPlanet))) then
+    RestoreTemporaryShopStock;
   TurnCalculationThread.Job := tcjPlayerStar;
   TurnCalculationThread.Start;
 end;
