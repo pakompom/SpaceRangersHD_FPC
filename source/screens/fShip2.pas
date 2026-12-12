@@ -360,6 +360,16 @@ function CompareStoredItems(Left: PStorageEntry; Right: PStorageEntry; Sort: TPl
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+  ProtectorateItems,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
   GI_GI,
   aCalc,
@@ -1250,7 +1260,11 @@ begin
     else if PlayerHoldShip is TTranclucator then
       SetImagePath(RankToImage(3))
     else if (PlayerHoldShip is TNormalShip) and (PlayerHoldShip.OwnerId <> oiPirate) then
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+      SetImagePath(ProtectorateRankImage(PlayerHoldShip, RankToImage((PlayerHoldShip as TNormalShip).Rank)))
+{$ELSE}
       SetImagePath(RankToImage((PlayerHoldShip as TNormalShip).Rank))
+{$ENDIF}
     else
       SetActive(False);
   end;
@@ -2097,7 +2111,11 @@ begin
         Exit;
       if (Sender.ControlName = 'RankI') or (Sender.ControlName = 'RankAdd') then
       begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+        Path := ExtractDelimitedPartW(ProtectorateRankImage(Ship, RankToImageSmall(Ship.Rank), True), 1, ',');
+{$ELSE}
         Path := ExtractDelimitedPartW(RankToImageSmall(Ship.Rank), 1, ',');
+{$ENDIF}
         with GetByName('RankImage') as TGraphBufGI do
         begin
           SourceHasPerPixelAlpha := True;
@@ -3035,6 +3053,9 @@ begin
           and Equipment.NeedsRepair then
         Inc(TotalRepair, Equipment.CalculateRepairCost);
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  Inc(TotalRepair, ProtectorateRepairArtefacts(PlayerHoldShip, Item, False));
+{$ENDIF}
   with GetByName('FullRepareSum') as TLabelGI do
   begin
     if TotalRepair > 0 then
@@ -5561,6 +5582,9 @@ begin
         Angle := SeededRandomIntRange(0, 360, PlayerHoldShip.CurrentStar.GenerationSeed * Galaxy.CurrentTurn * Item.Id) * Pi / 180;
         Item.Position.X := Sin(Angle) * 100 + PlayerHoldShip.Position.X;
         Item.Position.Y := PlayerHoldShip.Position.Y - Cos(Angle) * 100;
+{$IFDEF NATIVE_PROTECTORATE}
+        PrepareProtectorateDrop(PlayerHoldShip, Item);
+{$ENDIF}
         Item.GetGraphObject.SetPosition(Item.Position);
         if DamageRadius * DamageRadius > Sqr(Item.Position.X) + Sqr(Item.Position.Y) then
         begin
@@ -5701,6 +5725,9 @@ begin
                   .RunActionCode(satOnDropItemFixed, PlayerHoldShip, SelectedHoldItem, nil, ActionResult);
         if ActionResult = 0 then
         begin
+{$IFDEF NATIVE_PROTECTORATE}
+          PrepareProtectorateDrop(PlayerHoldShip, SelectedHoldItem);
+{$ENDIF}
           SelectedHoldItem.GetGraphObject.SetPosition(SelectedHoldItem.Position);
           if DamageRadius * DamageRadius > Sqr(SelectedHoldItem.Position.X) + Sqr(SelectedHoldItem.Position.Y) then
           begin
@@ -5783,6 +5810,9 @@ begin
             Break;
         end;
         Items.Add(Goods);
+{$IFDEF NATIVE_PROTECTORATE}
+        PrepareProtectorateDrop(PlayerHoldShip, Goods);
+{$ENDIF}
         Goods.GetGraphObject.SetPosition(Goods.Position);
       end;
     Dec(SelectedGoodsCost, Round(Quantity / SelectedGoodsQuantity * SelectedGoodsCost));
@@ -6756,6 +6786,9 @@ begin
       else
         Inc(Cost, Item.CalculateRepairCost);
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  Inc(Cost, ProtectorateRepairArtefacts(PlayerHoldShip, SelectedHoldItem, False));
+{$ENDIF}
   if Cost + NodeCost <= 0 then
     Exit;
   if not GetPlayer.CanRepairArtefactsAtLocation then
@@ -6795,6 +6828,9 @@ begin
   if Cost > 0 then
   begin
     GetPlayer.SetMoney(GetPlayer.Money - Cost);
+{$IFDEF NATIVE_PROTECTORATE}
+    ProtectorateRepairArtefacts(PlayerHoldShip, SelectedHoldItem, True);
+{$ENDIF}
     for I := 0 to PlayerHoldShip.Inventory.Count - 1 do
     begin
       Item := PlayerHoldShip.Inventory[I];
@@ -7675,6 +7711,15 @@ begin
   end;
 end;
 
+function CargoGoodsEmblemPath: WideString;
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateMercHooks then
+    Exit(GetFactionEmblemPath(OwnerInfo[oiUninhabited].InternalName));
+{$ENDIF}
+  Result := GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey);
+end;
+
 procedure TfShip2.ShowHoldGoodsInfo(Good: Byte);
 var
   Changed: Boolean;
@@ -7737,9 +7782,9 @@ begin
     (GetByName('InfoPrice') as TLabelGI).SetText(IntToStr(PlayerHoldShip.CargoGoods[Good].TotalCost));
     with GetByName('EmRace') as TImageGI do
     begin
-      if GetImagePath <> GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey) then
+      if GetImagePath <> CargoGoodsEmblemPath then
         Changed := True;
-      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey));
+      SetImagePath(CargoGoodsEmblemPath);
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
     end;
@@ -7803,7 +7848,7 @@ begin
     (GetByName('InfoPrice') as TLabelGI).SetText(IntToStr(Goods.Cost));
     with GetByName('EmRace') as TImageGI do
     begin
-      SetImagePath(GetFactionEmblemPath(PlayerHoldShip.GetFactionNameKey));
+      SetImagePath(CargoGoodsEmblemPath);
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
     end;
@@ -8409,6 +8454,9 @@ begin
   if (SelectedHoldKind in [phkEquipment, phkArtefact])
       and (SelectedHoldItem <> nil)
       and (SelectedHoldItem.NoDropFlag > 0)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      and not MercMayStore(SelectedHoldItem.NoDropFlag)
+{$ENDIF}
       and (SelectedHoldOrigin <> 1) then
   begin
     ShowNoDropMessage(SelectedHoldItem.NoDropFlag);

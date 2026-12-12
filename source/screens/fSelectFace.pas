@@ -46,6 +46,9 @@ function RunSelectFaceDialog(Parent: TMessageLoopGI): Boolean;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   GI_MessageBox,
   Classes,
@@ -124,10 +127,18 @@ begin
 end;
 
 procedure TfSelectFace.OnOpen;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+var
+  Race: TOwnerId;
+{$ENDIF}
 begin
   CaptureScreenBackground(True, 0);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   SelectRace(GetByName('Race' + OwnerToSys(RaceToOwner(PlayerRace))));
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  for Race := oiMaloc to oiGaal do
+    GetByName('Race' + OwnerToSys(RaceToOwner(Race))).SetActive((Race = PlayerRace) or not MercRaceLocked);
+{$ENDIF}
   (GetByName('PlayerName') as TEditGI).SetText(PlayerName);
   RefreshPact;
   PlayerNameEdited := False;
@@ -206,6 +217,10 @@ end;
 
 procedure TfSelectFace.RaceClicked(Sender: TObjectGI);
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercRaceLocked then
+    Exit;
+{$ENDIF}
   SelectRace(Sender);
   CaptainPortraitIndex := 0;
   RefreshPortrait;
@@ -231,7 +246,17 @@ begin
   if Cost <= AvailableMoney then
   begin
     AcceptedCost := Cost;
-    Text :=
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    if MercDocumentsDialog then
+    begin
+      if MercDocumentsFree then
+        Text := LocalizedColorText('Script.Mod_ShuMercs.Renovation.DocsConfirmFree')
+      else
+        Text := FormatText1(LocalizedColorText('Script.Mod_ShuMercs.Renovation.DocsConfirmPaid'), TextHighlightColorTag, '<Money>', IntToStr(Cost));
+    end
+    else
+{$ENDIF}
+      Text :=
         FormatText1(
             LanguageDataConfig.GetParamByPathOrMarker('FormRuins.PB.ChangeNationality.Confirm'),
             TextHighlightColorTag,
@@ -264,7 +289,12 @@ procedure TfSelectFace.RefreshPact;
 var
   Text: WideString;
 begin
-  Text := LocalizedColorText('FormRuins.PB.ChangeNationality.PactText');
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercDocumentsDialog then
+    Text := LocalizedColorText('Script.Mod_ShuMercs.Renovation.DocsPact')
+  else
+{$ENDIF}
+    Text := LocalizedColorText('FormRuins.PB.ChangeNationality.PactText');
   ReplaceTextToken(Text, '<CurName>', PlayerName, '<color=247,148,29>');
   (GetByName('Pact') as TLabelGI).SetText(Text);
 end;

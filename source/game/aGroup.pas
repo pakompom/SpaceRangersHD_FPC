@@ -44,6 +44,7 @@ type
     procedure NextDay;
     procedure Disband;
     function SelectLiberationTarget: Boolean;
+    function DestinationStar: TStar;
     function BuildLiberationOrders: Boolean;
     function AreShipsAssembled: Boolean;
     procedure AdvanceRouteForShips;
@@ -54,6 +55,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   aConst,
   SysUtils,
   Math,
@@ -259,6 +263,15 @@ begin
     Result := True;
 end;
 
+function TGroup.DestinationStar: TStar;
+begin
+  Result := TargetStar;
+  if Length(Route) >= 4 then
+    Result := Route[3].Target as TStar
+  else if (Length(Route) <> 0) and (Route[High(Route)].Kind = soJump) then
+    Result := Route[High(Route)].Target as TStar;
+end;
+
 function TGroup.BuildLiberationOrders: Boolean;
 var
   Planet: TPlanet;
@@ -304,6 +317,10 @@ begin
     WaitMode := GroupWaitArrival;
     WaitUntilTurn := 0;
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  if not ProtectorateGroupNews(Self) then
+    Exit;
+{$ENDIF}
   if TargetStar.Status.HostileFaction <> '' then
     Text :=
         PickLocalizedTextVariant(
@@ -366,8 +383,10 @@ begin
   Result := '';
   if TShip(Ship).LiberationGroupRouteIndex <> 0 then
   begin
-    Star := Route[3].Target as TStar;
-    if Galaxy.CurrentTurn < Route[2].WaitUntilTurn then
+    Star := DestinationStar;
+    if Star = nil then
+      Exit;
+    if (Length(Route) > 2) and (Galaxy.CurrentTurn < Route[2].WaitUntilTurn) then
       Result :=
           FormatText2(
               PickLocalizedTextVariant('ShipGreetings.Group.WarriorLiberatorBefore', NextRandomIntRange(100, 1000, RandomState)),

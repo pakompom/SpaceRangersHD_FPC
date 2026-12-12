@@ -92,6 +92,9 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameDiagnostics,
   aEFilmEnd,
   aPlayer,
@@ -1940,12 +1943,20 @@ var
   Warrior: TWarrior;
   RacePlanetCount, WarriorCount, StationCount: Integer;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateKeepFlagship(Self) then
+    Exit;
+{$ENDIF}
   BestScore := 0;
   BestStar := nil;
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Star.ControlFaction = sfCoalition) and (Star.CustomFaction = '') and (Star.ConstellationGraphIndex <> 20) then
+    if (Star.ControlFaction = sfCoalition) and (Star.CustomFaction = '') and (Star.ConstellationGraphIndex <> 20)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateFlagshipExcluded(Star)
+{$ENDIF}
+    then
     begin
       FlagshipFactor := 1;
       GarrisonStrength := 0;

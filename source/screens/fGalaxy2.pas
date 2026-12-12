@@ -468,8 +468,9 @@ begin
           Break;
       end;
       Text := Star.Name;
-      if Star.CustomFaction <> '' then
-        ColoredName := WrapTextInColor(Text, LookupStarFactionColorTag(Star.CustomFaction, Star.ControlFaction))
+      CustomFaction := Star.MapFaction;
+      if CustomFaction <> '' then
+        ColoredName := WrapTextInColor(Text, LookupStarFactionColorTag(CustomFaction, Star.ControlFaction))
       else
       begin
         ColoredName := '';

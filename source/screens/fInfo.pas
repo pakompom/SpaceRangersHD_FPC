@@ -118,6 +118,9 @@ function ItemMatchesInfoSearch(Item: TItem; Search: WideString): Boolean;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   aCalc,
   aScript,
@@ -361,6 +364,9 @@ begin
       if GetPlayer.DockedTo.TypeNameOverrideKey <> WideString('') then
       begin
         Path := 'Bm.FormRuins.' + GiResourceSuffix + GetPlayer.DockedTo.TypeNameOverrideKey + 'bg';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        MercHQBackground(Path, True);
+{$ENDIF}
         if CacheDataRoot.FileExistsByPath(Path) then
           SetImagePath('GI,' + Path)
         else
@@ -820,8 +826,8 @@ var
 
   function GetInfoStarFactionName(Star: TStar): WideString;
   begin
-    if Star.CustomFaction <> WideString('') then
-      Result := Star.CustomFaction
+    if Star.MapFaction <> WideString('') then
+      Result := Star.MapFaction
     else if Star.ControlFaction = sfDominators then
       Result := DominatorSeriesNames[Star.DominatorSeries]
     else if Star.ControlFaction = sfPirates then
@@ -846,7 +852,7 @@ begin
     Image
         .GraphBuf
         .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
-  if (Star.ControlFaction <> sfCoalition) or (Star.CustomFaction <> WideString('')) then
+  if (Star.ControlFaction <> sfCoalition) or (Star.MapFaction <> WideString('')) then
   begin
     Emblem := TImageGI.Create(InfoPanel);
     Emblem.SetPositionModeW(True);
@@ -1499,8 +1505,8 @@ var
                 '<StarName>',
                 (Value as TStar).Name
             );
-        if TStar(Value).CustomFaction <> WideString('') then
-          Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledBy' + TStar(Value).CustomFaction)
+        if TStar(Value).MapFaction <> WideString('') then
+          Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledBy' + TStar(Value).MapFaction)
         else
           case TStar(Value).ControlFaction of
             sfCoalition: Description := Description + #13#10 + LocalizedText('FormInfo.StarInfo.ControlledByCoalition');

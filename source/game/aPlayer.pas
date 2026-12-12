@@ -260,6 +260,16 @@ procedure SetPlayer(Player: TPlayer; Galaxy: TGalaxy);
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
   GI_MessageLoop,
   aNormalShip,
@@ -1906,6 +1916,9 @@ begin
       end;
       Stage := 13;
       RefreshDerivedStats(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      MercPlayerDay;
+{$ENDIF}
     end;
   except
     on E: Exception do
@@ -2037,7 +2050,11 @@ begin
     ProgramIndex := SelectProgramReward;
     Count := GetProgramRewardCount(ProgramIndex);
     Inc(ProgramRewardStocks[ProgramIndex], Count);
-    if Galaxy.CoalitionDefeatedTurn = 0 then
+    if (Galaxy.CoalitionDefeatedTurn = 0)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not CoalitionNewsMuted
+{$ENDIF}
+    then
       AddOrUpdatePlayerBubble(
           pmGalaxyNews,
           Galaxy.CurrentTurn,
@@ -3809,6 +3826,14 @@ function TPlayer.CanSelectShipTarget(Ship: TShip): Boolean;
 var
   Faction: TStarFaction;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateHQTarget(Self, Ship, Result) then
+    Exit;
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateTargetable(Self, Ship) then
+    Exit(True);
+{$ENDIF}
   Result := False;
   if (Ship.TargetingRestriction = 1) and (Ship.EnemyShip <> Self) and (EnemyShip <> Ship) then
     Exit;

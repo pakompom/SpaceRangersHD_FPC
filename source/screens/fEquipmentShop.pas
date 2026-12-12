@@ -133,6 +133,9 @@ function GetShopItemIconName(Item: TItem): WideString;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   GI_LayoutMetrics,
   GI_Main,
@@ -561,6 +564,9 @@ begin
       if GetPlayer.DockedTo.TypeNameOverrideKey <> '' then
       begin
         BackgroundPath := 'Bm.FormRuins.' + GiResourceSuffix + GetPlayer.DockedTo.TypeNameOverrideKey + 'bg';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        MercHQBackground(BackgroundPath, True);
+{$ENDIF}
         if CacheDataRoot.FileExistsByPath(BackgroundPath) then
           SetImagePath('GI,' + BackgroundPath)
         else

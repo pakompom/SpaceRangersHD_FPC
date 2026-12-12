@@ -104,6 +104,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameDiagnostics,
   GI_Main,
   aKling,
@@ -1417,6 +1420,15 @@ begin
     FreeOwnedChildren;
 end;
 
+function ScoreRace(Entry: TfScoreUnit): WideString;
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  Result := ProtectorateScoreName(Entry.GenerationSeed, Entry.PilotRace);
+{$ELSE}
+  Result := OwnerInfo[RaceToOwner(Entry.PilotRace)].InternalName;
+{$ENDIF}
+end;
+
 procedure TfScore.EntryMouseEnter(Sender: TObjectGI);
 begin
   if Sender.UserValue <> SelectedIndex then
@@ -1426,7 +1438,7 @@ begin
       SetImagePath(
           'GI,Bm.FormScore2.'
               + GiResourceSuffix
-              + OwnerInfo[RaceToOwner(TfScoreUnit(Entries[Sender.UserValue]).PilotRace)].InternalName
+              + ScoreRace(TfScoreUnit(Entries[Sender.UserValue]))
               + 'A'
       );
   end;
@@ -1441,7 +1453,7 @@ begin
       SetImagePath(
           'GI,Bm.FormScore2.'
               + GiResourceSuffix
-              + OwnerInfo[RaceToOwner(TfScoreUnit(Entries[Sender.UserValue]).PilotRace)].InternalName
+              + ScoreRace(TfScoreUnit(Entries[Sender.UserValue]))
               + 'N'
       );
   end;
@@ -1539,9 +1551,9 @@ begin
     Selected := I = SelectedIndex;
     with GetByName(WideString('Slot' + IntToStr(I) + 'Active')) as TImageGI do
       if Selected then
-        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + OwnerInfo[RaceToOwner(Entry.PilotRace)].InternalName + 'D')
+        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + ScoreRace(Entry) + 'D')
       else
-        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + OwnerInfo[RaceToOwner(Entry.PilotRace)].InternalName + 'N');
+        SetImagePath('GI,Bm.FormScore2.' + GiResourceSuffix + ScoreRace(Entry) + 'N');
     with GetByName(WideString('Slot' + IntToStr(I) + 'Nom')) as TLabelGI do
     begin
       if Selected then

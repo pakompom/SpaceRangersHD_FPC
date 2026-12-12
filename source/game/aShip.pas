@@ -242,6 +242,9 @@ type
     procedure AssignWeaponTargetsInStar; virtual;
     function GetName: WideString; virtual; abstract;
     function GetFullName(const Separator: WideString): WideString; virtual; abstract;
+    function GetInfoDisplayName: WideString;
+    function IsStationForInfo: Boolean;
+    function GetInfoSpeed: Integer;
     function GetTypeNameKey: WideString; virtual;
     function GetGreetingShipCategory: TGreetingShipCategory; virtual; abstract;
     function GetHomeStar: TStar; virtual; abstract;
@@ -392,10 +395,14 @@ type
     procedure ClearWeaponTargets(Target: TObject);
     function IsAttackingShip(Target: TShip): Boolean;
     function ChanceToWin(Target: TShip): Double;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    function BaseChanceToWin(Target: TShip): Double;
+{$ENDIF}
     function GetWinChancePercent(Target: TShip): TPercent;
     procedure SetJointAttackTarget(Ally: TShip; Target: TShip);
     function IsEnemyPursuingSelf: Boolean;
     function CanSafelyDetonateItem(Item: TItem): Boolean;
+    procedure SetStoredRangerRelation(Ranger: TShip; Index: Integer; Value: Byte);
     procedure SetStoredRangerRelationLevel(Ranger: TShip; Level: TRelationLevel);
     function GetRelationLevelToShip(Ship: TShip): TRelationLevel;
     function GetRelationLevelTextToShip(Ship: TShip): WideString;
@@ -703,6 +710,12 @@ type
     function GetScriptStandingOverrideMode: TScriptStandingOverrideMode;
     function ScriptItemsAct(ActionType: TScriptActionType; Object1: TObject; Object2: TObject; Param: PtrInt): PtrInt;
     function RelationToShip(Ship: TShip): TPercent;
+{$IFDEF NATIVE_PROTECTORATE}
+    function RelationBeforeProtectorate(Ship: TShip): TPercent;
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    function BaseRelationToShip(Ship: TShip): TPercent;
+{$ENDIF}
   end;
 
 var
@@ -784,6 +797,16 @@ function CalculateRoundedFuelCost(Amount: Integer; OwnerId: TOwnerId): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+  ProtectorateItems,
+{$ENDIF}
 {$IFDEF NATIVE_FEM_AGENT}
   FemAgent,
 {$ENDIF}
@@ -2286,6 +2309,9 @@ begin
         Inc(ConsecutiveDockedDays)
       else
         ConsecutiveDockedDays := 0;
+{$IFDEF NATIVE_PROTECTORATE}
+      ProtectorateDocked(Self);
+{$ENDIF}
       Inc(DaysSincePlayerSeen);
       LastProcessedTurn := aGalaxy.Galaxy.CurrentTurn;
       SimulateNpcHealthEffects;
@@ -2463,7 +2489,21 @@ begin
 end;
 
 function TShip.GetLocalizedTypeName: WideString;
+{$IFDEF NATIVE_PROTECTORATE}
+var
+  TypeKey: WideString;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  TypeKey := ProtectorateShipType(Self, '');
+  if TypeKey <> '' then
+    Exit(LocalizedText('ShipType.TypeName.' + TypeKey));
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercPlayerType(Self);
+  if Result <> '' then
+    Exit;
+{$ENDIF}
   if TypeNameOverrideKey <> '' then
     Result := LocalizedText('ShipType.TypeName.' + TypeNameOverrideKey)
   else if (Self is TWarrior) and ((Self as TWarrior).WarriorType = wtFlagship) then
@@ -2472,14 +2512,54 @@ begin
     Result := LocalizedText('ShipType.TypeName.' + GetTypeNameKey);
 end;
 
+function TShip.IsStationForInfo: Boolean;
+begin
+  Result := Self is TRuins;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := Result or MercRelay(Self);
+{$ENDIF}
+end;
+
+function TShip.GetInfoSpeed: Integer;
+begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercRelay(Self) then
+    Exit(0);
+{$ENDIF}
+  Result := CalculateSpeed;
+end;
+
+function TShip.GetInfoDisplayName: WideString;
+begin
+  Result := WrapTextInColor(GetFullName(' '), InfoNameColorTag);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAppendSabotage(Self, Result);
+  if (PartnerShip = GetPlayer) or MercEmployer(Self) then
+    Result := Result + #13#10 + MercCompanionLabel(Self, WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+{$ELSE}
+  if PartnerShip = GetPlayer then
+    Result := Result + #13#10 + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag);
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  AppendProtectorateBounty(Self, Result);
+{$ENDIF}
+end;
+
 function TShip.GetFactionNameKey: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateEmblem(Self) then
+    Exit('SubFactionPlayerMercsFixedStanding');
+{$ENDIF}
   if HasNamedScriptFaction then
     Result := TScriptShip(ScriptShip).StateText
   else if Self is TKling then
     Result := DominatorSeriesNames[(Self as TKling).DominatorSeries]
   else
     Result := OwnerInfo[OwnerId].InternalName;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercFaction(Self, Result);
+{$ENDIF}
 end;
 
 function TShip.GetDefaultHullType: THullType;
@@ -3937,7 +4017,13 @@ var
   Text: WideString;
 begin
   if Self is TRanger then
-    Text := PickLocalizedTextVariant('GalaxyNews.DeadShip.Partner', Seed + Galaxy.CurrentTurn div 11)
+  begin
+    Text := 'GalaxyNews.DeadShip.Partner';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    MercSquadDeath(Self, Text);
+{$ENDIF}
+    Text := PickLocalizedTextVariant(Text, Seed + Galaxy.CurrentTurn div 11);
+  end
   else if Self is TPirate then
     Text := PickLocalizedTextVariant('GalaxyNews.DeadShip.Pirate', Seed + Galaxy.CurrentTurn div 11)
   else if Self is TTranclucator then
@@ -4034,7 +4120,12 @@ begin
       if (GetPlayer = Attacker)
           or (GetPlayer = Attacker.PartnerShip)
           or ((Attacker is TTranclucator) and ((Attacker as TTranclucator).OwnerShip = GetPlayer)) then
+      begin
         TScriptShip(ScriptShip).Hit := True;
+{$IFDEF NATIVE_PROTECTORATE}
+        ProtectorateHit(Self);
+{$ENDIF}
+      end;
   end;
   DamageValue := Damage;
   if (HitRange = -1)
@@ -4145,7 +4236,12 @@ begin
     Exit;
   end;
   ExpectedHullPoints := 0;
-  if (GetHull.HullPoints - AdjustedDamage <= 0) and (KellerShip <> Self) and not (dkNonLethal in DamageFlags) then
+  if (GetHull.HullPoints - AdjustedDamage <= 0)
+      and ((KellerShip <> Self)
+{$IFDEF NATIVE_PROTECTORATE}
+      or ProtectorateKellerMortal
+{$ENDIF}
+      ) and not (dkNonLethal in DamageFlags) then
   begin
     if Attacker <> nil then
     begin
@@ -5490,10 +5586,19 @@ begin
         if (GetPlayer = Self) and (SourceShip.ScriptShip <> nil) then
           TScriptShip(SourceShip.ScriptShip).HitPlayer := True;
         if (GetPlayer = SourceShip) and (ScriptShip <> nil) then
+        begin
           TScriptShip(ScriptShip).Hit := True;
+{$IFDEF NATIVE_PROTECTORATE}
+          ProtectorateHit(Self);
+{$ENDIF}
+        end;
       end;
       if Item.ItemType = t_ArtefactBomb then
         ReactToAttack(SourceShip)
+{$IFDEF NATIVE_PROTECTORATE}
+      else if (SourceShip is TRanger) and (Self is TRuins) then
+        TRuins(Self).ChangeRelationAfterAttack(SourceShip, Round(RemapClamped(Damage, 1, GetHull.HullPoints, -1, -80)))
+{$ENDIF}
       else if SourceShip is TRanger then
         ChangeRelationToRanger(SourceShip, Round(RemapClamped(Damage, 1, GetHull.HullPoints, -1, -80)));
     end;
@@ -5814,6 +5919,14 @@ begin
 end;
 
 function TShip.ChanceToWin(Target: TShip): Double;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+begin
+  Result := BaseChanceToWin(Target);
+  MercEscortOdds(Self, Target, Result);
+end;
+
+function TShip.BaseChanceToWin(Target: TShip): Double;
+{$ENDIF}
 var
   Index: Integer;
   Damage, OwnDamage, TargetDamage, DefenseFactor, Armor: Double;
@@ -5953,19 +6066,30 @@ begin
     end;
 end;
 
+procedure TShip.SetStoredRangerRelation(Ranger: TShip; Index: Integer; Value: Byte);
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateProtectsStation(Self, Ranger) and (Value < Byte(RangerRelations[Index])) then
+    Exit;
+{$ENDIF}
+  RangerRelations[Index] := Pointer(PtrUInt(Value));
+end;
+
 procedure TShip.SetStoredRangerRelationLevel(Ranger: TShip; Level: TRelationLevel);
+var
+  Value: Byte;
 begin
   if RangerRelations.Count < 1 then
     Exit;
   case Level of
-    rlHostile: RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(5);
-    rlBad: RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(20);
-    rlNormal: RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(45);
-    rlGood: RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(70);
-    rlExcellent: RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(90);
+    rlBad: Value := 20;
+    rlNormal: Value := 45;
+    rlGood: Value := 70;
+    rlExcellent: Value := 90;
   else
-    RangerRelations[Galaxy.Rangers.IndexOf(Ranger as TRanger)] := Pointer(5);
+    Value := 5;
   end;
+  SetStoredRangerRelation(Ranger, Galaxy.Rangers.IndexOf(Ranger as TRanger), Value);
 end;
 
 function TShip.GetRelationLevelToShip(Ship: TShip): TRelationLevel;
@@ -6024,7 +6148,11 @@ begin
       if Target.BuildCargoExtortionResponse(Self, Response) then
         Result := True;
       if (GetPlayer.CurrentStar = CurrentStar)
-          and (Result or (NextRandomUnitFloat(RandomState) > 0.8))
+          and (Result or (NextRandomUnitFloat(RandomState) > 0.8)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+              or MercEmployer(Self)
+{$ENDIF}
+              )
           and ((GetPlayer <> Target) or PlayerAutomaticControl) then
         NotifyCargoDemand(Target, Response);
     end
@@ -6034,7 +6162,11 @@ begin
       if Target.BuildMoneyExtortionResponse(Self, Response, Amount) then
         Result := True;
       if (GetPlayer.CurrentStar = CurrentStar)
-          and (Result or (NextRandomUnitFloat(RandomState) > 0.8))
+          and (Result or (NextRandomUnitFloat(RandomState) > 0.8)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+              or MercEmployer(Self)
+{$ENDIF}
+              )
           and ((GetPlayer <> Target) or PlayerAutomaticControl) then
         NotifyMoneyDemand(Target, Response, Amount);
     end;
@@ -6085,14 +6217,22 @@ begin
   begin
     OrderNone(False);
     if GetPlayer <> Self then
+{$IFDEF NATIVE_PROTECTORATE}
+      ProtectorateTruceTurn(Self);
+{$ELSE}
       NextDay;
+{$ENDIF}
     RefreshDerivedStats(True);
   end;
   if (Ship.Order = soFollowShip) and ((Ship.OrderTarget as TShip) = Self) then
   begin
     Ship.OrderNone(False);
     if GetPlayer <> Ship then
+{$IFDEF NATIVE_PROTECTORATE}
+      ProtectorateTruceTurn(Ship);
+{$ELSE}
       Ship.NextDay;
+{$ENDIF}
     Ship.RefreshDerivedStats(True);
   end;
   ClearCombatStatusSourceReferences(Ship);
@@ -6738,6 +6878,10 @@ end;
 
 function TShip.CanRepairArtefactsAtLocation: Boolean;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateScienceStation(Self) then
+    Exit(True);
+{$ENDIF}
   if TypeId in [rstPirateBase, rstScienceBase] then
   begin
     Result := True;
@@ -9598,6 +9742,9 @@ begin
       ActionResult := TScriptItem(Item.ScriptItem).RunActionCode(satOnDropItemFixed, Self, Item, nil, ActionResult);
     if ActionResult = 0 then
     begin
+{$IFDEF NATIVE_PROTECTORATE}
+      PrepareProtectorateDrop(Self, Item);
+{$ENDIF}
       Item.GetGraphObject.SetPosition(Item.Position);
       if Star.DamageRadius * Star.DamageRadius > Sqr(Item.Position.X) + Sqr(Item.Position.Y) then
       begin
@@ -9738,6 +9885,9 @@ begin
       Break;
     Inc(Attempts);
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  PrepareProtectorateDrop(Self, Item, Drop);
+{$ENDIF}
   if (Item is TEquipment) and (TEquipment(Item).EquippedFlag <> 0) then
     UnequipItem(TEquipment(Item));
   ActionResult := ScriptItemsAct(satOnDropItem, Item, nil, 0);
@@ -10835,6 +10985,10 @@ end;
 
 function TShip.SelectRandomHullSeries: Integer;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateHullSeries(Self, nil, htRanger, Result) then
+    Exit;
+{$ENDIF}
   if Self is TNormalShip then
     Result := Galaxy.SelectHullSeries(RaceToOwner(PilotRace), GetDefaultHullType, 1, 100)
   else
@@ -11541,6 +11695,10 @@ end;
 
 procedure TShip.OrderFollowShip(Ship: TShip; FollowMode: TFollowMode; Absolute: Boolean);
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateFollowBlocked(Self, Ship, Ord(FollowMode)) then
+    Exit;
+{$ENDIF}
   if AbsoluteScriptOrder > 0 then
     Exit;
   OrderNone(False);
@@ -16695,7 +16853,31 @@ begin
 end;
 
 function TShip.RelationToShip(Ship: TShip): TPercent;
+{$IFDEF NATIVE_MERCS_RENOVATION}
 begin
+  if MercSquadEnemy(Self, Ship) then
+    Exit(0);
+  Result := BaseRelationToShip(Ship);
+  if (Result < 30) and MercRelationFloor(Self, Ship) then
+    Result := 30;
+end;
+
+function TShip.BaseRelationToShip(Ship: TShip): TPercent;
+{$ENDIF}
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateRelation(Self, Ship, Result) then
+    Exit;
+  Result := RelationBeforeProtectorate(Ship);
+end;
+
+function TShip.RelationBeforeProtectorate(Ship: TShip): TPercent;
+begin
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateShipRelation(Self, Ship, Result) then
+    Exit;
+{$ENDIF}
   if Ship = Self then
   begin
     Result := 100;

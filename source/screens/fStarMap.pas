@@ -299,6 +299,12 @@ function GetTurnFilmFrameInterval(Activity: Cardinal): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
   GameWindow,
   GameGraphics,
@@ -2139,7 +2145,11 @@ begin
       for ShipIndex := 0 to Star.Ships.Count - 1 do
       begin
         Ship := Star.Ships[ShipIndex];
-        if Ship.PartnerShip = GetPlayer then
+        if (Ship.PartnerShip = GetPlayer)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+            and not MercSquadMember(Ship)
+{$ENDIF}
+        then
           Inc(PartnerCount);
       end;
     end;
@@ -2149,7 +2159,11 @@ begin
       for ShipIndex := 0 to Star.Ships.Count - 1 do
       begin
         Ship := Star.Ships[ShipIndex];
-        if Ship.PartnerShip = GetPlayer then
+        if (Ship.PartnerShip = GetPlayer)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+            and not MercSquadMember(Ship)
+{$ENDIF}
+        then
         begin
           with TGraphButtonGI.Create(SecondaryPartnerPanel) do
           begin
@@ -3325,7 +3339,11 @@ begin
     PendingPlayerFollowTarget := nil;
     if not (((GetPlayer.Order = soLand) and (GetPlayer.OrderTarget = Location))
         or ((CursorObject as TPlanet).OwnerId = oiDominator)
-        or ((GetPlayer.CurrentStar.Status.HostileFaction <> '') and ((CursorObject as TPlanet).OwnerId <> oiUninhabited))) then
+        or ((GetPlayer.CurrentStar.Status.HostileFaction <> '')
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+            and not ProtectorateWarStar(GetPlayer.CurrentStar)
+{$ENDIF}
+            and ((CursorObject as TPlanet).OwnerId <> oiUninhabited))) then
     begin
       GetPlayer.OrderLanding(Location, False);
       GetPlayer.OrderDestination := SubtractPointsF(Destination, TPlanet(Location).GetPosition);
@@ -3881,7 +3899,11 @@ begin
       Galaxy.CheckIntegrityChecksum(67);
       PendingPlayerFollowTarget := nil;
       if ((CursorObject as TPlanet).OwnerId <> oiDominator)
-          and ((GetPlayer.CurrentStar.Status.HostileFaction = '') or ((CursorObject as TPlanet).OwnerId = oiUninhabited)) then
+          and ((GetPlayer.CurrentStar.Status.HostileFaction = '')
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+              or ProtectorateWarStar(GetPlayer.CurrentStar)
+{$ENDIF}
+              or ((CursorObject as TPlanet).OwnerId = oiUninhabited)) then
       begin
         GetPlayer.OrderLanding(Planet, False);
         GetPlayer.OrderDestination := SubtractPointsF(Destination, Planet.GetPosition);
@@ -4535,15 +4557,7 @@ begin
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
         end;
-        (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor((Obj as TShip).GetFullName(' '), InfoNameColorTag));
-
-        if Obj is TShip then
-          if (Obj as TShip).PartnerShip = GetPlayer then
-            (GetByName('InfoStdName') as TLabelGI)
-                .SetText(
-                    (GetByName('InfoStdName') as TLabelGI).GetText
-                        + #13#10
-                        + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+        (GetByName('InfoStdName') as TLabelGI).SetText((Obj as TShip).GetInfoDisplayName);
 
         (GetByName('InfoStdText') as TLabelGI).SetText(LocalizedText('FormInfo.ObjOutOfRange'));
         ShipScreen.LayoutItemInfo(
@@ -4858,15 +4872,7 @@ begin
       StandardInfoPanel.SetActive(False);
       if GetPlayer <> Obj then
       begin
-        (GetByName('InfoShipName') as TLabelGI).SetText(WrapTextInColor((Obj as TShip).GetFullName(' '), InfoNameColorTag));
-
-        if Obj is TShip then
-          if (Obj as TShip).PartnerShip = GetPlayer then
-            (GetByName('InfoShipName') as TLabelGI)
-                .SetText(
-                    (GetByName('InfoShipName') as TLabelGI).GetText
-                        + #13#10
-                        + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+        (GetByName('InfoShipName') as TLabelGI).SetText((Obj as TShip).GetInfoDisplayName);
         if (Obj is TKling)
             and ((Obj as TKling).ActiveProgramAppliedTurn > 0)
             and ((Obj as TKling).ActiveProgramId in [prgShipwreck..prgDisconnection]) then
@@ -4936,7 +4942,7 @@ begin
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
       end;
-      if Obj is TRuins then
+      if (Obj as TShip).IsStationForInfo then
       begin
         (GetByName('ISType') as TLabelGI).SetActive(False);
         (GetByName('InfoShipType') as TLabelGI).SetActive(False);
@@ -4950,7 +4956,7 @@ begin
         else
           (GetByName('InfoShipType') as TLabelGI).SetText((Obj as TShip).GetLocalizedTypeName);
       end;
-      (GetByName('InfoShipSpeed') as TLabelGI).SetText(IntToStr((Obj as TShip).CalculateSpeed));
+      (GetByName('InfoShipSpeed') as TLabelGI).SetText(IntToStr((Obj as TShip).GetInfoSpeed));
       (GetByName('InfoShipDamage') as TLabelGI).SetText(WrapTextInColor('???', ''));
       if (Obj as TShip).GetHull.HullPoints <= (Obj as TShip).GetHull.Weight / 2 then
         ColorTag := OrangeColorTag
@@ -4984,7 +4990,7 @@ begin
       (GetByName('InfoShipDef') as TLabelGI).SetText(Text);
       (GetByName('InfoShipRel') as TLabelGI).SetText((Obj as TShip).GetRelationLevelTextToShip(GetPlayer));
       if (GetPlayer <> Obj)
-          and not (Obj is TRuins)
+          and not (Obj as TShip).IsStationForInfo
           and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0)
           and GetPlayer.CanResolveObjectWithScanner(Obj) then
       begin

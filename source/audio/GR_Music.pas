@@ -62,6 +62,9 @@ function ChooseMusicFile(const Category: WideString; const CurrentFile: WideStri
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GlobalsV,
   Types,
   SysUtils,
@@ -392,11 +395,28 @@ procedure TMusicControl.PlayCategory(const Category: WideString);
 var
   Attempts: Integer;
   Chosen: WideString;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  HQ, Pending: WideString;
+{$ENDIF}
 begin
   if MusicEnabled then
   begin
     ControlLock.Enter;
     try
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      if MercHQMusic(Category, HQ) then
+      begin
+        // A second station music request can arrive during the previous
+        // track's fade. Keep the matching HQ track in the queue.
+        Chosen := ChooseMusicFile(HQ, Current.GetFileName);
+        if Chosen = '' then
+          Exit;
+        Pending := Queued.GetFileName;
+        if (Pending <> '') and (ChooseMusicFile(HQ, Pending) = '') then
+          Exit;
+      end
+      else
+{$ENDIF}
       if CategoryOverride = '' then
       begin
         Chosen := ChooseMusicFile(Category, Current.GetFileName);

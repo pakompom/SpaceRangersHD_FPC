@@ -169,6 +169,9 @@ type
     procedure SetRelationLevelToRanger(Ranger: Pointer; Level: TRelationLevel);
     procedure ChangeRelationToRanger(Ranger: Pointer; Amount: Integer);
     function RelationToShip(Ship: TObject): TPercent;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    function BaseRelationToShip(Ship: TObject): TPercent;
+{$ENDIF}
     function GetRelationLevelToShip(Ship: Pointer): TRelationLevel;
     function GetRelationLevelTextToShip(Ship: Pointer): WideString;
     function GetCivilInfoText: WideString;
@@ -209,6 +212,18 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameDiagnostics,
   GI_Tail,
   GR_Main,
@@ -2519,15 +2534,21 @@ begin
               if NextRandomUnitFloat(RandomState) < Sqr(aConst.PlanetRaceMarket[RaceId].PirateRelationFactor / 10) then
                 BuyPirate(100);
           end;
-          if aGalaxy.Galaxy.CountFactionStars(sfCoalition) > 1 then
-            N := 1
-          else
-            N := 2;
-          if NextRandomUnitFloat(RandomState) < 0.01 * N then
-            if Warriors.Count < RemapClamped(Radius, 60, 100, 1, 3) * N then
-              BuyWarrior(100)
-            else if (aGalaxy.Galaxy.RangerSpawnQuotas[RaceId] > 0) and (NextRandomUnitFloat(RandomState) < 0.1) then
-              BuyFlagship(200);
+{$IFDEF NATIVE_PROTECTORATE}
+          if not ProtectorateX28Enabled or ((CustomFaction <> 'Protectorate')
+              and (Pos('SubFactionProtectorate', CustomFaction) <> 1)) then
+{$ENDIF}
+          begin
+            if aGalaxy.Galaxy.CountFactionStars(sfCoalition) > 1 then
+              N := 1
+            else
+              N := 2;
+            if NextRandomUnitFloat(RandomState) < 0.01 * N then
+              if Warriors.Count < RemapClamped(Radius, 60, 100, 1, 3) * N then
+                BuyWarrior(100)
+              else if (aGalaxy.Galaxy.RangerSpawnQuotas[RaceId] > 0) and (NextRandomUnitFloat(RandomState) < 0.1) then
+                BuyFlagship(200);
+          end;
         end;
         AdvanceInventionProgress;
         RefreshEquipmentShopInventory;
@@ -2549,7 +2570,12 @@ begin
           for I := Warriors.Count - 1 downto 0 do
           begin
             Ship := Warriors[I];
-            if (Ship.ScriptShip = nil) and (Ship.LiberationGroup = nil) and (Ship.CurrentPlanet = Self) then
+{$IFDEF NATIVE_PROTECTORATE}
+            if ProtectorateWarriorAllowed(Ship)
+{$ELSE}
+            if (Ship.ScriptShip = nil)
+{$ENDIF}
+                and (Ship.LiberationGroup = nil) and (Ship.CurrentPlanet = Self) then
             begin
               N := CurrentStar.Ships.IndexOf(Ship);
               if N >= 0 then
@@ -3087,7 +3113,11 @@ begin
       TargetStar := SourceStar.StarDistances[NeighborIndex].Star;
       NeighborIndex := IncrementWrapped(NeighborIndex, 1, NeighborLimit);
       Dec(Attempts);
-      if (TargetStar.Constellation.Id = 20) or (TargetStar = SourceStar) or IsStarProtectedByScript(TargetStar) then
+      if (TargetStar.Constellation.Id = 20) or (TargetStar = SourceStar)
+{$IFDEF NATIVE_PROTECTORATE}
+          or ProtectorateBlocksRaid(TargetStar)
+{$ENDIF}
+          or IsStarProtectedByScript(TargetStar) then
         Continue;
       if aGalaxy.Galaxy.CurrentTurn <= GalaxyWarmupTurns then
       begin
@@ -3166,6 +3196,9 @@ begin
         or (Star.Status.HostileFaction <> '')
         or (Star.Battle <> 0)
         or Star.NoComeKling
+{$IFDEF NATIVE_PROTECTORATE}
+        or ProtectorateBlocksRaid(Star)
+{$ENDIF}
         or IsStarProtectedByScript(Star) then
       Continue;
     if aGalaxy.Galaxy.CurrentTurn <= GalaxyWarmupTurns then
@@ -3539,6 +3572,16 @@ begin
 end;
 
 procedure TPlanet.TryTriggerEconomicEvent;
+
+  function CanReportEvent: Boolean;
+  begin
+    Result := CurrentStar.IsConstellationVisible and ((aGalaxy.Galaxy.CoalitionDefeatedTurn = 0)
+{$IFDEF NATIVE_PROTECTORATE}
+        or ProtectorateEconomicNews
+{$ENDIF}
+    );
+  end;
+
 begin
   if IsMainPiratePlanet then
     Exit;
@@ -3561,7 +3604,7 @@ begin
   begin
     ForceGoodsScarcity(True, [2]);
     ForceGoodsSurplus(True, [4]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMineralDeposit,
           FormatText2(
@@ -3579,7 +3622,7 @@ begin
       and (Economy in [peIndustrial]) then
   begin
     ForceGoodsScarcity(True, [4]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMineralShortage,
           FormatText2(
@@ -3599,7 +3642,7 @@ begin
   begin
     ForceGoodsScarcity(True, [2]);
     ForceGoodsSurplus(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsSurplus,
           FormatText2(
@@ -3618,7 +3661,7 @@ begin
       and (RaceToOwner(RaceId) in [oiMaloc..oiHuman]) then
   begin
     ForceGoodsScarcity(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsShortage,
           FormatText2(
@@ -3638,7 +3681,7 @@ begin
       and (Government in [pgDemocracy]) then
   begin
     ForceGoodsScarcity(True, [6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnArmsShortage,
           FormatText2(
@@ -3660,7 +3703,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [2, 6]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnTechnicsSurplus,
           FormatText2(
@@ -3678,7 +3721,7 @@ begin
       and (Economy in [peAgricultural, peMixed]) then
   begin
     ForceGoodsSurplus(True, [0]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodSurplus,
           FormatText2(
@@ -3697,7 +3740,7 @@ begin
   begin
     ForceGoodsSurplus(True, [0]);
     ForceGoodsScarcity(True, [2]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodSurplus,
           FormatText2(
@@ -3719,7 +3762,7 @@ begin
       and (RaceToOwner(RaceId) in [oiMaloc..oiFeyan]) then
   begin
     ForceGoodsScarcity(True, [0, 1, 7]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnFoodShortage,
           FormatText2(
@@ -3738,7 +3781,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [1]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnMedicineSurplus,
           FormatText2(
@@ -3757,7 +3800,7 @@ begin
       and (RaceToOwner(RaceId) in [oiPeleng..oiGaal]) then
   begin
     ForceGoodsSurplus(True, [3]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnLuxurySurplus,
           FormatText2(
@@ -3776,7 +3819,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman..oiGaal]) then
   begin
     ForceGoodsScarcity(True, [3]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnLuxuryShortage,
           FormatText2(
@@ -3795,7 +3838,7 @@ begin
       and (RaceToOwner(RaceId) in [oiPeleng..oiHuman]) then
   begin
     ForceGoodsSurplus(True, [5]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnAlcoholSurplus,
           FormatText2(
@@ -3814,7 +3857,7 @@ begin
       and (RaceToOwner(RaceId) in [oiHuman, oiGaal]) then
   begin
     ForceGoodsScarcity(True, [5]);
-    if CurrentStar.IsConstellationVisible and (aGalaxy.Galaxy.CoalitionDefeatedTurn = 0) then
+    if CanReportEvent then
       aGalaxy.Galaxy.AddPlanetNews(
           gnAlcoholShortage,
           FormatText2(
@@ -4911,7 +4954,24 @@ begin
 end;
 
 function TPlanet.RelationToShip(Ship: TObject): TPercent;
+{$IFDEF NATIVE_MERCS_RENOVATION}
 begin
+  Result := BaseRelationToShip(Ship);
+  if (Result < 30) and MercRelationFloor(Self, Ship) then
+    Result := 30;
+end;
+
+function TPlanet.BaseRelationToShip(Ship: TObject): TPercent;
+{$ENDIF}
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectoratePlanetStanding(Self, Ship, Result) then
+    Exit;
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectoratePlanetRelation(Self, TShip(Ship), Result) then
+    Exit;
+{$ENDIF}
   if (GetPlayer <> nil)
       and (GetPlayer = Ship)
       and (GetPlayer.PirateRank = 7)
@@ -5399,7 +5459,10 @@ begin
   begin
     if Target.CanGenerateSpecialHullModule then
       ModuleIndex := SelectHullOfferSpecialMicroModule(Result);
-    Series := aGalaxy.Galaxy.SelectHullSeries(Owner, HullType, 1, 100);
+{$IFDEF NATIVE_PROTECTORATE}
+    if not ProtectorateHullSeries(Target, Self, HullType, Series) then
+{$ENDIF}
+      Series := aGalaxy.Galaxy.SelectHullSeries(Owner, HullType, 1, 100);
   end;
   if Flagship then
     Result.Init(

@@ -90,6 +90,12 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   aPlayer,
   Achievements,
@@ -331,6 +337,10 @@ var
   ClanShip, Collecting: Boolean;
   I, Count: Integer;
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercEmployerLeaving(Self) then
+    Exit;
+{$ENDIF}
   Stage := 0;
   try
     ClanShip := (PirateType <> 0) and (OwnerId = oiPirate);
@@ -1331,7 +1341,13 @@ var
       if Self = Ship.EnemyShip then
         Ship.EnemyShip := nil;
     end;
-    Text := PickLocalizedTextVariant('GalaxyNews.GoToPrison.' + GetTypeNameKey, Seed + Cardinal(Galaxy.CurrentTurn div 10));
+    Text := PickLocalizedTextVariant(
+{$IFDEF NATIVE_PROTECTORATE}
+          PrisonNewsKey(Self, 'GalaxyNews.GoToPrison.' + GetTypeNameKey),
+{$ELSE}
+          'GalaxyNews.GoToPrison.' + GetTypeNameKey,
+{$ENDIF}
+          Seed + Cardinal(Galaxy.CurrentTurn div 10));
     ReplaceTextToken(Text, '<Star>', CurrentStar.Name, TextHighlightColorTag);
     ReplaceTextToken(Text, '<Planet>', CurrentPlanet.Name, TextHighlightColorTag);
     ReplaceTextToken(Text, '<Month>', IntToStr(Int64(PrisonTermRemaining div 30)), TextHighlightColorTag);

@@ -84,6 +84,18 @@ procedure ProcessSystemLiberationRewards(SourceShip: TNormalShip; Star: TStar);
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
   EC_Str,
   aGalaxyEvent,
@@ -353,10 +365,13 @@ begin
     if CurrentPlanet.OwnerId <> oiPirate then
     begin
       if CurrentPlanet.CurrentStar.PreviousControlFaction = sfDominators then
-        Result := LocalizedColorText('PlanetCongratulations.LiberationStarNormalsFromKling.' + OwnerToSys(CurrentPlanet.OwnerId) + 'Text')
+        Prefix := 'PlanetCongratulations.LiberationStarNormalsFromKling.'
       else
-        Result :=
-            LocalizedColorText('PlanetCongratulations.LiberationStarNormalsFromPirateClan.' + OwnerToSys(CurrentPlanet.OwnerId) + 'Text');
+        Prefix := 'PlanetCongratulations.LiberationStarNormalsFromPirateClan.';
+{$IFDEF NATIVE_PROTECTORATE}
+      Prefix := ProtectorateCongratulations(Prefix);
+{$ENDIF}
+      Result := LocalizedColorText(Prefix + OwnerToSys(CurrentPlanet.OwnerId) + 'Text');
     end
     else
     begin
@@ -411,6 +426,9 @@ begin
     Prefix := 'PlanetCongratulations.LiberationAwardNormals.'
   else
     Prefix := 'PlanetCongratulations.LiberationAwardPirateClan.';
+{$IFDEF NATIVE_PROTECTORATE}
+  Prefix := ProtectorateCongratulations(Prefix);
+{$ENDIF}
   case RewardKind of
     1:
     begin
@@ -580,6 +598,9 @@ var
       stRanger:
         if ((Victim as TRanger).GetDominantCareer <> rcPirate)
             and (Victim.OwnerId <> oiPirate)
+{$IFDEF NATIVE_PROTECTORATE}
+            and not ProtectorateMercenary(Victim)
+{$ENDIF}
             and not (Victim as TRanger).ExcludedFromRating then
         begin
           Inc(Ship.RangerKillCount);
@@ -591,6 +612,13 @@ var
 begin
   if Self = Victim then
     Exit;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercShipKilled(Self, Victim);
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateNewsReady then
+    ProtectorateRecordKill(Self, Victim);
+{$ENDIF}
   SourceKind := esNormalShips;
   QuestTargetKill := False;
   if GetPlayer = Self then
@@ -651,7 +679,11 @@ begin
   RankReward := 0;
   PirateReward := 0;
   Inc(TotalShipKillCount);
-  if CurrentStanding = ssCustom then
+  if (CurrentStanding = ssCustom)
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+      and not ProtectorateKillCredit(Self)
+{$ENDIF}
+  then
     Exit;
   if Victim.CurrentStanding = ssCustom then
   begin
@@ -706,6 +738,10 @@ begin
     end
     else
     begin
+{$IFDEF NATIVE_PROTECTORATE}
+      if not ProtectorateMercenary(Victim) then
+      begin
+{$ENDIF}
       if not QuestTargetKill then
       begin
         IncrementWordSaturating(CurrentSystemKills.Normal);
@@ -721,6 +757,9 @@ begin
       else
         ActivityAmount := 2;
       (Self as TRanger).AddPirateCareerActivity(ActivityAmount);
+{$IFDEF NATIVE_PROTECTORATE}
+      end;
+{$ENDIF}
       Experience := Round(NextRandomIntRange(100, 250, Galaxy.RandomState) * (Ord(TNormalShip(Victim).Rank) * 0.1 + 1));
       if OwnerId = oiPirate then
       begin
@@ -1200,7 +1239,14 @@ begin
       begin
         Text :=
             FormatText3(
-                PickLocalizedTextVariant('GalaxyNews.Globals.NormalsTakeSystemFromKling', SourceShip.Seed * (Galaxy.CurrentTurn div 10)),
+                PickLocalizedTextVariant(
+{$IFDEF NATIVE_PROTECTORATE}
+                    StarNewsKey(Star, 'GalaxyNews.Globals.NormalsTakeSystemFromKling', 'LiberatedKling'),
+{$ELSE}
+                    'GalaxyNews.Globals.NormalsTakeSystemFromKling',
+{$ENDIF}
+                    SourceShip.Seed * (Galaxy.CurrentTurn div 10)
+                ),
                 TextHighlightColorTag,
                 '<Star>',
                 Star.Name,
@@ -1216,7 +1262,11 @@ begin
         Text :=
             FormatText3(
                 PickLocalizedTextVariant(
+{$IFDEF NATIVE_PROTECTORATE}
+                    StarNewsKey(Star, 'GalaxyNews.Globals.NormalsTakeSystemFromPirateClan', 'LiberatedPirates'),
+{$ELSE}
                     'GalaxyNews.Globals.NormalsTakeSystemFromPirateClan',
+{$ENDIF}
                     SourceShip.Seed * (Galaxy.CurrentTurn div 10)
                 ),
                 TextHighlightColorTag,
@@ -1231,6 +1281,10 @@ begin
       end;
       with AddOrUpdatePlayerBubble(pmGalaxyNews, Galaxy.CurrentTurn, Text, '') do
       begin
+{$IFDEF NATIVE_PROTECTORATE}
+        if ProtectorateNewsFor(Star) then
+          ImageNameOverride := 'PlayerMercsOrg';
+{$ENDIF}
         if (GetPlayer.CurrentStar = Star) and GetPlayer.InNormalSpace then
           NotificationSoundKind := 1
         else
@@ -1375,7 +1429,10 @@ procedure TNormalShip.CheckKillCountAwards(Victim: TShip);
             ShipTypeName := ShipTypeNames[VictimType].Name;
             Text := PickLocalizedTextVariant('GalaxyNews.BadReward.Kill' + ShipTypeName, Seed + Cardinal(Galaxy.CurrentTurn div 10));
             ReplaceTextToken(Text, '<Reward>', GetAwardInfo(Byte(Award)).Name, TextHighlightColorTag);
-            AddOrUpdatePlayerBubble(pmGalaxyNews, Galaxy.CurrentTurn, Text, '');
+{$IFDEF NATIVE_PROTECTORATE}
+            if not CoalitionNewsMuted then
+{$ENDIF}
+              AddOrUpdatePlayerBubble(pmGalaxyNews, Galaxy.CurrentTurn, Text, '');
           end;
         end;
         Break;
@@ -1417,7 +1474,11 @@ begin
           if (GetPlayer = Ship) or (NextRandomUnitFloat(RandomState) <= 0.1) then
           begin
             Change := (Target.OrderTarget <> Ranger) and (Target.GetRelationLevelToShip(Ranger) = rlHostile);
-            if Change then
+            if Change
+{$IFDEF NATIVE_PROTECTORATE}
+                and not ProtectorateBlocksCombatPenalty(Ranger, Target)
+{$ENDIF}
+            then
               ChangeRelationToRanger(Ranger, -2);
           end;
         end
@@ -1449,6 +1510,21 @@ begin
       if (Length(KillName) = 0) or (SysToShipType(KillName) in VictimTypes) then
         Candidates.Add(Pointer(I));
     end;
+{$IFDEF NATIVE_PROTECTORATE}
+  // Keep the unfiltered list if no alternative medal can be awarded.
+  if ProtectorateAwardRecipient(Self) then
+  begin
+    Count := 0;
+    for I := 0 to Candidates.Count - 1 do
+      if not ProtectorateAwardBlocked(Self, PtrInt(Candidates[I])) then
+      begin
+        Candidates[Count] := Candidates[I];
+        Inc(Count);
+      end;
+    if Count > 0 then
+      Candidates.Count := Count;
+  end;
+{$ENDIF}
   if Candidates.Count > 0 then
   begin
     Result := Byte(Candidates[SeededRandomIntRange(0, Candidates.Count - 1, (Integer(Seed) + Galaxy.CurrentTurn) div 101)]);
@@ -1471,26 +1547,46 @@ end;
 
 function TNormalShip.GetRankName: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateRankText(Self, '.Name', Result) then
+    Exit;
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank] + '.Name');
 end;
 
 function TNormalShip.GetRankLongName: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateRankText(Self, '.NameBig', Result) then
+    Exit;
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank] + '.NameBig');
 end;
 
 function TNormalShip.GetRankDescription: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateRankText(Self, '.Text', Result) then
+    Exit;
+{$ENDIF}
   Result := LocalizedColorText('Rank.' + CoalitionRankNames[Rank] + '.Text');
 end;
 
 function TNormalShip.GetNextRankName: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateRankText(Self, '.Name', Result, True) then
+    Exit;
+{$ENDIF}
   Result := LocalizedText('Rank.' + CoalitionRankNames[Rank + 1] + '.Name');
 end;
 
 function TNormalShip.GetRankPointsToNextRank: Word;
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  if ProtectorateHead(Self) then
+    Exit(0);
+{$ENDIF}
   if (Rank < 7) and (CoalitionRankPointThresholds[Rank] > RankPoints) then
     Result := CoalitionRankPointThresholds[Rank] - RankPoints
   else
@@ -1503,6 +1599,10 @@ var
 begin
   Needed := GetRankPointsToNextRank;
   Inc(RankPoints, Min(Amount, Needed));
+{$IFDEF NATIVE_PROTECTORATE}
+  if CoalitionNewsMuted then
+    Exit;
+{$ENDIF}
   if (Needed > 0) and (GetPlayer = Self) and GetPlayer.CanPromoteRank and (Galaxy.CoalitionDefeatedTurn = 0) then
     AddOrUpdatePlayerBubble(
         pmGalaxyNews,

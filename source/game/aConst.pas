@@ -2258,6 +2258,9 @@ function ClassifyWeaponDamageFlags(Flags: TDamageFlagSet): TWeaponDamageClass;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   SE_Weapon,
   aItem,
   aShip,
@@ -2913,14 +2916,20 @@ end;
 function LocalizedText(const Path: WideString): WideString;
 var
   I, Count: Integer;
+  Key: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  Key := ProtectorateText(Path);
+{$ELSE}
+  Key := Path;
+{$ENDIF}
   Result := '';
-  Count := LanguageDataConfig.CountParamsByPath(Path);
+  Count := LanguageDataConfig.CountParamsByPath(Key);
   for I := 0 to Count - 1 do
   begin
     if Result <> '' then
       Result := Result + #13#10;
-    Result := Result + LanguageDataConfig.GetParamByPath(Path + ':' + IntToStr(I));
+    Result := Result + LanguageDataConfig.GetParamByPath(Key + ':' + IntToStr(I));
   end;
   if FindTextPosW('<', Result) > 0 then
   begin
@@ -2934,14 +2943,20 @@ end;
 function LocalizedColorText(const Path: WideString): WideString;
 var
   I, Count: Integer;
+  Key: WideString;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  Key := ProtectorateText(Path);
+{$ELSE}
+  Key := Path;
+{$ENDIF}
   Result := '';
-  Count := LanguageDataConfig.CountParamsByPath(Path);
+  Count := LanguageDataConfig.CountParamsByPath(Key);
   for I := 0 to Count - 1 do
   begin
     if Result <> '' then
       Result := Result + #13#10;
-    Result := Result + LanguageDataConfig.GetParamByPath(Path + ':' + IntToStr(I));
+    Result := Result + LanguageDataConfig.GetParamByPath(Key + ':' + IntToStr(I));
   end;
   if FindTextPosW('<', Result) > 0 then
   begin

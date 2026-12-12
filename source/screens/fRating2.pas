@@ -81,6 +81,15 @@ function ShowRangerRating(Parent: TMessageLoopGI): Boolean;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   aGalaxyStruct,
   GI_Panel,
   GR_GraphBuf,
@@ -393,7 +402,11 @@ begin
       for I := 0 to Galaxy.Rangers.Count - 1 do
       begin
         Ally := Galaxy.Rangers[I];
-        if (GetPlayer <> Ally) and (GetPlayer = Ally.PartnerShip) then
+        if (GetPlayer <> Ally) and (GetPlayer = Ally.PartnerShip)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+            and not MercSquadMember(Ally)
+{$ENDIF}
+        then
         begin
           if Names <> WideString('') then
             Names :=
@@ -421,6 +434,10 @@ begin
       for I := 0 to GetPlayer.PiratePartners.Count - 1 do
       begin
         Pirate := GetPlayer.PiratePartners[I];
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        if MercSquadMember(Pirate) then
+          Continue;
+{$ENDIF}
         if Names <> WideString('') then
           Names :=
               Names
@@ -443,7 +460,12 @@ begin
                   Galaxy.FormatTurnDate(Galaxy.CurrentTurn + Pirate.PartnershipDaysRemaining)
               );
       end;
-      PartnerInfo := FormatText1(LocalizedColorText('FormRating.PlayerPartnerOk'), '', '<Names>', Names);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      if Names = '' then
+        PartnerInfo := LocalizedColorText('FormRating.PlayerPartnerNo')
+      else
+{$ENDIF}
+        PartnerInfo := FormatText1(LocalizedColorText('FormRating.PlayerPartnerOk'), '', '<Names>', Names);
     end
     else
       PartnerInfo := LocalizedColorText('FormRating.PlayerPartnerNo');
@@ -475,7 +497,11 @@ begin
     with GetByName('RewardImage') as TGraphBufGI do
       LoadGiByPathIntoGraphBuf('Bm.FormRating2.' + GiResourceSuffix + 'PrisonB', GraphBuf);
   end
-  else if Rows[Sender.UserValue].Ranger.PartnerShip <> nil then
+  else if (Rows[Sender.UserValue].Ranger.PartnerShip <> nil)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      and not MercSquadMember(Rows[Sender.UserValue].Ranger)
+{$ENDIF}
+  then
   begin
     with GetByName('RewardName') as TLabelGI do
       SetText(
@@ -751,7 +777,11 @@ begin
   for I := 0 to Galaxy.Rangers.Count - 1 do
   begin
     A := Galaxy.Rangers[I];
+{$IFDEF NATIVE_PROTECTORATE}
+    if ProtectorateRating(A, A.ExcludedFromRating) then
+{$ELSE}
     if not A.ExcludedFromRating then
+{$ENDIF}
       List.Add(A);
   end;
   for I := 0 to List.Count - 2 do
@@ -810,6 +840,10 @@ begin
           List.Exchange(I, J);
       end;
     end;
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateOperatives and (List.IndexOf(GetPlayer) > 0) then
+    List.Move(List.IndexOf(GetPlayer), 0);
+{$ENDIF}
   Rows := nil;
   if List.Count > 0 then
   begin
@@ -1194,7 +1228,13 @@ begin
     Image.LeftButtonDownCallback := RowMouseDown;
     Panel.SetSize(Image.ClientSize);
   end;
-  if (GetPlayer = Ranger) or Ranger.IsInPrison or (Ranger.PartnerShip <> nil) or (Ranger.CountWingmen > 0) then
+  if (GetPlayer = Ranger) or Ranger.IsInPrison
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      or ((Ranger.PartnerShip <> nil) and not MercSquadMember(Ranger))
+{$ELSE}
+      or (Ranger.PartnerShip <> nil)
+{$ENDIF}
+      or (Ranger.CountWingmen > 0) then
   begin
     Image := TImageGI.Create(Panel);
     if GetPlayer = Ranger then
@@ -1211,7 +1251,11 @@ begin
     Image.MouseLeaveCallback := HintMouseLeave;
   end;
   Image := TImageGI.Create(Panel);
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  Image.SetImagePath(ProtectorateRankImage(Ranger, GetRatingRankImagePath(Ranger.Rank)));
+{$ELSE}
   Image.SetImagePath(GetRatingRankImagePath(Ranger.Rank));
+{$ENDIF}
   Image.SetSize(Classes.Point(GiScalePixels(100), GiScalePixels(30)));
   Image.SetPosition(Classes.Point(GiScalePixels(442), GiScalePixels(9)));
   Image.SetImageKindX(ikxCenter);

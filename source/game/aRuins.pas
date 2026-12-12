@@ -81,6 +81,7 @@ type
     procedure EngageEnemyShip; override;
     function RelationToRanger(Ranger: Pointer): Byte; override;
     procedure ChangeRelationToRanger(Ranger: Pointer; Amount: Integer); override;
+    procedure ChangeRelationAfterAttack(Ranger: Pointer; Amount: Integer);
     procedure ReactToAttack(Attacker: TShip); override;
     function RelationToNonRanger(Ship: TShip): Byte; override;
     function RecomputeFearState: Boolean; override;
@@ -241,6 +242,15 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateItems,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   Classes,
   aWarrior,
@@ -1428,6 +1438,13 @@ var
   DistanceSquared: Single;
   Missile: TMissile;
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercSabotaged(Self) then
+  begin
+    inherited AssignWeaponTargetsInStar;
+    Exit;
+  end;
+{$ENDIF}
   Assigned := 0;
   for I := 1 to WeaponCount do
   begin
@@ -1876,6 +1893,16 @@ begin
 end;
 
 procedure TRuins.ChangeRelationToRanger(Ranger: Pointer; Amount: Integer);
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if (Amount < 0) and ProtectorateProtectsStation(Self, TObject(Ranger)) then
+    Exit;
+{$ENDIF}
+  ChangeRelationAfterAttack(Ranger, Amount);
+end;
+
+// A direct hit or a hit from an owned tranclucator still costs reputation.
+procedure TRuins.ChangeRelationAfterAttack(Ranger: Pointer; Amount: Integer);
 var
   Relation: Byte;
   NewRelation, Index: Integer;
@@ -1913,9 +1940,12 @@ begin
   if CurrentStanding = ssCustom then
     Exit;
   Independent := not (CurrentStanding in FactionStandingMasks[CurrentStar.ControlFaction]) or (CurrentStar.Status.HostileFaction <> '');
+{$IFDEF NATIVE_PROTECTORATE}
+  Independent := Independent or ProtectorateNeutralHQ(Self);
+{$ENDIF}
   if Attacker.TypeId = stRanger then
   begin
-    ChangeRelationToRanger(Attacker, -10);
+    ChangeRelationAfterAttack(Attacker, -10);
     if Independent then
       Exit;
     if (CurrentStar.ControlFaction = sfPirates) and (MainPiratePlanet <> nil) then
@@ -1947,7 +1977,7 @@ begin
       and (TTranclucator(Attacker).OwnerShip <> nil)
       and (TTranclucator(Attacker).OwnerShip.TypeId = stRanger) then
   begin
-    ChangeRelationToRanger(TTranclucator(Attacker).OwnerShip, -10);
+    ChangeRelationAfterAttack(TTranclucator(Attacker).OwnerShip, -10);
     if Independent then
       Exit;
     if (CurrentStar.ControlFaction = sfPirates) and (MainPiratePlanet <> nil) then
@@ -2360,7 +2390,10 @@ begin
         begin
           if Buyer.CanGenerateSpecialHullModule then
             ModuleIndex := SelectHullOfferSpecialMicroModule(Result, Planet);
-          if HullType in StationOfferRareHullTypes[TypeId] then
+{$IFDEF NATIVE_PROTECTORATE}
+          if not ProtectorateHullSeries(Buyer, Self, HullType, Series) then
+{$ENDIF}
+            if HullType in StationOfferRareHullTypes[TypeId] then
             Series := Galaxy.SelectHullSeries(Owner, HullType, 1, 100)
           else
             Series := Galaxy.SelectHullSeries(Owner, HullType, 1, 30);
@@ -2783,6 +2816,10 @@ end;
 function TRuins.CanDock(Ship: TShip): Boolean;
 begin
   Result := False;
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateBlocksDocking(Self, Ship) then
+    Exit;
+{$ENDIF}
   if InNormalSpace
       and (Ship.EnemyShip <> Self)
       and (GetRelationLevelToShip(Ship) > rlHostile)
@@ -2790,11 +2827,21 @@ begin
       and (not (CurrentStanding in [ssPirateActive..ssPirateMilitary])
           or (Ship.CurrentStanding in [ssPiratePassive..ssPirateMilitary])) then
     Result := True;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercDocking(Self, Ship, Result);
+{$ENDIF}
 end;
 
 function TRuins.CheckDockingPermission(Ship: TShip; var Response: WideString): Boolean;
 begin
   Result := False;
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateBlocksDocking(Self, Ship) then
+  begin
+    Response := LookupLocalizedTextByKey('Help.ProtLandingCancelHead');
+    Exit;
+  end;
+{$ENDIF}
   if NoLanding or not InNormalSpace then
     Response := LookupLocalizedTextByKey('Help.LandingCancelScript')
   else if (CurrentStanding in [ssPirateActive..ssPirateMilitary]) and not (Ship.CurrentStanding in [ssPiratePassive..ssPirateMilitary]) then

@@ -104,6 +104,9 @@ function GetPirateRankSmallImagePath(Rank: TShipRank): WideString;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
   GI_GI,
   GI_Main,
@@ -331,7 +334,11 @@ begin
       else if ShipToInspect is TTranclucator then
         SetImagePath('GI,Bm.FormRating2.' + GiResourceSuffix + 'Rank4')
       else if (ShipToInspect is TNormalShip) and (ShipToInspect.OwnerId <> oiPirate) then
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+        SetImagePath(ProtectorateRankImage(ShipToInspect, 'GI,Bm.FormRating2.2Rank' + IntToStr(TNormalShip(ShipToInspect).Rank + 1)))
+{$ELSE}
         SetImagePath('GI,Bm.FormRating2.2Rank' + IntToStr((ShipToInspect as TNormalShip).Rank + 1))
+{$ENDIF}
       else
         SetActive(False);
     end;
@@ -762,6 +769,9 @@ begin
             ImagePath := 'Bm.FormShip2.' + GiResourceSuffix + 'Rank7'
           else if (ShipToInspect as TNormalShip).Rank = 7 then
             ImagePath := 'Bm.FormShip2.' + GiResourceSuffix + 'Rank8';
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+          ImagePath := ExtractDelimitedPartW(ProtectorateRankImage(ShipToInspect, 'GI,' + ImagePath, True), 1, ',');
+{$ENDIF}
         end;
         with GetByName('RankImage') as TGraphBufGI do
         begin

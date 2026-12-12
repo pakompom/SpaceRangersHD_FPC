@@ -212,6 +212,15 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
 {$IFDEF NATIVE_FEM_AGENT}
   FemAgent,
 {$ENDIF}
@@ -715,6 +724,9 @@ begin
         Exit;
       end;
     end;
+{$IFDEF NATIVE_PROTECTORATE}
+    ProtectorateAgentDay(Self);
+{$ENDIF}
     NextDayLogic;
     if (ScriptShip <> nil) and not HasScriptControl then
       ScriptNextDay;
@@ -968,7 +980,12 @@ begin
           SelectNearestReachableDestination;
       end;
       if (Order = soNone) and not InFear then
-        SelectIdleFreeFlightDestination(0);
+{$IFDEF NATIVE_PROTECTORATE}
+        if ProtectorateAgent(Self) then
+          ProtectorateAgentOrder(Self)
+        else
+{$ENDIF}
+          SelectIdleFreeFlightDestination(0);
       if Order = soNone then
       begin
         Location := SelectBestTradePlanetFromQueue;
@@ -1043,6 +1060,11 @@ function TRanger.GetFullName(const Separator: WideString): WideString;
 var
   Path, Text: WideString;
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercPlayerType(Self);
+  if Result <> '' then
+    Exit(Result + Separator + Name);
+{$ENDIF}
   if TypeNameOverrideKey = '' then
     Result := LocalizedText('ShipType.' + OwnerToSys(RaceToOwner(PilotRace)) + '.' + GetTypeNameKey) + Separator + Name
   else
@@ -1093,6 +1115,11 @@ var
   Values: TRangerCareerValues;
   Text, Path: WideString;
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercPlayerCharacter(Self);
+  if Result <> '' then
+    Exit;
+{$ENDIF}
   Best := 0;
   Result := 'Error in CharacterName';
   Path := 'ShipCharacter';
@@ -1132,6 +1159,9 @@ begin
   else
     Result := 50;
   end;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercLimitCargo(Self, Result);
+{$ENDIF}
 end;
 
 function TRanger.GetObjectInfoText(Instance: TObject): WideString;
@@ -1477,6 +1507,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcTrader], CareerStatus[rcPirate], CareerStatus[rcWarrior], Delta);
     if (Galaxy.EminentCareerShips[rcTrader] <> Self)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -1525,6 +1558,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcPirate], CareerStatus[rcTrader], CareerStatus[rcWarrior], Delta);
     if (Galaxy.EminentCareerShips[rcPirate] <> Self)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -1573,6 +1609,9 @@ begin
     Delta := Delta div 2;
     IncreaseRangerCareerAxis(CareerStatus[rcWarrior], CareerStatus[rcTrader], CareerStatus[rcPirate], Delta);
     if (Galaxy.EminentCareerShips[rcWarrior] <> Self)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (PlaceInRating < Galaxy.Rangers.Count div 2)
         and (Galaxy.CoalitionDefeatedTurn = 0)
         and not ExcludedFromRating then
@@ -1715,7 +1754,11 @@ begin
       Break;
     if Star.Constellation.Id = 20 then
       Continue;
+{$IFDEF NATIVE_PROTECTORATE}
+    if not ProtectorateCanVisit(Self, Star, Star.Status.HostileFaction = '') then
+{$ELSE}
     if Star.Status.HostileFaction <> '' then
+{$ENDIF}
       Exit;
     for J := 0 to Star.Planets.Count - 1 do
     begin
@@ -1836,6 +1879,10 @@ var
   Star: TStar;
   Ship: TShip;
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateAgent(Self) then
+    Exit(False);
+{$ENDIF}
   if CurrentStar.ShipTypeCounts[ShipType] > 0 then
     for I := 0 to CurrentStar.Ships.Count - 1 do
     begin
@@ -1967,7 +2014,12 @@ begin
       if CurrentStar.StarDistances[I].Distance > JumpRange then
         Break;
       Star := CurrentStar.StarDistances[I].Star;
+      {$IFDEF NATIVE_PROTECTORATE}
+      if ProtectorateCanVisit(Self, Star,
+          (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '')) then
+{$ELSE}
       if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '') then
+{$ENDIF}
       begin
         Turns := EstimateTravelTurnsToObject(Star);
         if BestTurns > Turns then
@@ -2046,7 +2098,12 @@ begin
     if CurrentStar.StarDistances[I].Distance > JumpRange then
       Break;
     Star := CurrentStar.StarDistances[I].Star;
+    {$IFDEF NATIVE_PROTECTORATE}
+    if ProtectorateCanVisit(Self, Star,
+        (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '')) then
+{$ELSE}
     if (Star.ControlFaction <> sfDominators) and (Star.Constellation.Id <> 20) and (Star.Status.HostileFaction = '') then
+{$ENDIF}
     begin
       Turns := EstimateTravelTurnsToObject(Star) - LeavingBonus;
       if BestTurns > Turns then
@@ -2442,7 +2499,11 @@ begin
   end;
   if Self = Victim then
     Exit;
+{$IFDEF NATIVE_PROTECTORATE}
+  if Victim.HasScriptBindings and not ProtectorateFleetReputation(Self, Victim) then
+{$ELSE}
   if Victim.HasScriptBindings then
+{$ENDIF}
     Exit;
   if GetPlayer = Self then
     LastStar := Galaxy.Stars.Count - 1
@@ -2607,6 +2668,10 @@ var
   end;
 
 begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercSquadMember(Self) then
+    Exit;
+{$ENDIF}
   if PartnerShip = nil then
     Exit;
   if PartnershipDaysRemaining < 1 then
@@ -2692,7 +2757,13 @@ var
       PrisonTermRemaining := 0
     else
     begin
-      Text := PickLocalizedTextVariant('GalaxyNews.GoToPrison.' + GetTypeNameKey, Seed + Cardinal(Galaxy.CurrentTurn div 10));
+      Text := PickLocalizedTextVariant(
+{$IFDEF NATIVE_PROTECTORATE}
+          PrisonNewsKey(Self, 'GalaxyNews.GoToPrison.' + GetTypeNameKey),
+{$ELSE}
+          'GalaxyNews.GoToPrison.' + GetTypeNameKey,
+{$ENDIF}
+          Seed + Cardinal(Galaxy.CurrentTurn div 10));
       ReplaceTextToken(Text, '<Star>', CurrentStar.Name, TextHighlightColorTag);
       ReplaceTextToken(Text, '<Planet>', CurrentPlanet.Name, TextHighlightColorTag);
       ReplaceTextToken(Text, '<Month>', IntToStr(PrisonTermRemaining div 30), TextHighlightColorTag);
@@ -2778,16 +2849,16 @@ var
     case Mode of
       rcmCapAt:
         if Previous > Amount then
-          Ship.RangerRelations[RangerIndex] := Pointer(Amount);
+          Ship.SetStoredRangerRelation(Self, RangerIndex, Amount);
       rcmRaiseTo:
         if Previous < Amount then
-          Ship.RangerRelations[RangerIndex] := Pointer(Amount);
+          Ship.SetStoredRangerRelation(Self, RangerIndex, Amount);
       rcmIncrease: Ship.ChangeRelationToRanger(Self, Amount);
       rcmDecrease: Ship.ChangeRelationToRanger(Self, -Amount);
       rcmDecreaseWithFloor20:
         if Previous > 20 then
           if Previous - Amount < 20 then
-            Ship.RangerRelations[RangerIndex] := Pointer(20)
+            Ship.SetStoredRangerRelation(Self, RangerIndex, 20)
           else
             Ship.ChangeRelationToRanger(Self, -Amount);
     end;
@@ -4232,6 +4303,10 @@ var
         Break;
       if FailureCount = Threshold then
       begin
+{$IFDEF NATIVE_PROTECTORATE}
+        if ProtectorateAwardRecipient(Self) then
+          Exit;
+{$ENDIF}
         Award := Integer(SelectAward(OwnerId, [atCowardice], [stKling..rstCustomStation])) and $FF;
         if Award <> AwardNotFound then
         begin

@@ -36,6 +36,9 @@ type
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   EC_Cache,
   EC_Struct,
@@ -144,7 +147,11 @@ begin
     end;
     LoadPanel.SetProgress(1);
     LoadPanel.Hide;
-    if GetPlayer.DockedTo.TypeId = rstMilitaryBase then
+    if (GetPlayer.DockedTo.TypeId = rstMilitaryBase)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        or MercRelocating(GetPlayer.DockedTo)
+{$ENDIF}
+    then
       MovieConfig := LanguageDataConfig.GetParamByPathOrMarker('FormRuins.WB.HyperJumpVideo')
     else if GetPlayer.DockedTo.TypeId = rstDominion then
       MovieConfig := LanguageDataConfig.GetParamByPathOrMarker('FormRuins.CB.HyperJumpVideo')

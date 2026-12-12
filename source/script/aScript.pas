@@ -522,6 +522,9 @@ type
     Video: WideString;
     Soundtrack: WideString;
     Script: TScript;
+{$IFDEF NATIVE_PROTECTORATE}
+    Detached: Boolean;
+{$ENDIF}
   end;
 
   PScriptDialogBlock = PointerToTDialogBlock;
@@ -705,6 +708,9 @@ function GetScriptContextDescription: WideString;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
   GameDiagnostics,
 {$IFDEF NATIVE_SCRIPT_MODS}
   NativeScriptLibrary,
@@ -917,6 +923,9 @@ end;
 
 function TryShowQueuedVideo: Boolean;
 var
+{$IFDEF NATIVE_PROTECTORATE}
+  SavedCategory: WideString;
+{$ENDIF}
   Request: PScriptVDRequest;
   Video: TxvidGI;
 begin
@@ -938,9 +947,20 @@ begin
         end;
         if MusicEnabled then
         begin
-          MusicManager.PlayCategory(Request.Soundtrack);
-          while not MusicManager.IsPlaying do
-            SysUtils.Sleep(1);
+{$IFDEF NATIVE_PROTECTORATE}
+          SavedCategory := MusicManager.CategoryOverride;
+          if Request.Detached then
+            MusicManager.CategoryOverride := '';
+          try
+{$ENDIF}
+            MusicManager.PlayCategory(Request.Soundtrack);
+            while not MusicManager.IsPlaying do
+              SysUtils.Sleep(1);
+{$IFDEF NATIVE_PROTECTORATE}
+          finally
+            MusicManager.CategoryOverride := SavedCategory;
+          end;
+{$ENDIF}
         end;
         RuinsTalkScreen.ScriptVideoStartedAt := GameTickCount;
         if RuinsTalkScreen.ScriptVideoTimer <> nil then
@@ -1217,6 +1237,10 @@ begin
   if GetPlayer = nil then
     Exit;
   Request := QueuedVideos[0];
+{$IFDEF NATIVE_PROTECTORATE}
+  if Request.Detached then
+    FinishProtectorateVideo;
+{$ENDIF}
   QueuedVideos.Delete(0);
   ResumingScript := Request.Script;
   if Request.Script <> nil then

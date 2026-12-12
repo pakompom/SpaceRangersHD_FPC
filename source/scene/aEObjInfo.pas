@@ -223,10 +223,7 @@ begin
       if GetPlayer <> Ship then
       begin
         Stage := 21;
-        Ships[Index].FullName := WrapTextInColor(Ship.GetFullName(' '), InfoNameColorTag);
-        if (Ship <> nil) and (GetPlayer = Ship.PartnerShip) then
-          Ships[Index].FullName :=
-              Ships[Index].FullName + #13#10 + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag);
+        Ships[Index].FullName := Ship.GetInfoDisplayName;
         if (Ship is TKling)
             and ((Ship as TKling).ActiveProgramAppliedTurn > 0)
             and ((Ship as TKling).ActiveProgramId in [prgShipwreck..prgDisconnection]) then

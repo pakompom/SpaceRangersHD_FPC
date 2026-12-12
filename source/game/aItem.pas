@@ -677,6 +677,13 @@ function MigrateSavedItemType(ItemType: Byte): TItemType;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+  ProtectorateItems,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   GlobalsV,
   aPlanet,
@@ -850,6 +857,10 @@ begin
 end;
 
 function TItem.GetGraphObject: TContainerSE;
+{$IFDEF NATIVE_PROTECTORATE}
+var
+  DropGraphic: WideString;
+{$ENDIF}
 
   procedure CreateContainer(GraphKey: WideString); { Captures the item at ParentFrame-4; caller removes ParentFrame. }
   begin
@@ -957,6 +968,10 @@ begin
       else
         RaiseWideMessage('Item graph');
     end
+{$IFDEF NATIVE_PROTECTORATE}
+    else if ProtectorateDropGraphic(Self, DropGraphic) then
+      CreateContainer(DropGraphic)
+{$ENDIF}
     else
     begin
       if Weight <= 29 then
@@ -1013,6 +1028,10 @@ begin
     Result := OwnerInfo[oiPirate].InternalName + OwnerToSys(OwnerId)
   else
     Result := OwnerInfo[OwnerId].InternalName;
+{$IFDEF NATIVE_PROTECTORATE}
+  if Self is TEquipment then
+    ApplyProtectorateOwner(TEquipment(Self), Result);
+{$ENDIF}
 end;
 
 constructor TEquipment.Create;
@@ -1394,6 +1413,9 @@ begin
   end
   else
     Result := 0;
+{$IFDEF NATIVE_PROTECTORATE}
+  Result := ProtectorateRepairCost(Result);
+{$ENDIF}
 end;
 
 function TEquipment.GetConditionText(PrefixNewLine: Boolean): WideString;
@@ -2288,6 +2310,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure THull.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -2634,6 +2659,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TFuelTanks.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -2848,6 +2876,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TEngine.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -3030,6 +3061,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TRadar.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -3172,6 +3206,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TScaner.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -3332,6 +3369,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TRepairRobot.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -3554,6 +3594,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TCargoHook.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -3741,6 +3784,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TDefGenerator.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -4223,6 +4269,9 @@ begin
   if ScriptItem <> nil then
     Text := TScriptItem(ScriptItem).FormatDataText(Text, ColorTag);
   Result := Text + GetConditionText(True);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercAddOwnership(NoDropFlag, Result);
+{$ENDIF}
 end;
 
 procedure TWeapon.ReplaceInfoTokens(var Text: WideString; ColorTag: WideString; Ship: Pointer);
@@ -5876,6 +5925,10 @@ begin
   Result := False;
   if not (Item.ItemType in MicroModuleTemplates[ModuleIndex].AllowedItemTypes) then
     Exit;
+{$IFDEF NATIVE_PROTECTORATE}
+  if not ProtectorateAllowsModule(Item, ModuleIndex) then
+    Exit;
+{$ENDIF}
   if Item.CustomFaction <> '' then
   begin
     if Pos('<' + Item.CustomFaction + '>', MicroModuleTemplates[ModuleIndex].AllowedCustomHullFactions) > 0 then
@@ -5920,6 +5973,10 @@ var
   Info: PWeaponInfo;
 begin
   Result := False;
+{$IFDEF NATIVE_PROTECTORATE}
+  if not ProtectorateAllowsModule(Weapon, ModuleIndex) then
+    Exit;
+{$ENDIF}
   if ((Weapon.CustomFaction <> '')
           and (Pos('<' + Weapon.CustomFaction + '>', MicroModuleTemplates[ModuleIndex].AllowedCustomHullFactions) > 0))
       or ((Weapon.OwnerId in MicroModuleTemplates[ModuleIndex].AllowedHullOwnerMask)

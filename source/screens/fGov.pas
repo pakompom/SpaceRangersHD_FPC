@@ -128,6 +128,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
   GameDiagnostics,
   GI_MessageBox,
   aGalaxyEvent,
@@ -1100,7 +1103,11 @@ begin
     begin
       DialogText := TNormalShip(GetPlayer).CollectLiberationRewards;
       ClearDialogChoices;
+{$IFDEF NATIVE_PROTECTORATE}
+      AddChoice(LocalizedColorText(ProtectorateCongratulations('FormGov.PlayerAfterCongratulationsLiberator')), 0, ExitGovernment);
+{$ELSE}
       AddChoice(LocalizedColorText('FormGov.PlayerAfterCongratulationsLiberator'), 0, ExitGovernment);
+{$ENDIF}
     end
     else
     begin

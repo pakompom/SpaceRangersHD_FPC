@@ -729,6 +729,9 @@ function GetInnermostScreenLoop: TMessageLoopGI;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameWindow,
   GameDiagnostics,
   BreakMessageGIException,
@@ -2342,12 +2345,26 @@ begin
   Result := Entry;
 end;
 
+{$IFDEF NATIVE_PROTECTORATE}
+var
+  SuppressedBubble: TMessagePlayer;
+{$ENDIF}
+
 function AddOrUpdatePlayerBubble(Kind: TPlayerMessageKind; Turn: Integer; const Text, Key: WideString): TMessagePlayer;
 var
   Entry: TMessagePlayer;
 begin
   PersistentPlayerMessageLock.Enter;
   try
+{$IFDEF NATIVE_PROTECTORATE}
+    // Callers can still fill in a suppressed message's targets.
+    if ProtectorateBlockBubble(Key) then
+    begin
+      if SuppressedBubble = nil then
+        SuppressedBubble := TMessagePlayer.Create;
+      Exit(SuppressedBubble);
+    end;
+{$ENDIF}
     if Key <> '' then
     begin
       Entry := FindPlayerBubbleByKey(Key, True);
@@ -4408,5 +4425,10 @@ begin
   while Result.ChildLoop <> nil do
     Result := Result.ChildLoop;
 end;
+
+{$IFDEF NATIVE_PROTECTORATE}
+finalization
+  SuppressedBubble.Free;
+{$ENDIF}
 
 end.

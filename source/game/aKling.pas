@@ -168,6 +168,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   GR_Main,
   SE_Hole,
@@ -2149,6 +2152,10 @@ begin
     else
       Result := True;
   end;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  if MercRelay(Ship) then
+    Result := True;
+{$ENDIF}
 end;
 
 procedure TKling.SelectEnemyShipInStar;

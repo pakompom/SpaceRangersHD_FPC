@@ -84,6 +84,9 @@ const
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   fEquipmentShop,
   GameInput,
@@ -301,6 +304,9 @@ begin
       if GetPlayer.DockedTo.TypeNameOverrideKey <> WideString('') then
       begin
         Path := 'Bm.FormRuins.' + GiResourceSuffix + GetPlayer.DockedTo.TypeNameOverrideKey + 'bg';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        MercHQBackground(Path, True);
+{$ENDIF}
         if CacheDataRoot.FileExistsByPath(Path) then
           SetImagePath('GI,' + Path)
         else
@@ -1429,13 +1435,7 @@ begin
   Ship.ScriptItemsAct(satOnShowingShipInfo, nil, nil, 0);
   if GetPlayer <> Ship then
   begin
-    (GetByName('InfoShipName') as TLabelGI).SetText(WrapTextInColor(Ship.GetFullName(' '), InfoNameColorTag));
-    if (Ship <> nil) and (GetPlayer = Ship.PartnerShip) then
-      (GetByName('InfoShipName') as TLabelGI)
-          .SetText(
-              (GetByName('InfoShipName') as TLabelGI).GetText
-                  + #13#10
-                  + WrapTextInColor(LookupLocalizedTextByKey('FormInfo.Partner'), TextHighlightColorTag));
+    (GetByName('InfoShipName') as TLabelGI).SetText(Ship.GetInfoDisplayName);
     if (Ship is TKling)
         and ((Ship as TKling).ActiveProgramAppliedTurn > 0)
         and ((Ship as TKling).ActiveProgramId in [prgShipwreck..prgDisconnection]) then
@@ -1512,7 +1512,7 @@ begin
       SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
     end;
   end;
-  if Ship is TRuins then
+  if Ship.IsStationForInfo then
   begin
     (GetByName('ISType') as TLabelGI).SetActive(False);
     (GetByName('InfoShipType') as TLabelGI).SetActive(False);
@@ -1526,7 +1526,7 @@ begin
     else
       (GetByName('InfoShipType') as TLabelGI).SetText(Ship.GetLocalizedTypeName);
   end;
-  (GetByName('InfoShipSpeed') as TLabelGI).SetText(IntToStr(Ship.CalculateSpeed));
+  (GetByName('InfoShipSpeed') as TLabelGI).SetText(IntToStr(Ship.GetInfoSpeed));
   (GetByName('InfoShipDamage') as TLabelGI).SetText(WrapTextInColor('???', ''));
   if Ship.GetHull.HullPoints <= Ship.GetHull.Weight / 2 then
     ColorTag := OrangeColorTag
@@ -1560,7 +1560,7 @@ begin
   (GetByName('InfoShipDef') as TLabelGI).SetText(Text);
   (GetByName('InfoShipRel') as TLabelGI).SetText(Ship.GetRelationLevelTextToShip(GetPlayer));
   if (GetPlayer <> Ship)
-      and not (Ship is TRuins)
+      and not Ship.IsStationForInfo
       and (GetPlayer.CountActiveArtefacts(t_ArtefactAnalyzer) > 0)
       and GetPlayer.CanResolveObjectWithScanner(Ship) then
   begin

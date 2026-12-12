@@ -1312,6 +1312,12 @@ procedure InitializeScriptBuiltinsAndConstants(Scope: TVarArrayEC);
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameDiagnostics,
   BreakMessageGIException,
   aCalc,
@@ -1660,6 +1666,10 @@ begin
   if High(av) < 2 then
     raise Exception.Create('Error.Script SF_GiveRewardByNom');
   Ship := TShip(av[1].AsDword);
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateAwardBlocked(Ship, av[2].AsInteger) then
+    Exit;
+{$ENDIF}
   Ship.AddAward(av[2].AsInteger);
 end;
 
@@ -8291,6 +8301,13 @@ begin
     Entry.AnswerData := 0;
   if ScriptDialogOverrides = nil then
     ScriptDialogOverrides := TObjectList.Create;
+{$IFDEF NATIVE_PROTECTORATE}
+  if BlockProtectorateDialog(Entry.DialogName) then
+  begin
+    Dispose(Entry);
+    Exit;
+  end;
+{$ENDIF}
   ScriptDialogOverrides.Add(Entry);
 end;
 
@@ -9795,7 +9812,7 @@ begin
           Relation := 100
         else
           Relation := av[3].AsInteger;
-        TShip(Obj).RangerRelations[Galaxy.Rangers.IndexOf(Ranger)] := Pointer(Relation);
+        TShip(Obj).SetStoredRangerRelation(Ranger, Galaxy.Rangers.IndexOf(Ranger), Relation);
       end;
     end;
   end;
@@ -9831,6 +9848,10 @@ begin
   if Star = nil then
     Exit;
   av[0].AsInteger := Ord(Star.ControlFaction);
+{$IFDEF NATIVE_PROTECTORATE}
+  if (High(av) = 1) and ProtectorateArmadaStar(Star) then
+    av[0].AsInteger := 3;
+{$ENDIF}
   if High(av) > 1 then
     Star.ControlFaction := TStarFaction(av[2].AsInteger);
 end;
@@ -12772,6 +12793,9 @@ begin
     Request.Video := av[1].AsString;
     Request.Soundtrack := av[2].AsString;
     Request.Script := CurrentScript;
+{$IFDEF NATIVE_PROTECTORATE}
+    Request.Detached := False;
+{$ENDIF}
     QueuedVideos.Add(Request);
     if CurrentScript <> nil then
       CurrentScript.InitCode.LocalVar.NamedItems['GVideoStatus'].AsInteger := 1;
@@ -13918,6 +13942,9 @@ var
   Color: Cardinal;
   Film: TEFilmObj;
   Step: Integer;
+{$IFDEF NATIVE_PROTECTORATE}
+  ShotPosition: TPointF;
+{$ENDIF}
 begin
   if High(av) < 3 then
     raise Exception.Create('Error.Script ShowEffect');
@@ -14008,6 +14035,10 @@ begin
       end;
       Step := PlayerStar.CurrentStepIndex;
       Film := PrimaryFilm.AddObject(0, Effect);
+{$IFDEF NATIVE_PROTECTORATE}
+      if (SourceFilm = nil) and ProtectorateShot(ShotPosition) then
+        PrimaryFilm.SetObjectPosition(Step, Film, ShotPosition);
+{$ENDIF}
       PrimaryFilm.SetWeaponEndpoints(Step, Film, SourceFilm, TargetFilm);
       PrimaryFilm.SetWeaponHit(Step, Film, Word(Color), Damage, Destroyed, PlaySound);
       if Destroyed and (av[6].AsInteger > 1) then
@@ -14073,6 +14104,10 @@ begin
             SourceGraphic := Item.GetGraphObject;
         end;
       end;
+{$IFDEF NATIVE_PROTECTORATE}
+      if (SourceGraphic = nil) and ProtectorateShot(ShotPosition) then
+        Effect.SetPosition(ShotPosition);
+{$ENDIF}
       Effect.SetEndpoints(SourceGraphic, TargetGraphic);
       Effect.SetHit(Color, Damage, Destroyed, PlaySound);
       if GetInnermostScreenLoop = StarMapScreen then

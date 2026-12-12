@@ -80,6 +80,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
+{$ENDIF}
   GameDiagnostics,
   EC_Struct,
   aPlayer,
@@ -279,7 +282,10 @@ begin
       if ScriptShip <> nil then
         Exit;
     end;
-    NextDayLogic;
+{$IFDEF NATIVE_PROTECTORATE}
+    if not ProtectorateFleetDay(Self) then
+{$ENDIF}
+      NextDayLogic;
     if (ScriptShip <> nil) and not HasScriptControl then
       ScriptNextDay;
   except
@@ -345,12 +351,20 @@ begin
         if RecomputeFearState then
           TryOfferRansomToPursuer;
         ProcessCombatDialogue;
-        AssignWeaponTargetsInStar;
+{$IFDEF NATIVE_PROTECTORATE}
+        if ProtectorateFleetTargets(Self) then
+{$ENDIF}
+          AssignWeaponTargetsInStar;
         if not InFear then
         begin
           Stage := 7;
-          SelectEnemyShipInStar;
-          EngageEnemyShip;
+{$IFDEF NATIVE_PROTECTORATE}
+          if not ProtectorateFleetCombat(Self) then
+{$ENDIF}
+          begin
+            SelectEnemyShipInStar;
+            EngageEnemyShip;
+          end;
         end
         else
         begin
@@ -395,11 +409,23 @@ begin
 end;
 
 function TTransport.SelectRepairOrTradePlanet: TPlanet;
+{$IFDEF NATIVE_PROTECTORATE}
+var
+  Target: TObject;
+{$ENDIF}
 begin
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateFleetDestination(Self, Target) then
+    Exit(TPlanet(Target));
+{$ENDIF}
   if HasHullDamageOrBrokenEquippedItems then
     Result := NavigateToQueuedPlanet(False)
   else
     Result := SelectTradePlanet;
+{$IFDEF NATIVE_PROTECTORATE}
+  if Result = nil then
+    Result := TPlanet(ProtectorateFleetFallback(Self));
+{$ENDIF}
 end;
 
 function TTransport.SelectTradePlanet: TPlanet;
@@ -442,7 +468,11 @@ begin
           and ((Star.Ships.Count <= 15) or (Star.Ships.Count <= SmallestShipCount) or (PlanetQueue.Count <= 0))
           and (Star.ControlFaction <> sfDominators)
           and (Star.Constellation.Id <> 20)
+{$IFDEF NATIVE_PROTECTORATE}
+          and ProtectorateCanVisit(Self, Star, Star.Status.HostileFaction = '') then
+{$ELSE}
           and (Star.Status.HostileFaction = '') then
+{$ENDIF}
         for J := 0 to Star.Planets.Count - 1 do
         begin
           Planet := Star.Planets[J];

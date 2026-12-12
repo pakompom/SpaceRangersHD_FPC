@@ -151,6 +151,9 @@ var
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   aSaveLoad,
   GameInput,
@@ -2645,6 +2648,9 @@ begin
     PlanetQuestScreen.ImportMoneyFromPlayer;
     PlanetQuestScreen.ImportExternalParameters;
   end;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercCheckBail;
+{$ENDIF}
 end;
 
 procedure TfPlanetQuest.ExecuteUiCode(Block: TBlockParEC; Key: Cardinal);

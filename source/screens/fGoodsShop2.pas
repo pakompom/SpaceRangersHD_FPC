@@ -92,6 +92,9 @@ function RunGoodsShop(ParentLoop: TMessageLoopGI): Boolean;
 implementation
 
 uses
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
   GameDiagnostics,
   GI_GI,
   ThreadCalc,
@@ -507,6 +510,9 @@ begin
       if GetPlayer.DockedTo.TypeNameOverrideKey <> '' then
       begin
         BackgroundPath := 'Bm.FormRuins.' + GiResourceSuffix + GetPlayer.DockedTo.TypeNameOverrideKey + 'bg';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+        MercHQBackground(BackgroundPath, True);
+{$ENDIF}
         if CacheDataRoot.FileExistsByPath(BackgroundPath) then
           SetImagePath('GI,' + BackgroundPath)
         else

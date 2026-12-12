@@ -664,6 +664,7 @@ type
     MovementStepCount: Integer;
     MovementStepScale: Extended;
     procedure SetCustomFaction(const Value: WideString);
+    function MapFaction: WideString;
     constructor Create;
     destructor Destroy; override;
     procedure GenerateSystemContents(TerronSystem: Boolean);
@@ -697,7 +698,8 @@ type
         out CoalitionPresent: Boolean;
         out DominatorsPresent: Boolean;
         out PiratesPresent: Boolean;
-        out CustomPresent: Boolean
+        out CustomPresent: Boolean;
+        ScriptQuery: Boolean = False
     );
     procedure UpdateControlFaction;
     procedure ResetControlFaction;
@@ -796,12 +798,24 @@ function GetLocalObjectLink(Obj: TObject; Suppress: Boolean): WideString;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  ProtectorateRanks,
+{$ENDIF}
   GameDiagnostics,
 {$IFDEF NATIVE_UTILITY_FUNCTIONS_PACK}
   UtilityFunctionsPack,
 {$ENDIF}
 {$IFDEF NATIVE_SCRIPT_MODS}
   NativeModRuntime,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate,
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
@@ -2744,11 +2758,19 @@ begin
       Stage := 13;
       if ((((CurrentTurn + Integer(GenerationSeed)) mod GetTurnsBetweenLiberationGroups) = 0) and (CurrentTurn >= GalaxyWarmupTurns))
           or (WarDeltaWin[sfCoalition] < -5)
+{$IFDEF NATIVE_PROTECTORATE}
+          or ((CountFactionStars(sfCoalition) < 5) and (ProtectorateGroupCount(LiberationGroups.Count) = 0))
+{$ELSE}
           or ((CountFactionStars(sfCoalition) < 5) and (LiberationGroups.Count = 0))
+{$ENDIF}
           or (CountFactionStars(sfCoalition) = 1) then
       begin
         Stage := 14;
+{$IFDEF NATIVE_PROTECTORATE}
+        if ProtectorateGroupCount(LiberationGroups.Count) < 2 then
+{$ELSE}
         if LiberationGroups.Count < 2 then
+{$ENDIF}
           TryCreateLiberationGroup;
       end;
       Stage := 15;
@@ -4692,6 +4714,15 @@ begin
     Status.HostileFaction := Value;
 end;
 
+function TStar.MapFaction: WideString;
+begin
+{$IFDEF NATIVE_PROTECTORATE}
+  Result := ProtectorateMapFaction(Self, CustomFaction);
+{$ELSE}
+  Result := CustomFaction;
+{$ENDIF}
+end;
+
 constructor TStar.Create;
 begin
   inherited Create;
@@ -5669,7 +5700,10 @@ begin
     NearestPlanet.ChangeRelationToRanger(GetPlayer, -10);
   end;
   ReplaceTextToken(Text, '<Planet>', NearestPlanet.GetFullName(' '), TextHighlightColorTag);
-  AddOrUpdatePlayerBubble(pmGalaxyNews, Galaxy.CurrentTurn, Text, 'AsteroidKill');
+{$IFDEF NATIVE_PROTECTORATE}
+  if not CoalitionNewsMuted then
+{$ENDIF}
+    AddOrUpdatePlayerBubble(pmGalaxyNews, Galaxy.CurrentTurn, Text, 'AsteroidKill');
 end;
 
 procedure TStar.ClearTargetReferences(Target: TObject);
@@ -9189,7 +9223,11 @@ end;
 
 procedure TGalaxy.AddPlanetNewsWithPlayerBubble(NewsType: TGalaxyNewsKind; Text: WideString);
 begin
-  if CurrentTurn > GalaxyWarmupTurns then
+  if (CurrentTurn > GalaxyWarmupTurns)
+{$IFDEF NATIVE_PROTECTORATE}
+      and (not CoalitionNewsMuted or (NewsType = gnImprisonment))
+{$ENDIF}
+  then
     AddOrUpdatePlayerBubble(pmGalaxyNews, CurrentTurn, Text, '');
   AddPlanetNews(NewsType, Text);
 end;
@@ -9361,7 +9399,11 @@ begin
   for I := 0 to Galaxy.Stars.Count - 1 do
   begin
     Star := Galaxy.Stars[I];
-    if (Star.ControlFaction <> FriendlyFaction) and (Star.Battle = 0) and (Star.Constellation.Id <> 20) then
+    if ((Star.ControlFaction <> FriendlyFaction)
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+            or ProtectorateWarStar(Star)
+{$ENDIF}
+        ) and (Star.Battle = 0) and (Star.Constellation.Id <> 20) then
     begin
       Weight := 0;
       for J := 1 to Galaxy.Stars.Count - 1 do
@@ -10117,6 +10159,9 @@ begin
           and (StationDefaultStandings[StationType] in FactionStandingMasks[Star.ControlFaction])
           and (GetPlayer.CurrentStar <> Star)
           and (Star.DaysSincePlayerVisit >= 70)
+{$IFDEF NATIVE_PROTECTORATE}
+          and not ProtectorateBlocksStation(Star, StationType)
+{$ENDIF}
           and (Star.CountShipsByTypeMask(StationMask) <= 1)
           and ((StationType <> rstPirateBase) or (Star.CountShipsByTypeMask(MilitaryBaseMask) <= 0))
           and ((StationType <> rstMilitaryBase) or (Star.CountShipsByTypeMask(PirateBaseMask) <= 0))) then
@@ -10147,7 +10192,11 @@ begin
       end;
       Station := TRuins.Create;
       Station.Init(StationType, Star, '');
-      if CoalitionDefeatedTurn = 0 then
+      if (CoalitionDefeatedTurn = 0)
+{$IFDEF NATIVE_PROTECTORATE}
+          and not ProtectorateNewsFor(Star)
+{$ENDIF}
+      then
         Galaxy.AddPlanetNewsWithPlayerBubble(
             gnStationCreated,
             FormatText3(
@@ -10430,7 +10479,10 @@ begin
             ReplaceTextToken(Text, '<Star>', Station.CurrentStar.Name, TextHighlightColorTag);
             ReplaceTextToken(Text, '<Year>', IntToStr(Year + 1), TextHighlightColorTag);
             ReplaceTextToken(Text, '<Item>', Item.GetDisplayName, TextHighlightColorTag);
-            AddOrUpdatePlayerBubble(pmGalaxyNews, CurrentTurn, Text, '');
+{$IFDEF NATIVE_PROTECTORATE}
+            if not CoalitionNewsMuted then
+{$ENDIF}
+              AddOrUpdatePlayerBubble(pmGalaxyNews, CurrentTurn, Text, '');
           end;
         end;
       end;
@@ -10447,7 +10499,10 @@ begin
       Event := AddGalaxyEvent('PlayerNodesNullified');
       Event.AddData(GetPlayer.BaseNodes);
       GetPlayer.BaseNodes := 0;
-      AddOrUpdatePlayerBubble(pmGalaxyNews, CurrentTurn, Text, '');
+{$IFDEF NATIVE_PROTECTORATE}
+      if not CoalitionNewsMuted then
+{$ENDIF}
+        AddOrUpdatePlayerBubble(pmGalaxyNews, CurrentTurn, Text, '');
     end;
 end;
 
@@ -10686,10 +10741,17 @@ begin
       Break;
     end;
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  Target := TStar(ProtectorateStationTarget(Station.CurrentStar, Target));
+{$ENDIF}
   if Target = nil then
     Exit;
   Planet := TObject(Station.CurrentStar.FindFastestResearchPlanet) as TPlanet;
-  if not Planet.IsCoalitionOwned then
+  if (Planet = nil) or not Planet.IsCoalitionOwned
+{$IFDEF NATIVE_PROTECTORATE}
+      or ProtectorateBlocksDispatch(Planet)
+{$ENDIF}
+  then
     Exit;
   for I := 1 to SeededRandomIntRange(4, 6, CurrentTurn * Planet.GenerationSeed) do
   begin
@@ -10705,7 +10767,11 @@ begin
   Turn := CurrentTurn + SeededRandomIntRange(30, 40, CurrentTurn + Planet.GenerationSeed);
   Station.FlyToStar := Target;
   Station.FlyDate := Turn;
-  Text := PickLocalizedTextVariant('GalaxyNews.WBGoToEnemyStar.Create', GenerationSeed * (Galaxy.CurrentTurn div 10));
+  Text := 'GalaxyNews.WBGoToEnemyStar.Create';
+{$IFDEF NATIVE_PROTECTORATE}
+  Text := ProtectorateStationNews(Target, Text);
+{$ENDIF}
+  Text := PickLocalizedTextVariant(Text, GenerationSeed * (Galaxy.CurrentTurn div 10));
   ReplaceTextToken(Text, '<WB>', Station.Name, TextHighlightColorTag);
   ReplaceTextToken(Text, '<WBStar>', Station.CurrentStar.Name, TextHighlightColorTag);
   ReplaceTextToken(Text, '<StarEnemy>', Target.Name, TextHighlightColorTag);
@@ -10770,7 +10836,7 @@ begin
   for I := LiberationGroups.Count - 1 downto 0 do
   begin
     Group := LiberationGroups[I];
-    if (Group.Route[3].Target as TStar) = Star then
+    if Group.DestinationStar = Star then
     begin
       Result := True;
       Exit;
@@ -11434,7 +11500,10 @@ begin
   RefreshDominatorSeries;
 end;
 
-procedure TStar.GetControlPresence(out PlayerPartyPresent, CoalitionPresent, DominatorsPresent, PiratesPresent, CustomPresent: Boolean);
+procedure TStar.GetControlPresence(
+    out PlayerPartyPresent, CoalitionPresent, DominatorsPresent, PiratesPresent, CustomPresent: Boolean;
+    ScriptQuery: Boolean
+);
 var
   Ship: TShip;
   CoalitionLeaning, NeutralPresent, PirateLeaning: Boolean;
@@ -11443,9 +11512,26 @@ var
   CoalitionMilitaryPresent, PirateMilitaryPresent, PirateActivePresent, CoalitionActivePresent: Boolean;
   PirateKills, CoalitionKills, PirateLeaningKills, CoalitionLeaningKills: Integer;
 
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  Presence: TProtectoratePresence;
+{$ENDIF}
+
+  function Standing: TShipStanding;
+  begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+    Result := PresenceStanding(Presence, Ship);
+{$ELSE}
+    Result := Ship.CurrentStanding;
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+    if Status.HostileFaction = 'Protectorate' then
+      Result := ProtectorateControlStanding(Ship, Result);
+{$ENDIF}
+  end;
+
   procedure AccumulateControlPresence; { Caller-popped static link; ship -4, Coalition output -8, faction flags -9..-11, other outputs +8..+16. }
   begin
-    case Ship.CurrentStanding of
+    case Standing of
       ssDominator: DominatorsPresent := True;
       ssCoalitionMilitary, ssCoalitionActive: CoalitionPresent := True;
       ssCoalitionPassive: CoalitionLeaning := True;
@@ -11457,6 +11543,9 @@ var
   end;
 
 begin
+{$IFDEF NATIVE_PROTECTORATE_RANKS}
+  Presence := ProtectoratePresence(Self, ScriptQuery);
+{$ENDIF}
   CoalitionPresent := False;
   DominatorsPresent := False;
   PiratesPresent := False;
@@ -11553,29 +11642,29 @@ begin
       if not Ship.InHyperspace
           and (Ship is TNormalShip)
           and ((GetPlayer <> Ship) or ((Ship.CurrentPlanet = nil) and (Ship.DockedTo = nil)) or (Ship.ConsecutiveDockedDays <= 2)) then
-        if Ship.CurrentStanding = ssCoalitionMilitary then
+        if Standing = ssCoalitionMilitary then
         begin
           CoalitionMilitaryPresent := True;
           Inc(CoalitionKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
         end
-        else if Ship.CurrentStanding = ssPirateMilitary then
+        else if Standing = ssPirateMilitary then
         begin
           PirateMilitaryPresent := True;
           Inc(PirateKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
         end
-        else if Ship.CurrentStanding <> ssNeutral then
-          if Ship.CurrentStanding in [ssPiratePassive, ssPirateActive] then
+        else if Standing <> ssNeutral then
+          if Standing in [ssPiratePassive, ssPirateActive] then
           begin
             Inc(PirateKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
-            if Ship.CurrentStanding = ssPirateActive then
+            if Standing = ssPirateActive then
               PirateActivePresent := True
             else
               Inc(PirateLeaningKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
           end
-          else if Ship.CurrentStanding in [ssCoalitionActive, ssCoalitionPassive] then
+          else if Standing in [ssCoalitionActive, ssCoalitionPassive] then
           begin
             Inc(CoalitionKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
-            if Ship.CurrentStanding = ssCoalitionActive then
+            if Standing = ssCoalitionActive then
               CoalitionActivePresent := True
             else
               Inc(CoalitionLeaningKills, TNormalShip(Ship).CurrentSystemKills.Dominator);
@@ -11585,24 +11674,22 @@ begin
       CoalitionPresent := False
     else if PirateKills < CoalitionLeaningKills then
       PiratesPresent := False
-    else if PirateMilitaryPresent and CoalitionMilitaryPresent then
-      Exit
-    else if PirateMilitaryPresent and CoalitionActivePresent then
-      Exit
-    else if CoalitionMilitaryPresent and PirateActivePresent then
-      Exit
-    else if CoalitionKills > PirateKills then
-      PiratesPresent := False
-    else if CoalitionKills < PirateKills then
-      CoalitionPresent := False
-    else if PlayerPartyPresent then
-      if GetPlayer.OwnerId = oiPirate then
+    else if not ((PirateMilitaryPresent and (CoalitionMilitaryPresent or CoalitionActivePresent))
+        or (CoalitionMilitaryPresent and PirateActivePresent)) then
+    begin
+      if CoalitionKills > PirateKills then
+        PiratesPresent := False
+      else if CoalitionKills < PirateKills then
+        CoalitionPresent := False
+      else if PlayerPartyPresent and (GetPlayer.OwnerId = oiPirate) then
         CoalitionPresent := False
       else
-        PiratesPresent := False
-    else
-      PiratesPresent := False;
+        PiratesPresent := False;
+    end;
   end;
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateControlPresence(Self, CoalitionPresent, DominatorsPresent, PiratesPresent, CustomPresent);
+{$ENDIF}
 end;
 
 procedure TStar.UpdateControlFaction;
@@ -11617,6 +11704,18 @@ var
   PiratesCaptured,
   CustomPresent,
   PlayerPartyPresent: Boolean;
+
+  function BattleNews(const Path, FactionKey: WideString): WideString;
+  var
+    Key: WideString;
+  begin
+{$IFDEF NATIVE_PROTECTORATE}
+    Key := StarNewsKey(Self, Path, FactionKey);
+{$ELSE}
+    Key := Path;
+{$ENDIF}
+    Result := PickLocalizedTextVariant(Key, (Galaxy.CurrentTurn div 10) * GenerationSeed);
+  end;
 
   procedure RecordFactionVictory(
       Faction: TStarFaction
@@ -11669,7 +11768,7 @@ begin
     Galaxy.AddPlanetNews(
         gnDominatorAttackRepelled,
         FormatText1(
-            PickLocalizedTextVariant('GalaxyNews.Star.Kling.Lost', (Galaxy.CurrentTurn div 10) * GenerationSeed),
+            BattleNews('GalaxyNews.Star.Kling.Lost', 'KlingLost'),
             TextHighlightColorTag,
             '<Star>',
             Name
@@ -11687,7 +11786,7 @@ begin
     Galaxy.AddPlanetNews(
         gnPirateAttackRepelled,
         FormatText1(
-            PickLocalizedTextVariant('GalaxyNews.Star.Pirates.Lost', (Galaxy.CurrentTurn div 10) * GenerationSeed),
+            BattleNews('GalaxyNews.Star.Pirates.Lost', 'PiratesLost'),
             TextHighlightColorTag,
             '<Star>',
             Name
@@ -11708,7 +11807,7 @@ begin
       Galaxy.AddPlanetNews(
           gnDominatorAttack,
           FormatText1(
-              PickLocalizedTextVariant('GalaxyNews.Star.Kling.Attack', (Galaxy.CurrentTurn div 10) * GenerationSeed),
+              BattleNews('GalaxyNews.Star.Kling.Attack', 'KlingAttack'),
               TextHighlightColorTag,
               '<Star>',
               Name
@@ -11728,7 +11827,7 @@ begin
       Galaxy.AddPlanetNews(
           gnPirateAttack,
           FormatText1(
-              PickLocalizedTextVariant('GalaxyNews.Star.Pirates.Attack', (Galaxy.CurrentTurn div 10) * GenerationSeed),
+              BattleNews('GalaxyNews.Star.Pirates.Attack', 'PiratesAttack'),
               TextHighlightColorTag,
               '<Star>',
               Name
@@ -11812,7 +11911,11 @@ begin
     end;
     if DominatorsCaptured then
     begin
-      if Galaxy.CoalitionDefeatedTurn = 0 then
+      if (Galaxy.CoalitionDefeatedTurn = 0)
+{$IFDEF NATIVE_PROTECTORATE}
+          and not ((ControlFaction = sfCoalition) and ProtectorateNewsFor(Self))
+{$ENDIF}
+      then
         if ControlFaction = sfCoalition then
           Galaxy.AddPlanetNewsWithPlayerBubble(
               gnDominatorsTakeCoalitionSystem,
@@ -11872,6 +11975,9 @@ begin
       Planet := Planets[Index];
       if Planet.OwnerId <> oiUninhabited then
       begin
+{$IFDEF NATIVE_PROTECTORATE}
+        ProtectorateUnbindDefenders(Planet);
+{$ENDIF}
         Planet.Warriors.Clear;
         Planet.OwnerId := oiPirate;
         Planet.Government := pgAnarchy;
@@ -12869,6 +12975,9 @@ begin
       );
     end
     else if (SeededRandomIntRange(0, 100, Galaxy.CurrentTurn * GenerationSeed * 3011) < 100)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (Galaxy.CountPlanetNewsByType(gnEminentRangerLocation) = 0)
         and (Galaxy.EminentCareerShips[rcTrader] <> nil)
         and (Galaxy.EminentCareerShips[rcTrader] as TRanger).InHyperspace
@@ -12888,6 +12997,9 @@ begin
       );
     end
     else if (SeededRandomIntRange(0, 100, Galaxy.CurrentTurn * GenerationSeed * 3111) < 100)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (Galaxy.CountPlanetNewsByType(gnEminentRangerLocation) = 0)
         and (Galaxy.EminentCareerShips[rcPirate] <> nil)
         and (Galaxy.EminentCareerShips[rcPirate] as TRanger).InHyperspace
@@ -12907,6 +13019,9 @@ begin
       );
     end
     else if (SeededRandomIntRange(0, 100, Galaxy.CurrentTurn * GenerationSeed * 3211) < 100)
+{$IFDEF NATIVE_PROTECTORATE}
+        and not ProtectorateOperatives
+{$ENDIF}
         and (Galaxy.CountPlanetNewsByType(gnEminentRangerLocation) = 0)
         and (Galaxy.EminentCareerShips[rcWarrior] <> nil)
         and (Galaxy.EminentCareerShips[rcWarrior] as TRanger).InHyperspace
@@ -13023,6 +13138,9 @@ var
     if Item.DestroyFlag > 0 then
       Exit;
     Ship.ApplyItemDegradation(Ship.GetCargoHook, idkUse, 3);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+    MercCheckPickup(Ship, Item);
+{$ENDIF}
     Items.Delete(Items.IndexOf(Item));
     ClearItemReferences(Item);
     if Item is TArtefact then
@@ -15227,6 +15345,9 @@ begin
         Stage := 2977;
         if (Galaxy.StasisModEnabled <> 1) or (GetPlayer = Ship) then
         begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+          MercMovementStep(Ship);
+{$ENDIF}
           if not Ship.ProcessMovementStep(StepIndex, RecordFilm) then
             Inc(Index);
         end

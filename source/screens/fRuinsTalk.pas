@@ -391,6 +391,15 @@ function ApplyRecentDominionOrderSurcharge(Cost: Single): Integer;
 implementation
 
 uses
+{$IFDEF NATIVE_PROTECTORATE}
+  Protectorate, ProtectorateUI,
+{$ENDIF}
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  MercsRenovation,
+{$ENDIF}
+{$IFDEF NATIVE_PROTECTORATE}
+  ProtectorateItems,
+{$ENDIF}
   GameDiagnostics,
   Achievements,
   aKling,
@@ -486,6 +495,9 @@ begin
         Result := 'Bm.FormRuins.' + GiResourceSuffix + Station.TypeNameOverrideKey + 'bg'
       else
         Result := 'Bm.FormRuins.' + GiResourceSuffix + ShipTypeNames[Station.TypeId].Name + OwnerInfo[Station.OwnerId].InternalName + 'bg';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      MercHQBackground(Result, False);
+{$ENDIF}
       if not CacheDataRoot.FileExistsByPath(Result) then
         Result := 'Bm.FormRuins.' + GiResourceSuffix + ShipTypeNames[Station.TypeId].Name + 'bg';
     end;
@@ -648,7 +660,11 @@ begin
     Galaxy.ReleaseItemGraphics;
     Stage := 8;
     Background := GetByName('ImageBG2') as TImageGI;
-    Background.SetActive(StationType = rstMilitaryBase);
+    Background.SetActive((StationType = rstMilitaryBase)
+{$IFDEF NATIVE_PROTECTORATE}
+        or (ProtectorateSpaceWindow and (GetPlayer.DockedTo.TypeNameOverrideKey = 'ProtScience'))
+{$ENDIF}
+    );
     if Background.Active then
     begin
       Background.SetImagePath('GAI,' + GetPlayer.CurrentStar.GetBackgroundImagePath(Index));
@@ -1411,6 +1427,16 @@ begin
   if Progress > 1 then
     Progress := 1;
   Film := GetByName('Film') as TxvidGI;
+{$IFDEF NATIVE_PROTECTORATE}
+  if ProtectorateVideoActive and (Film.FrameCount >= 2) and (Film.FramesPerSecond >= 1)
+      and (Film.FramesPerSecond <= 240) then
+  begin
+    if Film.SetPlaybackTime(GameTickCount - ScriptVideoStartedAt)
+        or (Film.TargetFrame >= Film.FrameCount - 1) then
+      StopScriptVideo(False);
+    Exit;
+  end;
+{$ENDIF}
   Film.SetFramePosition(Round(3449 * Progress));
   if Progress >= 1 then
     StopScriptVideo(False);
@@ -1469,6 +1495,9 @@ begin
     begin
       StarMapScreen.BattleMusicSelected := False;
       Name := GetPlayer.DockedTo.TypeNameOverrideKey;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      Name := MercHQName(Name);
+{$ENDIF}
       if Name <> '' then
       begin
         if MainDataConfig.GetBlock('Music').CountBlocks(Name) > 0 then
@@ -3279,6 +3308,14 @@ begin
   M_Main(True);
 end;
 
+function NationalityBasePrice(Race: TOwnerId): Integer;
+begin
+  Result := Galaxy.ComputeScaledBigMoney(Race);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercDocumentsCost(Result);
+{$ENDIF}
+end;
+
 procedure TfRuinsTalk.ShowPirateBaseNationalityDialog(Action: PtrInt);
 var
   Text: WideString;
@@ -3296,18 +3333,18 @@ begin
     if TGalaxyEvent(Galaxy.GalaxyEvents[I]).EventType = 'PlayerChangesNationality' then
       Factor := Factor * 1.5;
   end;
-  ReplaceTextToken(Text, '<MoneyMaloc>', IntToStr(Round(Galaxy.ComputeScaledBigMoney(oiMaloc) * Factor)), TextHighlightColorTag);
-  ReplaceTextToken(Text, '<MoneyPeleng>', IntToStr(Round(Galaxy.ComputeScaledBigMoney(oiPeleng) * Factor)), TextHighlightColorTag);
-  ReplaceTextToken(Text, '<MoneyPeople>', IntToStr(Round(Galaxy.ComputeScaledBigMoney(oiHuman) * Factor)), TextHighlightColorTag);
-  ReplaceTextToken(Text, '<MoneyFei>', IntToStr(Round(Galaxy.ComputeScaledBigMoney(oiFeyan) * Factor)), TextHighlightColorTag);
-  ReplaceTextToken(Text, '<MoneyGaal>', IntToStr(Round(Galaxy.ComputeScaledBigMoney(oiGaal) * Factor)), TextHighlightColorTag);
+  ReplaceTextToken(Text, '<MoneyMaloc>', IntToStr(Round(NationalityBasePrice(oiMaloc) * Factor)), TextHighlightColorTag);
+  ReplaceTextToken(Text, '<MoneyPeleng>', IntToStr(Round(NationalityBasePrice(oiPeleng) * Factor)), TextHighlightColorTag);
+  ReplaceTextToken(Text, '<MoneyPeople>', IntToStr(Round(NationalityBasePrice(oiHuman) * Factor)), TextHighlightColorTag);
+  ReplaceTextToken(Text, '<MoneyFei>', IntToStr(Round(NationalityBasePrice(oiFeyan) * Factor)), TextHighlightColorTag);
+  ReplaceTextToken(Text, '<MoneyGaal>', IntToStr(Round(NationalityBasePrice(oiGaal) * Factor)), TextHighlightColorTag);
   DialogText := DialogText + Text;
   ClearChoices;
-  A := Galaxy.ComputeScaledBigMoney(oiMaloc);
-  B := Galaxy.ComputeScaledBigMoney(oiPeleng);
-  C := Galaxy.ComputeScaledBigMoney(oiHuman);
-  D := Galaxy.ComputeScaledBigMoney(oiFeyan);
-  E := Galaxy.ComputeScaledBigMoney(oiGaal);
+  A := NationalityBasePrice(oiMaloc);
+  B := NationalityBasePrice(oiPeleng);
+  C := NationalityBasePrice(oiHuman);
+  D := NationalityBasePrice(oiFeyan);
+  E := NationalityBasePrice(oiGaal);
   if D < E then
     DE := D
   else
@@ -3352,11 +3389,11 @@ begin
   SelectFaceScreen.PlayerRace := GetPlayer.PilotRace;
   SelectFaceScreen.CaptainPortraitIndex := GetPlayer.PortraitFaceId;
   SelectFaceScreen.PlayerName := GetPlayer.Name;
-  SelectFaceScreen.NationalityCosts[oiMaloc] := Round(Galaxy.ComputeScaledBigMoney(oiMaloc) * Factor);
-  SelectFaceScreen.NationalityCosts[oiPeleng] := Round(Galaxy.ComputeScaledBigMoney(oiPeleng) * Factor);
-  SelectFaceScreen.NationalityCosts[oiHuman] := Round(Galaxy.ComputeScaledBigMoney(oiHuman) * Factor);
-  SelectFaceScreen.NationalityCosts[oiFeyan] := Round(Galaxy.ComputeScaledBigMoney(oiFeyan) * Factor);
-  SelectFaceScreen.NationalityCosts[oiGaal] := Round(Galaxy.ComputeScaledBigMoney(oiGaal) * Factor);
+  SelectFaceScreen.NationalityCosts[oiMaloc] := Round(NationalityBasePrice(oiMaloc) * Factor);
+  SelectFaceScreen.NationalityCosts[oiPeleng] := Round(NationalityBasePrice(oiPeleng) * Factor);
+  SelectFaceScreen.NationalityCosts[oiHuman] := Round(NationalityBasePrice(oiHuman) * Factor);
+  SelectFaceScreen.NationalityCosts[oiFeyan] := Round(NationalityBasePrice(oiFeyan) * Factor);
+  SelectFaceScreen.NationalityCosts[oiGaal] := Round(NationalityBasePrice(oiGaal) * Factor);
   SelectFaceScreen.AvailableMoney := GetPlayer.Money;
   Galaxy.PrimeIntegrityChecksum(320);
   if RunSelectFaceDialog(Self) then
@@ -4404,6 +4441,14 @@ begin
   M_Main(True);
 end;
 
+function ScienceBasePrice(Item: TEquipment; Kind: TImprovementKind): Integer;
+begin
+  Result := Item.CalculateImprovementCost(Kind);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Result := MercImprovementCost(Result);
+{$ENDIF}
+end;
+
 procedure TfRuinsTalk.ShowScienceBaseImprovementQuote(Action: PtrInt);
 var
   Item: TEquipment;
@@ -4414,36 +4459,36 @@ begin
   if Item.OwnerId = oiDominator then
   begin
     DialogText := LocalizedColorText('FormRuins.SB.Improvement.SBNeedCostImprovementNodes');
-    ReplaceTextToken(DialogText, '<MinNode>', IntToStr(Round(Item.CalculateImprovementCost(ikMinor) * 0.01)), TextHighlightColorTag);
-    ReplaceTextToken(DialogText, '<AverageNode>', IntToStr(Round(Item.CalculateImprovementCost(ikMedium) * 0.01)), TextHighlightColorTag);
-    ReplaceTextToken(DialogText, '<MaxNode>', IntToStr(Round(Item.CalculateImprovementCost(ikMajor) * 0.01)), TextHighlightColorTag);
+    ReplaceTextToken(DialogText, '<MinNode>', IntToStr(Round(ScienceBasePrice(Item, ikMinor) * 0.01)), TextHighlightColorTag);
+    ReplaceTextToken(DialogText, '<AverageNode>', IntToStr(Round(ScienceBasePrice(Item, ikMedium) * 0.01)), TextHighlightColorTag);
+    ReplaceTextToken(DialogText, '<MaxNode>', IntToStr(Round(ScienceBasePrice(Item, ikMajor) * 0.01)), TextHighlightColorTag);
   end
   else
     DialogText := LocalizedColorText('FormRuins.SB.Improvement.SBNeedCostImprovement');
   ReplaceTextToken(DialogText, '<FullName>', NormalizeTextHighlightColors(RemoveTextTagsW(Item.GetDisplayName)), TextHighlightColorTag);
   ReplaceTextToken(DialogText, '<Money>', IntToStr(Item.Cost), TextHighlightColorTag);
-  ReplaceTextToken(DialogText, '<Min>', IntToStr(Item.CalculateImprovementCost(ikMinor)), TextHighlightColorTag);
-  ReplaceTextToken(DialogText, '<Average>', IntToStr(Item.CalculateImprovementCost(ikMedium)), TextHighlightColorTag);
-  ReplaceTextToken(DialogText, '<Max>', IntToStr(Item.CalculateImprovementCost(ikMajor)), TextHighlightColorTag);
+  ReplaceTextToken(DialogText, '<Min>', IntToStr(ScienceBasePrice(Item, ikMinor)), TextHighlightColorTag);
+  ReplaceTextToken(DialogText, '<Average>', IntToStr(ScienceBasePrice(Item, ikMedium)), TextHighlightColorTag);
+  ReplaceTextToken(DialogText, '<Max>', IntToStr(ScienceBasePrice(Item, ikMajor)), TextHighlightColorTag);
   ClearChoices;
   if Item.OwnerId = oiDominator then
   begin
     Nodes := GetPlayer.GetAvailableNodeCount(nil);
-    if (Nodes >= Round(Item.CalculateImprovementCost(ikMajor) * 0.01)) and (Item.CalculateImprovementCost(ikMajor) <= GetPlayer.Money) then
+    if (Nodes >= Round(ScienceBasePrice(Item, ikMajor) * 0.01)) and (ScienceBasePrice(Item, ikMajor) <= GetPlayer.Money) then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkMax'), 2, SelectScienceBaseImprovementKind);
-    if (Nodes >= Round(Item.CalculateImprovementCost(ikMedium) * 0.01))
-        and (Item.CalculateImprovementCost(ikMedium) <= GetPlayer.Money) then
+    if (Nodes >= Round(ScienceBasePrice(Item, ikMedium) * 0.01))
+        and (ScienceBasePrice(Item, ikMedium) <= GetPlayer.Money) then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkAverage'), 1, SelectScienceBaseImprovementKind);
-    if (Nodes >= Round(Item.CalculateImprovementCost(ikMinor) * 0.01)) and (Item.CalculateImprovementCost(ikMinor) <= GetPlayer.Money) then
+    if (Nodes >= Round(ScienceBasePrice(Item, ikMinor) * 0.01)) and (ScienceBasePrice(Item, ikMinor) <= GetPlayer.Money) then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkMin'), 0, SelectScienceBaseImprovementKind);
   end
   else
   begin
-    if Item.CalculateImprovementCost(ikMajor) <= GetPlayer.Money then
+    if ScienceBasePrice(Item, ikMajor) <= GetPlayer.Money then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkMax'), 2, SelectScienceBaseImprovementKind);
-    if Item.CalculateImprovementCost(ikMedium) <= GetPlayer.Money then
+    if ScienceBasePrice(Item, ikMedium) <= GetPlayer.Money then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkAverage'), 1, SelectScienceBaseImprovementKind);
-    if Item.CalculateImprovementCost(ikMinor) <= GetPlayer.Money then
+    if ScienceBasePrice(Item, ikMinor) <= GetPlayer.Money then
       AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerOkMin'), 0, SelectScienceBaseImprovementKind);
   end;
   AddChoice('- ' + LocalizedColorText('FormRuins.SB.Improvement.PlayerNo'), 0, DeclineScienceBaseImprovement);
@@ -4500,7 +4545,7 @@ begin
   StationImprovementDetail := Action;
   Item := StationImprovementItem;
   Kind := StationImprovementKind;
-  Cost := Item.CalculateImprovementCost(Kind);
+  Cost := ScienceBasePrice(Item, Kind);
   if Item.OwnerId = oiDominator then
     Nodes := Round(Cost * 0.01)
   else
@@ -6697,6 +6742,9 @@ begin
                   50,
                   (Galaxy.CurrentTurn div 10) * Galaxy.GenerationSeed * I
               );
+{$IFDEF NATIVE_MERCS_RENOVATION}
+          Cost := MercTreatmentCost(Cost);
+{$ENDIF}
           Inc(TotalCost, Cost);
           ReplaceTextToken(Text, '<Money>', IntToStr(Cost), TextHighlightColorTag);
           if IllnessText = '' then
@@ -6729,6 +6777,9 @@ begin
                   50,
                   (Galaxy.CurrentTurn div 10) * Galaxy.GenerationSeed * I
               );
+{$IFDEF NATIVE_MERCS_RENOVATION}
+          Cost := MercTreatmentCost(Cost);
+{$ENDIF}
           if (GetPlayer.MedicalPolicyTicks > 0) and (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates) then
             Cost := Cost div 2;
           if GetPlayer.Money >= Cost then
@@ -6758,7 +6809,11 @@ begin
                 ScriptDialogBlockCallback
             );
         end;
-      AllCost := TotalCost div 3 + Galaxy.ComputeScaledSmallMoney(GetPlayer.DockedTo.OwnerId);
+      AllCost := Galaxy.ComputeScaledSmallMoney(GetPlayer.DockedTo.OwnerId);
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      AllCost := MercTreatmentCost(AllCost);
+{$ENDIF}
+      Inc(AllCost, TotalCost div 3);
       if GetPlayer.Money >= AllCost then
         AddChoice(
             '- ' + FormatText1(LocalizedColorText('FormRuins.MC.Illnes.PlayerIllAll'), TextHighlightColorTag, '<Money>', IntToStr(AllCost)),
@@ -6822,6 +6877,9 @@ begin
               50,
               (Galaxy.CurrentTurn div 10) * Galaxy.GenerationSeed * I
           );
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      Cost := MercTreatmentCost(Cost);
+{$ENDIF}
       if (GetPlayer.MedicalPolicyTicks > 0) and (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates) then
         Cost := Cost div 2;
       GetPlayer.SetMoney(GetPlayer.Money - Cost);
@@ -6976,7 +7034,12 @@ begin
                 50,
                 (Galaxy.CurrentTurn div 13) * Galaxy.GenerationSeed * I
             );
-        if (GetPlayer.MedicalPolicyTicks > 0) and (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates) then
+        if (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates)
+            and ((GetPlayer.MedicalPolicyTicks > 0)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+                or MercStimulantDiscount
+{$ENDIF}
+            ) then
           Cost := Cost div 2;
         ReplaceTextToken(Text, '<Money>', IntToStr(Cost), TextHighlightColorTag);
         if StimulantText = '' then
@@ -7000,7 +7063,12 @@ begin
                 50,
                 (Galaxy.CurrentTurn div 13) * Galaxy.GenerationSeed * I
             );
-        if (GetPlayer.MedicalPolicyTicks > 0) and (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates) then
+        if (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates)
+            and ((GetPlayer.MedicalPolicyTicks > 0)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+                or MercStimulantDiscount
+{$ENDIF}
+            ) then
           Cost := Cost div 2;
         if (GetPlayer.Money < Cost) or (GetPlayer.CaptainHealth[TCaptainHealthEffect(I)].Progress = 100) then
           AddChoice(
@@ -7066,7 +7134,12 @@ begin
               50,
               (Galaxy.CurrentTurn div 13) * Galaxy.GenerationSeed * I
           );
-      if (GetPlayer.MedicalPolicyTicks > 0) and (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates) then
+      if (GetPlayer.DockedTo.CurrentStar.ControlFaction <> sfPirates)
+          and ((GetPlayer.MedicalPolicyTicks > 0)
+{$IFDEF NATIVE_MERCS_RENOVATION}
+              or MercStimulantDiscount
+{$ENDIF}
+          ) then
         Cost := Cost div 2;
       GetPlayer.SetMoney(GetPlayer.Money - Cost);
       GetPlayer.DiseaseImmunity := Max(0, GetPlayer.DiseaseImmunity - 20);
@@ -7352,6 +7425,11 @@ begin
       RememberChoiceScroll;
   end;
   ClearChoices;
+{$IFDEF NATIVE_PROTECTORATE}
+  // The action and the target dialog can belong to different scripts.
+  if ProtectorateMercHooks then
+    CurrentScript := Injection.Script;
+{$ENDIF}
   Injection.Script.PublishCurrentShip(GetPlayer.DockedTo);
   CurrentScript.InitCode.LocalVar.GetVar('GAnswerData').SetDword(Injection.AnswerData);
   ScriptDialogIndex := -1;
@@ -7909,7 +7987,11 @@ begin
     Item := GetPlayer.Inventory[I];
     if Item.ItemType in [t_Hull..t_CustomWeapon] then
     begin
-      if Item.CanImprove and GetPlayer.CanUseEquipmentTech(Item) and GetPlayer.CanRepairEquipmentTech(Item) then
+      if Item.CanImprove
+{$IFDEF NATIVE_PROTECTORATE}
+          and ProtectorateAllowsImprovement(Item)
+{$ENDIF}
+          and GetPlayer.CanUseEquipmentTech(Item) and GetPlayer.CanRepairEquipmentTech(Item) then
       begin
         Inc(Count);
         Text := Text + #13#10 + IntToStr(Count) + ') ' + LocalizedColorText('FormRuins.CB.Improvement.ItemReadyForImprovement');
@@ -7925,7 +8007,11 @@ begin
     if Artefact is TArtefactTranclucator then
     begin
       Item := TShip((Artefact as TArtefactTranclucator).Ship).GetHull;
-      if Item.CanImprove then
+      if Item.CanImprove
+{$IFDEF NATIVE_PROTECTORATE}
+          and ProtectorateAllowsImprovement(Item)
+{$ENDIF}
+          then
       begin
         Inc(Count);
         Text := Text + #13#10 + IntToStr(Count) + ') ' + LocalizedColorText('FormRuins.CB.Improvement.ItemReadyForImprovement');
