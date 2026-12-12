@@ -811,8 +811,6 @@ begin
       SourceFile.ReadBuffer(Cursor, ChunkSize);
       Cursor := AddPointerOffset(Cursor, ChunkSize);
       Dec(ByteCount, ChunkSize);
-      if ByteCount > 0 then
-        SysUtils.Sleep(1);
     end;
   except
     LogCurrentGameException('resources', 'reading resource ' + SourceFile.FileName + '; returning an empty buffer', gllWarning);
