@@ -10836,7 +10836,7 @@ begin
   for I := LiberationGroups.Count - 1 downto 0 do
   begin
     Group := LiberationGroups[I];
-    if Group.DestinationStar = Star then
+    if (Length(Group.Route) >= 4) and ((Group.Route[3].Target as TStar) = Star) then
     begin
       Result := True;
       Exit;

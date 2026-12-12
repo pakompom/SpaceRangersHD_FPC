@@ -335,5 +335,3 @@ Applying the setting reloads the interface.
   FPC's `-d` option. The switches are `DISABLE_UTILITY_FUNCTIONS_PACK`,
   `DISABLE_AUTOSEARCH`, `DISABLE_FEM_AGENT`, `DISABLE_MERCS_RENOVATION`,
   `DISABLE_PROTECTORATE_RANKS` and `DISABLE_PROTECTORATE`.
-- **Quest images.** The mod loader accepts flat CacheData files such as
-  ZeaQuestEnch's image list alongside the usual packaged format.

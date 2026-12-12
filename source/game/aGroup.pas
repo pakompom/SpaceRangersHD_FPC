@@ -44,7 +44,6 @@ type
     procedure NextDay;
     procedure Disband;
     function SelectLiberationTarget: Boolean;
-    function DestinationStar: TStar;
     function BuildLiberationOrders: Boolean;
     function AreShipsAssembled: Boolean;
     procedure AdvanceRouteForShips;
@@ -263,15 +262,6 @@ begin
     Result := True;
 end;
 
-function TGroup.DestinationStar: TStar;
-begin
-  Result := TargetStar;
-  if Length(Route) >= 4 then
-    Result := Route[3].Target as TStar
-  else if (Length(Route) <> 0) and (Route[High(Route)].Kind = soJump) then
-    Result := Route[High(Route)].Target as TStar;
-end;
-
 function TGroup.BuildLiberationOrders: Boolean;
 var
   Planet: TPlanet;
@@ -381,12 +371,12 @@ var
   Star: TStar;
 begin
   Result := '';
-  if TShip(Ship).LiberationGroupRouteIndex <> 0 then
+  if (TShip(Ship).LiberationGroupRouteIndex <> 0) and (Length(Route) >= 4) then
   begin
-    Star := DestinationStar;
+    Star := Route[3].Target as TStar;
     if Star = nil then
       Exit;
-    if (Length(Route) > 2) and (Galaxy.CurrentTurn < Route[2].WaitUntilTurn) then
+    if Galaxy.CurrentTurn < Route[2].WaitUntilTurn then
       Result :=
           FormatText2(
               PickLocalizedTextVariant('ShipGreetings.Group.WarriorLiberatorBefore', NextRandomIntRange(100, 1000, RandomState)),

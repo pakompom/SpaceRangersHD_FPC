@@ -80,7 +80,7 @@ type
     procedure WriteToBlock(Block: TBlockParEC);
     procedure MergeFrom(Source: TDataEC);
     procedure LoadFromDecodedBuffer(Buf: TBufEC);
-    procedure LoadFromEncryptedDatFile(const FileName: WideString; ModCache: Boolean = False);
+    procedure LoadFromEncryptedDatFile(const FileName: WideString);
   end;
 
   tclist = record
@@ -1618,47 +1618,7 @@ begin
   end;
 end;
 
-// Some mods ship CacheData as a flat, unindexed BlockPar file. Its file
-// entries match the cache format after the leading sorted-index flag.
-function TryLoadFlatModCache(Dest: TDataEC; Source: TFileEC): Boolean;
-var
-  Buf: TBufEC;
-  Count, I, J, Len: Integer;
-begin
-  Result := False;
-  Buf := TBufEC.Create;
-  try
-    Source.SetPointer(0, fsFromBeginning);
-    Buf.LoadFromFile(Source);
-    if (Buf.DataSize < 5) or (Buf.GetByte <> 0) then
-      Exit;
-    Count := Buf.GetInt32;
-    if (Count < 1) or (Count > (Buf.DataSize - 5) div 9) then
-      Exit;
-    for I := 1 to Count do
-    begin
-      if Buf.IsAtEnd or (Buf.GetByte <> Ord(dekFile)) then
-        Exit;
-      for J := 1 to 2 do
-      begin
-        Len := Buf.GetWideStringLength;
-        if (Len = 0) or (Len >= (Buf.DataSize - Buf.Position) div SizeOf(WideChar)) then
-          Exit;
-        Buf.SetPosition(Buf.Position + (Len + 1) * SizeOf(WideChar));
-      end;
-    end;
-    if Buf.Position <> Buf.DataSize then
-      Exit;
-    Buf.SetPosition(1);
-    Dest.LoadFromDecodedBuffer(Buf);
-    Dest.RebuildIndex;
-    Result := True;
-  finally
-    Buf.Free;
-  end;
-end;
-
-procedure TDataEC.LoadFromEncryptedDatFile(const FileName: WideString; ModCache: Boolean);
+procedure TDataEC.LoadFromEncryptedDatFile(const FileName: WideString);
 var
   Buf: TBufEC;
   FileObj: TFileEC;
@@ -1686,11 +1646,6 @@ begin
     Buf.Free;
     if Crc <> ExpectedOuter then
       GR_Main.CCInterface.SetResourceChecksumFailed(True);
-  end
-  else if ModCache and TryLoadFlatModCache(Self, FileObj) then
-  begin
-    FileObj.Free;
-    Exit;
   end
   else
     GR_Main.CCInterface.SetResourceChecksumFailed(True);

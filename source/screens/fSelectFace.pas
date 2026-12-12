@@ -127,18 +127,10 @@ begin
 end;
 
 procedure TfSelectFace.OnOpen;
-{$IFDEF NATIVE_MERCS_RENOVATION}
-var
-  Race: TOwnerId;
-{$ENDIF}
 begin
   CaptureScreenBackground(True, 0);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   SelectRace(GetByName('Race' + OwnerToSys(RaceToOwner(PlayerRace))));
-{$IFDEF NATIVE_MERCS_RENOVATION}
-  for Race := oiMaloc to oiGaal do
-    GetByName('Race' + OwnerToSys(RaceToOwner(Race))).SetActive((Race = PlayerRace) or not MercRaceLocked);
-{$ENDIF}
   (GetByName('PlayerName') as TEditGI).SetText(PlayerName);
   RefreshPact;
   PlayerNameEdited := False;
@@ -361,16 +353,40 @@ end;
 function RunSelectFaceDialog(Parent: TMessageLoopGI): Boolean;
 var
   State: TCursorStateGI;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  Race: TOwnerId;
+  HiddenRaces: set of TOwnerId;
+  Button: TObjectGI;
+{$ENDIF}
 begin
-  Result := False;
   Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
   SelectFaceScreen.ParentLoop := Parent;
   Parent.ChildLoop := SelectFaceScreen;
-  if SelectFaceScreen.Run = 1 then
-    Result := True;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  HiddenRaces := [];
+  try
+    if MercRaceLocked then
+      for Race := oiMaloc to oiGaal do
+        if Race <> SelectFaceScreen.PlayerRace then
+        begin
+          Button := SelectFaceScreen.GetByName('Race' + OwnerToSys(RaceToOwner(Race)));
+          if Button.Active then
+          begin
+            Include(HiddenRaces, Race);
+            Button.SetActive(False);
+          end;
+        end;
+{$ENDIF}
+    Result := SelectFaceScreen.Run = 1;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  finally
+    for Race in HiddenRaces do
+      SelectFaceScreen.GetByName('Race' + OwnerToSys(RaceToOwner(Race))).SetActive(True);
+  end;
+{$ENDIF}
   SelectFaceScreen.ParentLoop := nil;
   Parent.ChildLoop := nil;
   Parent.InvalidateViewport;

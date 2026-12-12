@@ -330,6 +330,9 @@ var
   Text, PartnerInfo, Names: WideString;
   Ally: TRanger;
   Pirate: TPirate;
+{$IFDEF NATIVE_MERCS_RENOVATION}
+  SquadMemberHidden: Boolean;
+{$ENDIF}
 
   function FormatRangerWingmenHint(
       Ranger: TRanger
@@ -399,15 +402,21 @@ begin
     if GetPlayer.CountWingmen > 0 then
     begin
       Names := '';
+{$IFDEF NATIVE_MERCS_RENOVATION}
+      SquadMemberHidden := False;
+{$ENDIF}
       for I := 0 to Galaxy.Rangers.Count - 1 do
       begin
         Ally := Galaxy.Rangers[I];
-        if (GetPlayer <> Ally) and (GetPlayer = Ally.PartnerShip)
-{$IFDEF NATIVE_MERCS_RENOVATION}
-            and not MercSquadMember(Ally)
-{$ENDIF}
-        then
+        if (GetPlayer <> Ally) and (GetPlayer = Ally.PartnerShip) then
         begin
+{$IFDEF NATIVE_MERCS_RENOVATION}
+          if MercSquadMember(Ally) then
+          begin
+            SquadMemberHidden := True;
+            Continue;
+          end;
+{$ENDIF}
           if Names <> WideString('') then
             Names :=
                 Names
@@ -436,7 +445,10 @@ begin
         Pirate := GetPlayer.PiratePartners[I];
 {$IFDEF NATIVE_MERCS_RENOVATION}
         if MercSquadMember(Pirate) then
+        begin
+          SquadMemberHidden := True;
           Continue;
+        end;
 {$ENDIF}
         if Names <> WideString('') then
           Names :=
@@ -461,7 +473,7 @@ begin
               );
       end;
 {$IFDEF NATIVE_MERCS_RENOVATION}
-      if Names = '' then
+      if SquadMemberHidden and (Names = '') then
         PartnerInfo := LocalizedColorText('FormRating.PlayerPartnerNo')
       else
 {$ENDIF}

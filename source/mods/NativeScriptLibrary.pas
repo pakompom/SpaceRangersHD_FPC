@@ -281,7 +281,11 @@ begin
     case ReturnKind of
       lvInt:
         if Args[0].RealVType = vkDword then
-          av[0].SetDword(Args[0].GetDword)
+        begin
+          // Keep the declared integer type without narrowing object handles.
+          av[0].ResetKind(vkInt);
+          av[0].SetDword(Args[0].GetDword);
+        end
         else
           av[0].SetInt(Args[0].GetInt);
       lvDword: av[0].SetDword(Args[0].GetDword);
