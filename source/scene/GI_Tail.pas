@@ -80,7 +80,6 @@ constructor TTailGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCGaiControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   EmitIntervalMs := 20;
   Emitting := True;
   LastSegmentIndex := -1;
@@ -362,13 +361,15 @@ var
   Segment: PTailSegmentGI;
   I: Integer;
   RectNode: TRectGR;
-  Bounds, Intersection: TRect;
+  Bounds, Visible, Intersection: TRect;
+  InverseScale: Single;
 begin
   if Emitting and (FrameTimer = nil) then
   begin
     Emitting := False;
     SetEmitting(True);
   end;
+  InverseScale := 1 / GetDisplayScale;
   Data := AcquireCachedGai(ImageCache);
   try
     for I := 0 to SegmentCapacity - 1 do
@@ -380,16 +381,17 @@ begin
       Bounds.Top := AbsolutePosition.Y + Segment.PixelPosition.Y - (ImageSize.Y shr 1);
       Bounds.Right := ImageSize.X + Bounds.Left;
       Bounds.Bottom := ImageSize.Y + Bounds.Top;
+      if not IntersectRects(Visible, Bounds, ClipRect) then
+        Continue;
       if not UseUpdateRects then
       begin
-        if IntersectRects(Intersection, Bounds, ClipRect) then
-          Data.DrawSequenceFrame(Segment.FrameIndex, Bounds.Left, Bounds.Top, ClipRect);
+        Data.DrawSequenceFrame(Segment.FrameIndex, Bounds.Left, Bounds.Top, ClipRect);
         Continue;
       end;
       RectNode := MessageLoop.UpdateRects.FirstRect;
       while RectNode <> nil do
       begin
-        if IntersectRects(Intersection, RectNode.Bounds, Bounds) then
+        if IntersectRects(Intersection, ScaleClipRect(RectNode.Bounds, InverseScale), Visible) then
           Data.DrawSequenceFrame(Segment.FrameIndex, Bounds.Left, Bounds.Top, Intersection);
         RectNode := RectNode.Next;
       end;

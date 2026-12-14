@@ -1122,8 +1122,6 @@ var
 
   RuntimeWatchdog: TThreadEC = nil;
 
-  PresentationDepth: Integer = 0;
-
   EditableSaveBlock: TBlockParEC;
 
   GameDataConfig: TBlockParEC;
@@ -1871,9 +1869,9 @@ function ApplyPendingDisplayChange: Boolean;
 
 function MainWindowProc(Window: Cardinal; Message: Cardinal; WParam: Cardinal; LParam: Integer): Integer; stdcall;
 
-function BeginFramePresentation: Boolean;
+function BeginFramePresentation(Tick: Cardinal): Boolean;
 
-procedure EndFramePresentation;
+procedure PresentFrameIfDue;
 
 procedure PresentScreenBuffer;
 
@@ -4656,7 +4654,6 @@ begin
     ScreenRenderBuffer.Free;
     ScreenRenderBuffer := nil;
   end;
-  PresentationDepth := 0;
 end;
 
 procedure ApplyGammaRamp(Brightness, Contrast: Single);
@@ -4962,37 +4959,18 @@ begin
   Result := 0;
 end;
 
-function BeginFramePresentation: Boolean;
+function BeginFramePresentation(Tick: Cardinal): Boolean;
 begin
-  Inc(PresentationDepth);
-  Result := True;
+  // SDL vsync and browser refresh callbacks already pace presentation.
+  Result := PresentWithoutLimit or VSyncEnabled or GameWindowUsesCanvas or (Tick - LastPresentationTick > 1000 div PresentationFrameRate);
+  if Result then
+    LastPresentationTick := Tick;
 end;
 
-procedure EndFramePresentation;
-var
-  Tick: Cardinal;
+procedure PresentFrameIfDue;
 begin
-  if PresentationDepth > 0 then
-  begin
-    Dec(PresentationDepth);
-    if PresentationDepth = 0 then
-    begin
-      // SDL vsync and browser refresh callbacks already pace presentation.
-      // The legacy millisecond gate would discard refreshes: at 120 Hz its
-      // strict comparison requires at least 9 ms instead of 8.33 ms.
-      if PresentWithoutLimit or VSyncEnabled or GameWindowUsesCanvas then
-        PresentScreenBuffer
-      else
-      begin
-        Tick := GameTickCount;
-        if 1000 div PresentationFrameRate < Tick - LastPresentationTick then
-        begin
-          LastPresentationTick := Tick;
-          PresentScreenBuffer;
-        end;
-      end;
-    end;
-  end;
+  if BeginFramePresentation(GameTickCount) then
+    PresentScreenBuffer;
 end;
 
 procedure PresentScreenBuffer;

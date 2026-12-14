@@ -262,6 +262,8 @@ begin
   LogGameVideo(SysUtils.Format('SDL version=%d.%d.%d', [Version.Major, Version.Minor, Version.Patch]));
   // SDL2 otherwise disables batching when a driver is selected explicitly.
   SDL_SetHint('SDL_RENDER_BATCHING', '1');
+  // Most sprites use linear sampling. Avoid flushing queued draws on first use.
+  SDL_SetHint('SDL_RENDER_SCALE_QUALITY', 'linear');
   // Handle native fingers ourselves; synthesized mouse presses commit game
   // actions before the user can distinguish a tap from a drag.
   SDL_SetHint('SDL_TOUCH_MOUSE_EVENTS', '0');

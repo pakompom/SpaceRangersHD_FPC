@@ -23,7 +23,7 @@ type
     ImageCache: TCGaiControlEC;
     RotationCache: TCRotateBufControlEC;
     RotatedImage: TGraphBufPalGR;
-    RenderedAngle: Byte;
+    RenderedAngle, RenderedAlpha: Byte;
     Angle: Byte;
     Alpha: Byte;
     ImageDirty: Boolean;
@@ -73,9 +73,7 @@ constructor TRotateImageGaiGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCGaiControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   RotationCache := TCRotateBufControlEC.Create;
-  GlobalCache.ResetControl(RotationCache);
   RotatedImage := TGraphBufPalGR.Create;
   RenderedAngle := 0;
   Angle := 0;
@@ -114,7 +112,6 @@ begin
   if Value <> Angle then
   begin
     Angle := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -124,7 +121,6 @@ begin
   if Value <> Alpha then
   begin
     Alpha := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -181,7 +177,6 @@ begin
   if Value <> FrameIndex then
   begin
     FrameIndex := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -198,7 +193,7 @@ begin
     FreeFromHeapEC(GaiFrameHeap, FrameDelayTable);
     FrameDelayTable := nil;
   end;
-  RenderedFrameIndex := 0;
+  ImageDirty := True;
   FrameCount := 0;
 end;
 
@@ -281,20 +276,19 @@ begin
     Exit;
   if HardwareRenderingEnabled then
   begin
-    if (RenderedAngle <> Angle) or (ImageDirty = True) or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
+    if ImageDirty or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
     begin
-      ImageDirty := False;
-      RenderedAngle := Angle;
-      RenderedFrameIndex := FrameIndex;
-      Data := nil;
+      Data := AcquireCachedGai(ImageCache);
       try
-        Data := AcquireCachedGai(ImageCache);
-        FrameTexture := Data.GetOrCreateFrameSurface(GetFrameSourceIndex(RenderedFrameIndex));
+        FrameTexture := Data.GetOrCreateFrameSurface(GetFrameSourceIndex(FrameIndex));
+        RenderedFrameIndex := FrameIndex;
+        ImageDirty := False;
       finally
-        if Data <> nil then
-          ImageCache.Release;
+        ImageCache.Release;
       end;
     end;
+    RenderedAngle := Angle;
+    RenderedAlpha := Alpha;
     Color := ColorWithAlpha(RgbWhite, Alpha);
     LeftX := -ImageSize.X / 2;
     TopY := -ImageSize.Y / 2;
@@ -314,10 +308,16 @@ begin
   end
   else
   begin
-    if (RenderedAngle <> Angle) or (ImageDirty = True) or (FrameIndex <> RenderedFrameIndex) then
+    if ImageDirty
+        or (FrameTexture <> nil)
+        or (FrameIndex <> RenderedFrameIndex)
+        or (RenderedAngle <> Angle)
+        or (RenderedAlpha <> Alpha) then
     begin
+      FrameTexture := nil;
       ImageDirty := False;
       RenderedAngle := Angle;
+      RenderedAlpha := Alpha;
       RenderedFrameIndex := FrameIndex;
       Data := nil;
       Rotation := nil;

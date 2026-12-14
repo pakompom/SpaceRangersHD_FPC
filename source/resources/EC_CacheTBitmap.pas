@@ -41,22 +41,8 @@ uses
   GR_GraphBuf;
 
 procedure TCTBitmapControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCTBitmapControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCTBitmapEC) = nil then
-  begin
-    Control := TCTBitmapControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCTBitmapEC);
 end;
 
 function TCTBitmapControlEC.CreateData: TCacheDataEC;

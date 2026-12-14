@@ -45,9 +45,7 @@ constructor TRotateImageGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   RotationCache := TCRotateBufControlEC.Create;
-  GlobalCache.ResetControl(RotationCache);
 end;
 
 destructor TRotateImageGI.Destroy;

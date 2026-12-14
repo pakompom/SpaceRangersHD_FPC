@@ -202,22 +202,8 @@ begin
 end;
 
 procedure TCFontControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCFontControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCFontEC) = nil then
-  begin
-    Control := TCFontControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCFontEC);
 end;
 
 function TCFontControlEC.CreateData: TCacheDataEC;

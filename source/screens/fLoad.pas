@@ -71,7 +71,7 @@ procedure RemoveDuplicateCacheLoads(PendingLoads: TList);
 
 procedure QueueConfiguredLoadingAssets(PendingLoads: TList; Path: WideString);
 
-procedure LoadPendingAssets(PendingLoads: TList);
+procedure LoadPendingAssets(PendingLoads: TList; Loader: TCacheLoader = nil);
 
 implementation
 
@@ -182,7 +182,7 @@ begin
     while PendingLoads.Count > J do
     begin
       Second := PendingLoads[J];
-      if (First.ClassName = Second.ClassName) and (First.CacheKey = Second.CacheKey) then
+      if (First.ClassType = Second.ClassType) and (First.CacheKey = Second.CacheKey) then
       begin
         Second.Free;
         PendingLoads.Delete(J);
@@ -208,45 +208,49 @@ begin
     GlobalCache.QueueNamedLoadIfMissing(PendingLoads, Block.GetParamName(I), Block.GetParamValue(I));
 end;
 
-procedure LoadPendingAssets(PendingLoads: TList);
+procedure LoadPendingAssets(PendingLoads: TList; Loader: TCacheLoader);
 var
-  I, Count: Integer;
+  I: Integer;
   Control: TCacheControlEC;
 begin
-  Count := PendingLoads.Count;
-  for I := 0 to Count - 1 do
-  begin
-    Control := PendingLoads[I];
-    Control.AcquireData;
-    Control.Release;
-    Control.Free;
+  I := 0;
+  try
+    while I < PendingLoads.Count do
+    begin
+      if Loader <> nil then
+      begin
+        while (Loader.Flag18 or ((Galaxy <> nil) and Galaxy.Destroying)) and not ExitScreenLoop and not Loader.IsStopRequested do
+          WaitGameEvent(Loader.StopEvent, 100);
+        if ExitScreenLoop or Loader.IsStopRequested then
+          Break;
+      end;
+      Control := PendingLoads[I];
+      Control.AcquireData;
+      Control.Release;
+      Control.Free;
+      Inc(I);
+      if Loader <> nil then
+        Loader.CompletedLoadCount := I;
+    end;
+  finally
+    // A failed read or cancellation leaves this control and the rest queued.
+    while I < PendingLoads.Count do
+    begin
+      TCacheControlEC(PendingLoads[I]).Free;
+      Inc(I);
+    end;
+    PendingLoads.Clear;
   end;
-  PendingLoads.Clear;
 end;
 
 procedure TCacheLoader.Execute;
-var
-  I, Count: Integer;
-  Control: TCacheControlEC;
 begin
-  if PendingLoads <> nil then
-  begin
-    Count := PendingLoads.Count;
-    for I := 0 to Count - 1 do
-    begin
-      while (Flag18 or ((Galaxy <> nil) and Galaxy.Destroying)) and not ExitScreenLoop and not IsStopRequested do
-        SysUtils.Sleep(100);
-      Control := PendingLoads[I];
-      if not ExitScreenLoop and not IsStopRequested then
-      begin
-        Control.AcquireData;
-        Control.Release;
-      end;
-      Control.Free;
-      Inc(CompletedLoadCount);
-    end;
-    PendingLoads.Free;
-    PendingLoads := nil;
+  if PendingLoads = nil then
+    Exit;
+  try
+    LoadPendingAssets(PendingLoads, Self);
+  finally
+    FreeAndNil(PendingLoads);
   end;
 end;
 

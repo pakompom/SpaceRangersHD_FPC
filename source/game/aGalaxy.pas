@@ -9111,7 +9111,6 @@ begin
       Control := nil;
       try
         Control := TCBufControlEC.Create;
-        GlobalCache.ResetControl(Control);
         Control.SetCacheKey('PlanetQuest.' + IntToStr(QuestId));
         Buffer := AcquireOrCreateBuffer(Control);
         Quest.LoadFromReader(Buffer.Buffer, True);
@@ -15580,8 +15579,13 @@ begin
         if GetPlayer = Ship then
         begin
           Globals.ScoreScreen.RecordPlayerResult(False);
-          while ((Byte(GlobalsV.CurrentScreenId) = 19) or (Byte(GlobalsV.CurrentScreenId) = 21)) and (Galaxy.ScoreScreenDismissed = 0) do
+          // On exit the UI joins this worker and can no longer dismiss the score.
+          while (CurrentScreenId in [screenJump, screenArcadeBattle]) and (Galaxy.ScoreScreenDismissed = 0) do
+          begin
+            if (TurnCalculationThread <> nil) and TurnCalculationThread.IsStopRequested then
+              Break;
             SysUtils.Sleep(1);
+          end;
           Galaxy.ScoreScreenDismissed := 0;
         end;
         Self.Ships.Delete(Index);

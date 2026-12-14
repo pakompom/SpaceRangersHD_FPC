@@ -125,7 +125,6 @@ uses
   GI_Main,
   Robot,
   EC_File,
-  GR_DX,
   GR_Sound,
   fStarMap;
 
@@ -1979,13 +1978,9 @@ begin
   end;
   if Boolean(GetOptionValue('HardwareRender')) <> HardwareRenderingRequested then
   begin
-    HardwareRenderingRequested := not HardwareRenderingRequested;
-    UserSettingsConfig.SetOrAddParam('HardwareRender', BoolToWideString(HardwareRenderingRequested));
-    HardwareRenderingEnabled :=
-        HardwareRenderingRequested
-            and (not RunningUnderWine
-                or ((UserSettingsConfig.CountParams('AllowHardwareRenderUnderWine') <> 0)
-                    and ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('AllowHardwareRenderUnderWine')))));
+    // Keep the current renderer and its layout paired until the screens close.
+    UserSettingsConfig.SetOrAddParam('HardwareRender', BoolToWideString(not HardwareRenderingRequested));
+    RestartNeeded := True;
   end;
   ShowSystemMouse := GameWindowHasSystemCursor and Boolean(GetOptionValue('SoftwareCursor'));
   UserSettingsConfig.SetOrAddParam('ShowSystemMouse', BoolToWideString(ShowSystemMouse));
@@ -2160,8 +2155,6 @@ begin
     RequestedScreenId := screenNone;
     PostLoadScreenId := SettingsReturnScreenId;
   end;
-  if not HardwareRenderingEnabled then
-    ReleaseAllTextureSurfaces;
   RequestClose(1);
 end;
 {$I+}

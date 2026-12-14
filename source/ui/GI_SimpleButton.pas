@@ -43,9 +43,7 @@ begin
   inherited Create(Owner);
   TouchInteraction := tiTap;
   NormalImage := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(NormalImage);
   ActiveImage := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(ActiveImage);
 end;
 
 destructor TSimpleButtonGI.Destroy;

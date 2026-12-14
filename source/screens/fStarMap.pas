@@ -2637,13 +2637,7 @@ begin
     while RectNode <> nil do
     begin
       Scale := StarField.GetDisplayScale;
-      BackgroundClip :=
-          Classes.Rect(
-              Floor(RectNode.Bounds.Left / Scale),
-              Floor(RectNode.Bounds.Top / Scale),
-              Ceil(RectNode.Bounds.Right / Scale),
-              Ceil(RectNode.Bounds.Bottom / Scale)
-          );
+      BackgroundClip := ScaleClipRect(RectNode.Bounds, 1 / Scale);
       SavedTransform := GameGraphicsTransform;
       GameGraphicsTransform := GameGraphicsIdentityTransform;
       GameGraphicsTransform.ScaleX := Scale;
@@ -2663,13 +2657,6 @@ begin
     Stage := 11;
     if not ShipScreen.ReopenRequested and (TalkScreen.ModalTransition = tmtNone) and not GoodsShopScreen.ReopenRequested then
     begin
-      if not BeginFramePresentation then
-      begin
-        RequestedScreenId := screenNone;
-        PostLoadScreenId := FormToId(Self);
-        RequestClose(1);
-        Exit;
-      end;
       Stage := 12;
       FinishQueuedDraw;
       Stage := 13;
@@ -2679,7 +2666,7 @@ begin
       Stage := 15;
       ResetSecondaryPixelCount;
       Stage := 16;
-      EndFramePresentation;
+      PresentFrameIfDue;
     end;
     Stage := 17;
     RedrawMap;

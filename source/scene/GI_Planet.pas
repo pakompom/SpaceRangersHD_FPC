@@ -94,32 +94,19 @@ constructor TPlanetGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   TemplateCache := TCPlanetTemplControlEC.Create;
-  GlobalCache.ResetControl(TemplateCache);
   SurfaceImageCache := TCPalBitmapControlEC.Create;
-  GlobalCache.ResetControl(SurfaceImageCache);
   SurfacePaletteCache := TCLightPalControlEC.Create;
-  GlobalCache.ResetControl(SurfacePaletteCache);
   Cloud1ImageCache := TCPalBitmapControlEC.Create;
-  GlobalCache.ResetControl(Cloud1ImageCache);
   Cloud1PaletteCache := TCLightPalControlEC.Create;
-  GlobalCache.ResetControl(Cloud1PaletteCache);
   Cloud2ImageCache := TCPalBitmapControlEC.Create;
-  GlobalCache.ResetControl(Cloud2ImageCache);
   Cloud2PaletteCache := TCLightPalControlEC.Create;
-  GlobalCache.ResetControl(Cloud2PaletteCache);
   Cloud3ImageCache := TCPalBitmapControlEC.Create;
-  GlobalCache.ResetControl(Cloud3ImageCache);
   Cloud3PaletteCache := TCLightPalControlEC.Create;
-  GlobalCache.ResetControl(Cloud3PaletteCache);
   LightRotationCache := TCRotateBufControlEC.Create;
-  GlobalCache.ResetControl(LightRotationCache);
   AtmosphereRotationCache := TCRotateBufControlEC.Create;
-  GlobalCache.ResetControl(AtmosphereRotationCache);
   AtmosphereBuffer := TGraphBufPalGR.Create;
   AtmosphereImageCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(AtmosphereImageCache);
   AtmosphereMaskCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(AtmosphereMaskCache);
 end;
 
 destructor TPlanetGI.Destroy;
@@ -214,7 +201,6 @@ begin
     SetSize(Classes.Point(Image.Bitmap.Height + 1, Image.Bitmap.Height + 1));
     TemplateCache.SetCacheKey(MaskPath + '?' + IntToStr(Cardinal(Image.Bitmap.Width)) + ',' + IntToStr(Cardinal(Image.Bitmap.Height)));
     LightControl := TCPalBitmapControlEC.Create;
-    GlobalCache.ResetControl(LightControl);
     LightControl.SetCacheKey(LightMapPath);
     LightImage := AcquireOrCreatePalBitmap(LightControl);
     try
@@ -360,7 +346,6 @@ begin
     SetSize(Classes.Point(Radius * 2 + 1, Radius * 2 + 1));
     TemplateCache.SetCacheKey(MaskPath + '?' + IntToStr(Cardinal(Image.Bitmap.Width)) + ',' + IntToStr(Cardinal(Image.Bitmap.Height)));
     LightControl := TCPalBitmapControlEC.Create;
-    GlobalCache.ResetControl(LightControl);
     LightControl.SetCacheKey(LightMapPath);
     LightImage := AcquireOrCreatePalBitmap(LightControl);
     try
@@ -432,7 +417,6 @@ begin
   begin
     MapWidthMask := SatelliteTemplateParameter1 - 1;
     LightControl := TCPalBitmapControlEC.Create;
-    GlobalCache.ResetControl(LightControl);
     LightControl.SetCacheKey(SatelliteLightMapPath);
     LightImage := AcquireOrCreatePalBitmap(LightControl);
     try

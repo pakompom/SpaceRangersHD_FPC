@@ -5227,7 +5227,6 @@ begin
                     Control := nil;
                     try
                       Control := TCBufControlEC.Create;
-                      GlobalCache.ResetControl(Control);
                       Control.SetCacheKey('PlanetQuest.' + IntToStr(Planet.TextQuestId));
                       Buffer := AcquireOrCreateBuffer(Control);
                       TextQuest.LoadFromReader(Buffer.Buffer, True);
@@ -5580,7 +5579,6 @@ begin
       Control := nil;
       try
         Control := TCBufControlEC.Create;
-        GlobalCache.ResetControl(Control);
         Control.SetCacheKey('PlanetQuest.' + IntToStr(Quest.QuestNumber));
         Buffer := AcquireOrCreateBuffer(Control);
         TextQuest.LoadFromReader(Buffer.Buffer, True);

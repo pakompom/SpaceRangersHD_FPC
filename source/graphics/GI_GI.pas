@@ -49,7 +49,6 @@ implementation
 
 uses
   EC_Cache,
-  EC_Mem,
   GR_Main,
   GR_DX,
   GlobalsV;
@@ -58,7 +57,6 @@ constructor TgiGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCGiControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
   Alpha := 255;
@@ -148,219 +146,62 @@ end;
 function TgiGI.HitTestPixel(Point: TPoint): Boolean;
 var
   Image: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
-  Pixel: Cardinal;
-  Pixels: Pointer;
-  Buffer: TGraphBufGR;
+  Tiles: TRect;
+  Size: TPoint;
   Clip: TRect;
 begin
   Point := ScreenToLogicalPoint(Point);
-  Result := False;
-  Pixel := 0;
-  Clip.Left := Point.X;
-  Clip.Top := Point.Y;
-  Clip.Right := Point.X + 1;
-  Clip.Bottom := Point.Y + 1;
+  Clip := Classes.Rect(Point.X, Point.Y, Point.X + 1, Point.Y + 1);
   Image := AcquireCachedGi(ImageCache);
   try
-    Width := Image.Image.GetContentSize.X;
-    Height := Image.Image.GetContentSize.Y;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > Clip.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
-      Exit;
-    end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > Clip.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    Pixels := AddPointerOffset(@Pixel, -(ScreenRenderBuffer.PitchBytes * Point.Y + Point.X * SizeOf(Word)));
-    Buffer := TGraphBufGR.Create(False);
-    Buffer.AttachPixels(1, 1, ScreenRenderBuffer.PitchBytes, Pixels);
-    Y := Top;
-    while Y < Bottom do
-    begin
-      X := Left;
-      while X < Right do
-      begin
-        Image.Image.DrawToGraphBuf(Buffer, X, Y, Clip, 0, 255);
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
-    end;
-    Buffer.Free;
+    Size := Image.Image.GetContentSize;
+    if not ImageTileBounds(HitTestBounds, Clip, Size.X, Size.Y, ImageKindX, ImageKindY, Tiles) then
+      Exit(False);
+    Result := Image.Image.HitTest16(Point.X - Tiles.Left, Point.Y - Tiles.Top);
   finally
     ImageCache.Release;
   end;
-  Result := Pixel <> 0;
 end;
 
 function TgiGI.GetVisualCenter: TPoint;
 var
   Buffer: TGraphBufGR;
   Image: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y, Count: Integer;
-  SavedBounds, Clip: TRect;
+  Tiles: TRect;
+  Width, Height, X, Y: Integer;
+  Clip: TRect;
 begin
-  SavedBounds := HitTestBounds;
-  Dec(HitTestBounds.Right, HitTestBounds.Left);
-  Dec(HitTestBounds.Bottom, HitTestBounds.Top);
-  HitTestBounds.Left := 0;
-  HitTestBounds.Top := 0;
-  Clip := HitTestBounds;
-  Buffer := TGraphBufGR.Create(False);
-  Buffer.AllocateNative(HitTestBounds.Right, HitTestBounds.Bottom);
-  Image := AcquireCachedGi(ImageCache);
+  Result := Classes.Point(0, 0);
+  Clip := Classes.Rect(0, 0, HitTestBounds.Right - HitTestBounds.Left, HitTestBounds.Bottom - HitTestBounds.Top);
+  Buffer := nil;
   try
-    Width := Image.Image.GetContentSize.X;
-    Height := Image.Image.GetContentSize.Y;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > Clip.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
-      Exit;
-    end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > Clip.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    Buffer.ClearPixels;
-    Y := Top;
-    while Y < Bottom do
-    begin
-      X := Left;
-      while X < Right do
+    Image := AcquireCachedGi(ImageCache);
+    try
+      Width := Image.Image.GetContentSize.X;
+      Height := Image.Image.GetContentSize.Y;
+      if not ImageTileBounds(Clip, Clip, Width, Height, ImageKindX, ImageKindY, Tiles) then
+        Exit;
+      Buffer := TGraphBufGR.Create(False);
+      Buffer.AllocateNative(Clip.Right, Clip.Bottom);
+      Buffer.ClearPixels;
+      Y := Tiles.Top;
+      while Y < Tiles.Bottom do
       begin
-        Image.Image.DrawToGraphBuf(Buffer, X, Y, Clip, 0, 255);
-        Inc(X, Width);
+        X := Tiles.Left;
+        while X < Tiles.Right do
+        begin
+          Image.Image.DrawToGraphBuf(Buffer, X, Y, Clip, 0, 255);
+          Inc(X, Width);
+        end;
+        Inc(Y, Height);
       end;
-      Inc(Y, Height);
+    finally
+      ImageCache.Release;
     end;
+    Result := Buffer.GetPixelCentroid;
   finally
-    ImageCache.Release;
+    Buffer.Free;
   end;
-  Result.X := 0;
-  Result.Y := 0;
-  Count := 0;
-  for Y := 0 to Buffer.Height - 1 do
-    for X := 0 to Buffer.Width - 1 do
-      if Buffer.GetPixel16(X, Y) <> 0 then
-      begin
-        Inc(Result.X, X);
-        Inc(Result.Y, Y);
-        Inc(Count);
-      end;
-  Buffer.Free;
-  HitTestBounds := SavedBounds;
-  if Count < 1 then
-    Result := Classes.Point(0, 0)
-  else
-    Result := Classes.Point(Result.X div Count, Result.Y div Count);
 end;
 
 procedure TgiGI.LoadFromConfigPath(const Path: WideString);
@@ -396,79 +237,20 @@ end;
 procedure TgiGI.Draw(ClipRect: TRect);
 var
   Image: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
+  Tiles: TRect;
+  Width, Height, X, Y: Integer;
 begin
   Image := AcquireCachedGi(ImageCache);
   try
     Width := Image.Image.GetContentSize.X;
     Height := Image.Image.GetContentSize.Y;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > ClipRect.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
+    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
       Exit;
-    end;
-    if ImageKindY = ikyTopFill then
+    Y := Tiles.Top;
+    while Y < Tiles.Bottom do
     begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > ClipRect.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    Y := Top;
-    while Y < Bottom do
-    begin
-      X := Left;
-      while X < Right do
+      X := Tiles.Left;
+      while X < Tiles.Right do
       begin
         if HardwareRenderingEnabled then
           Image.Draw(X, Y, Alpha, ClipRect, HardwareMirrorHorizontal)
@@ -494,7 +276,6 @@ var
   Image: TCGiEC;
 begin
   Control := TCGiControlEC.Create;
-  GlobalCache.ResetControl(Control);
   Control.SetCacheKey(GiPath);
   Image := AcquireCachedGi(Control);
   try

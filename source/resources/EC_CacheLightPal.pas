@@ -46,22 +46,8 @@ uses
   SysUtils;
 
 procedure TCLightPalControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCLightPalControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCLightPalEC) = nil then
-  begin
-    Control := TCLightPalControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCLightPalEC);
 end;
 
 function TCLightPalControlEC.CreateData: TCacheDataEC;

@@ -703,7 +703,6 @@ begin
         Control := nil;
         try
           Control := TCBufControlEC.Create;
-          GlobalCache.ResetControl(Control);
           Control.SetCacheKey('PlanetQuest.' + IntToStr(Entries[SelectedIndex].QuestId));
           Data := AcquireOrCreateBuffer(Control);
           Quest.LoadFromReader(Data.Buffer, True);
@@ -720,7 +719,6 @@ begin
         Control := nil;
         try
           Control := TCBufControlEC.Create;
-          GlobalCache.ResetControl(Control);
           Control.SetCacheKey('PlanetQuest.' + Entries[SelectedIndex].Name);
           Data := AcquireOrCreateBuffer(Control);
           Quest.LoadFromReader(Data.Buffer, True);

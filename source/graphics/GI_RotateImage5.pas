@@ -85,12 +85,8 @@ begin
     ImageDirty := True;
     RotateImageConstructionStage := 1;
     ImageCache := TCHSAIControlEC.Create;
-    RotateImageConstructionStage := 2;
-    GlobalCache.ResetControl(ImageCache);
     RotateImageConstructionStage := 3;
     RotationCache := TCRotateBufControlEC.Create;
-    RotateImageConstructionStage := 4;
-    GlobalCache.ResetControl(RotationCache);
     RotateImageConstructionStage := 5;
     RotatedImage := TGraphBufPalGR.Create;
     RotateImageConstructionStage := 6;
@@ -155,7 +151,6 @@ begin
   if Value <> Angle then
   begin
     Angle := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -165,7 +160,6 @@ begin
   if Value <> FrameIndex then
   begin
     FrameIndex := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -175,7 +169,6 @@ begin
   if Value <> Alpha then
   begin
     Alpha := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -377,20 +370,18 @@ begin
     Exit;
   if HardwareRenderingEnabled then
   begin
-    if (RenderedAngle <> Angle) or (ImageDirty = True) or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
+    if ImageDirty or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
     begin
-      ImageDirty := False;
-      RenderedAngle := Angle;
-      RenderedFrameIndex := FrameIndex;
-      Data := nil;
+      Data := AcquireCachedHSAI(ImageCache);
       try
-        Data := AcquireCachedHSAI(ImageCache);
-        FrameTexture := Data.GetOrCreateFrameSurface(RenderedFrameIndex);
+        FrameTexture := Data.GetOrCreateFrameSurface(FrameIndex);
+        RenderedFrameIndex := FrameIndex;
+        ImageDirty := False;
       finally
-        if Data <> nil then
-          ImageCache.Release;
+        ImageCache.Release;
       end;
     end;
+    RenderedAngle := Angle;
     RenderedAlpha := Alpha;
     BuildQuad(Vertices);
     if FrameTexture <> nil then
@@ -398,10 +389,16 @@ begin
   end
   else
   begin
-    if (RenderedAngle <> Angle) or (ImageDirty = True) or (FrameIndex <> RenderedFrameIndex) then
+    if ImageDirty
+        or (FrameTexture <> nil)
+        or (FrameIndex <> RenderedFrameIndex)
+        or (RenderedAngle <> Angle)
+        or (RenderedAlpha <> Alpha) then
     begin
+      FrameTexture := nil;
       ImageDirty := False;
       RenderedAngle := Angle;
+      RenderedAlpha := Alpha;
       RenderedFrameIndex := FrameIndex;
       Data := nil;
       Rotation := nil;
@@ -459,7 +456,6 @@ var
   Control: TCHSAIControlEC;
 begin
   Control := TCHSAIControlEC.Create;
-  GlobalCache.ResetControl(Control);
   Control.SetCacheKey(Path);
   Control.QueueLoadIfMissing(PendingLoads);
   Control.Free;

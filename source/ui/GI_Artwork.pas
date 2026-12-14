@@ -29,7 +29,6 @@ begin
   Control := TCBufControlEC.Create;
   Image := TgiGR.Create;
   try
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Path);
     Data := AcquireOrCreateBuffer(Control);
     Image.LoadRawGiFromBuffer(Data.Buffer);

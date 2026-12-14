@@ -1213,7 +1213,6 @@ begin
     Planet.SetLightAngle(224);
     Planet.HitTestBounds := Classes.Rect(-1, -1, Diameter, Diameter);
     Control := TCBitmapControlEC.Create;
-    GlobalCache.ResetControl(Control);
     if SmallPreview then
       Control.SetCacheKey(ExtractDelimitedPartW(SatelliteTemplate.MaskName, 0, '?') + RgbaImagePathSuffix)
     else

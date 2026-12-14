@@ -1389,7 +1389,6 @@ begin
   Control := nil;
   try
     Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Template.FileName);
     CachedBuffer := AcquireOrCreateBuffer(Control);
     Buffer := CachedBuffer.Buffer;
@@ -3955,7 +3954,6 @@ begin
   try
     try
       Control := TCBufControlEC.Create;
-      GlobalCache.ResetControl(Control);
       Control.SetCacheKey(FileName);
       CachedBuffer := AcquireOrCreateBuffer(Control);
       Result := LoadFromBuffer(CachedBuffer.Buffer, AnchorStar, FirstPlanet, CreateObjects);

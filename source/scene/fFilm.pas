@@ -864,20 +864,11 @@ begin
   end;
   PrepareFrameDraw;
   DrawQueuedControlRects;
-  if not BeginFramePresentation then
-  begin
-    RequestedScreenId := screenNone;
-    PostLoadScreenId := FormToId(Self);
-    RequestClose(1);
-  end
-  else
-  begin
-    FinishQueuedDraw;
-    CommitFrameDraw;
-    ResetSecondaryPixelCount;
-    EndFramePresentation;
-    InvalidateAnimatedControls;
-  end;
+  FinishQueuedDraw;
+  CommitFrameDraw;
+  ResetSecondaryPixelCount;
+  PresentFrameIfDue;
+  InvalidateAnimatedControls;
 end;
 
 procedure TfFilm.SelectMusic;

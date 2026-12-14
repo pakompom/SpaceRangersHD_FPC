@@ -1467,7 +1467,6 @@ begin
     SpaceImageTemplates[Index].Weight := ExtractDigitsToIntW(ExtractDelimitedPartW(Text, 0, ','));
     SpaceImageTemplates[Index].CacheControl := TCGaiControlEC.Create;
     SpaceImageTemplates[Index].CachedData := nil;
-    GlobalCache.ResetControl(TCGaiControlEC(SpaceImageTemplates[Index].CacheControl));
     TCGaiControlEC(SpaceImageTemplates[Index].CacheControl).SetCacheKey(ExtractDelimitedPartW(Text, 1, ','));
   end;
   Section := GameDataConfig.GetBlock('StarFieldImg');
@@ -1478,7 +1477,6 @@ begin
     StarFieldImageTemplates[Index].Weight := ExtractDigitsToIntW(Section.GetParamName(Index));
     StarFieldImageTemplates[Index].CacheControl := TCGaiControlEC.Create;
     StarFieldImageTemplates[Index].CachedData := nil;
-    GlobalCache.ResetControl(TCGaiControlEC(StarFieldImageTemplates[Index].CacheControl));
     TCGaiControlEC(StarFieldImageTemplates[Index].CacheControl).SetCacheKey(Section.GetParamValue(Index));
   end;
   ReloadScriptTemplates := False;

@@ -242,6 +242,7 @@ implementation
 
 uses
   GameDiagnostics,
+  GameEvents,
   EC_Thread,
   GameWindow,
   GI_GI,
@@ -870,12 +871,7 @@ begin
   ClearShipPath;
   ClearBattle;
   ab_Space_Clear;
-  if CacheLoader <> nil then
-  begin
-    CacheLoader.ClearFlag18;
-    CacheLoader.Free;
-    CacheLoader := nil;
-  end;
+  FreeAndNil(CacheLoader);
   if PlayerVisual <> nil then
     ReleaseSpaceObject(PlayerVisual);
   if ScrollTimer <> nil then
@@ -927,8 +923,14 @@ begin
   if ShowMessageBoxGI(Self, LanguageDataConfig.GetParamByPathOrMarker('FormGameMenu.QExit'), mbgOK or mbgCancel) = mbgResultOK then
   begin
     Standalone := Galaxy = nil;
+    // The campaign transition can preload assets and run a turn concurrently.
+    // Both still use the galaxy while this screen is waiting to close.
     if CacheLoader <> nil then
-      CacheLoader.ClearFlag18;
+      CacheLoader.RequestStop;
+    if not Standalone then
+      StopGalaxyWorkers;
+    if CacheLoader <> nil then
+      CacheLoader.WaitForIdle(INFINITE);
     ClearShipPath;
     PlayerArcadeShip := nil;
     ab_Object_Clear;
@@ -940,13 +942,15 @@ begin
       Galaxy.Free;
     Galaxy := nil;
     ScreenLoadMode := 4;
-    PostLoadScreenId := screenMainMenu;
     if Standalone then
       PostLoadScreenId := screenLoadArcade
     else
       PostLoadScreenId := screenMainMenu;
     RequestedScreenId := screenLoad;
     ClearPendingScriptRequests;
+    // ScriptActionsRun can call Execute directly before the next worker start.
+    if not Standalone and (ScriptRequestThread <> nil) then
+      ScriptRequestThread.SetStopRequested(False);
     ActiveArcadeRequest := nil;
     ActiveArcadeRequestShips := nil;
     ArcadeKellerDefeats := 0;
@@ -1969,7 +1973,6 @@ begin
   Control := nil;
   try
     Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Path);
     Data := AcquireOrCreateBuffer(Control);
     LoadMap(Data.Buffer, LoadPolygons);
@@ -1985,7 +1988,6 @@ begin
     Control := nil;
     try
       Control := TCBufControlEC.Create;
-      GlobalCache.ResetControl(Control);
       Control.SetCacheKey(Path + '_');
       Data := AcquireOrCreateBuffer(Control);
       Data.Buffer.ExpandZlibPayloadInPlace;
@@ -2842,9 +2844,12 @@ begin
   TransitionSpeed := 500;
   UpdateWeaponPanel;
   PendingLoads := TList.Create;
-  QueueArcadeLoadingAssets(PendingLoads, ContentPanel);
-  LoadPendingAssets(PendingLoads);
-  PendingLoads.Free;
+  try
+    QueueArcadeLoadingAssets(PendingLoads, ContentPanel);
+    LoadPendingAssets(PendingLoads);
+  finally
+    PendingLoads.Free;
+  end;
   RefreshTimerTick;
 end;
 
@@ -4281,27 +4286,12 @@ begin
     UpdateShipStatusIcons;
   end;
   DrawQueuedControlRects;
-  if not BeginFramePresentation then
-  begin
-    RequestedScreenId := screenNone;
-    PostLoadScreenId := FormToId(Self);
-    ArcadeKellerDefeats := 0;
-    if ArcadeKellerReward <> nil then
-    begin
-      ArcadeKellerReward.Free;
-      ArcadeKellerReward := nil;
-    end;
-    RequestClose(1);
-  end
-  else
-  begin
-    FinishQueuedDraw;
-    CommitFrameDraw;
-    ResetSecondaryPixelCount;
-    EndFramePresentation;
-    InvalidateFrame;
-    SkipSavedPixelRestore := False;
-  end;
+  FinishQueuedDraw;
+  CommitFrameDraw;
+  ResetSecondaryPixelCount;
+  PresentFrameIfDue;
+  InvalidateFrame;
+  SkipSavedPixelRestore := False;
 end;
 
 procedure TfAB.WorldImageCycleComplete(Sender: TObjectGI);

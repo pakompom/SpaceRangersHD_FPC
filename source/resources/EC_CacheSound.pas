@@ -47,22 +47,8 @@ const
   WaveChunkHeaderSize = 2 * SizeOf(Cardinal);
 
 procedure TCSoundControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCSoundControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCSoundEC) = nil then
-  begin
-    Control := TCSoundControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCSoundEC);
 end;
 
 function TCSoundControlEC.CreateData: TCacheDataEC;

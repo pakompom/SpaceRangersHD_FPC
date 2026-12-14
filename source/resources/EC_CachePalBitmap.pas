@@ -37,22 +37,8 @@ uses
   GR_Main;
 
 procedure TCPalBitmapControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCPalBitmapControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCPalBitmapEC) = nil then
-  begin
-    Control := TCPalBitmapControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCPalBitmapEC);
 end;
 
 function TCPalBitmapControlEC.CreateData: TCacheDataEC;

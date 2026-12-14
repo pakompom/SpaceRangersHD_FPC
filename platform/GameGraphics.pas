@@ -641,12 +641,14 @@ begin
   Transform := RasterTransform;
   Unscaled := (Transform.ScaleX = 1) and (Transform.ScaleY = 1);
   if ClipRect <> nil then
-    Clip := RasterClipRect(ClipRect^, Transform)
+  begin
+    Clip := RasterClipRect(ClipRect^, Transform);
+    if (Clip.W <= 0) or (Clip.H <= 0) then
+      Exit;
+    CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, @Clip), 'SDL_RenderSetClipRect');
+  end
   else
-    Clip := RasterClipRect(Types.Rect(0, 0, FWidth, FHeight), Transform);
-  if (Clip.W <= 0) or (Clip.H <= 0) then
-    Exit;
-  CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, @Clip), 'SDL_RenderSetClipRect');
+    CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, nil), 'SDL_RenderSetClipRect');
   if Texture = nil then
     CheckGameSDL(SDL_SetRenderDrawBlendMode(GameSDLRenderer, SDL_BLENDMODE_BLEND), 'SDL_SetRenderDrawBlendMode');
   if Primitive = gpPoints then
@@ -1078,6 +1080,8 @@ end;
 initialization
   GameGraphicsTransform := GameGraphicsIdentityTransform;
   RetiredTextures := TThreadList.Create;
+  // Each texture handle is retired once by its sole owner.
+  RetiredTextures.Duplicates := dupAccept;
 finalization
   try
     CollectTextures;

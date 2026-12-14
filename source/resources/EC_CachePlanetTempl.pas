@@ -42,22 +42,8 @@ uses
   SysUtils;
 
 procedure TCPlanetTemplControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCPlanetTemplControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCPlanetTemplEC) = nil then
-  begin
-    Control := TCPlanetTemplControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCPlanetTemplEC);
 end;
 
 function TCPlanetTemplControlEC.CreateData: TCacheDataEC;

@@ -38,17 +38,16 @@ implementation
 
 uses
   EC_Str,
-  EC_Mem,
   GlobalsV,
   GR_Main,
   GR_DX,
+  GameGraphics,
   SysUtils;
 
 constructor TAlphaImageGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCAlphaBitmapControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
 end;
@@ -109,96 +108,17 @@ end;
 function TAlphaImageGI.HitTestPixel(Point: TPoint): Boolean;
 var
   Bitmap: TCAlphaBitmapEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
-  Pixel: Cardinal;
-  Pixels: Pointer;
-  Clip: TRect;
+  Tiles, Clip: TRect;
+  Pixel: Word;
 begin
   Point := ScreenToLogicalPoint(Point);
-  Result := False;
-  Pixel := 0;
-  Clip.Left := Point.X;
-  Clip.Top := Point.Y;
-  Clip.Right := Point.X + 1;
-  Clip.Bottom := Point.Y + 1;
+  Clip := Classes.Rect(Point.X, Point.Y, Point.X + 1, Point.Y + 1);
   Bitmap := AcquireOrCreateAlphaBitmap(ImageCache);
   try
-    Width := Bitmap.PixelSize.X;
-    Height := Bitmap.PixelSize.Y;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > Clip.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
-      Exit;
-    end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > Clip.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    Pixels := AddPointerOffset(@Pixel, -(ScreenRenderBuffer.PitchBytes * Point.Y + Point.X * SizeOf(Word)));
-    Y := Top;
-    while (Y < Bottom) and (Pixel = 0) do
-    begin
-      X := Left;
-      while (X < Right) and (Pixel = 0) do
-      begin
-        Bitmap.Draw16(Pixels, ScreenRenderBuffer.PitchBytes, X, Y, Clip);
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
-    end;
+    if not ImageTileBounds(HitTestBounds, Clip, Bitmap.PixelSize.X, Bitmap.PixelSize.Y, ImageKindX, ImageKindY, Tiles) then
+      Exit(False);
+    Pixel := 0;
+    Bitmap.Draw16(@Pixel, SizeOf(Pixel), Tiles.Left - Point.X, Tiles.Top - Point.Y, Classes.Rect(0, 0, 1, 1));
   finally
     ImageCache.Release;
   end;
@@ -269,101 +189,31 @@ end;
 procedure TAlphaImageGI.Draw(ClipRect: TRect);
 var
   Bitmap: TCAlphaBitmapEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
+  Tiles: TRect;
+  Texture: IGameImage;
+  Width, Height, X, Y: Integer;
 begin
   Bitmap := AcquireOrCreateAlphaBitmap(ImageCache);
   try
     Width := Bitmap.PixelSize.X;
     Height := Bitmap.PixelSize.Y;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > ClipRect.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
+    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
       Exit;
-    end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > ClipRect.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
     if HardwareRenderingEnabled then
+      Texture := Bitmap.GetTexture;
+    Y := Tiles.Top;
+    while Y < Tiles.Bottom do
     begin
-      Y := Top;
-      while (Y < Bottom) do
+      X := Tiles.Left;
+      while X < Tiles.Right do
       begin
-        X := Left;
-        while (X < Right) do
-        begin
-          DrawTexture(Bitmap.GetTexture, X, Y, 255, RgbWhite, @ClipRect, False);
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
-      end;
-    end
-    else
-    begin
-      Y := Top;
-      while (Y < Bottom) do
-      begin
-        X := Left;
-        while (X < Right) do
-        begin
+        if HardwareRenderingEnabled then
+          DrawTexture(Texture, X, Y, 255, RgbWhite, @ClipRect, False)
+        else
           Bitmap.Draw16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, ClipRect);
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
+        Inc(X, Width);
       end;
+      Inc(Y, Height);
     end;
   finally
     ImageCache.Release;

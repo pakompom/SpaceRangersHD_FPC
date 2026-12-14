@@ -215,7 +215,6 @@ begin
   if Kind = 'GAI' then
   begin
     GaiControl := TCGaiControlEC.Create;
-    GlobalCache.ResetControl(GaiControl);
     GaiControl.SetCacheKey(Path);
     Buffer := TGraphBufGR.Create(False);
     Gai := AcquireCachedGai(GaiControl);
@@ -241,7 +240,6 @@ begin
   else if Kind = 'GI' then
   begin
     GiControl := TCGiControlEC.Create;
-    GlobalCache.ResetControl(GiControl);
     GiControl.SetCacheKey(Path);
     Buffer := TGraphBufGR.Create(False);
     Gi := AcquireCachedGi(GiControl);

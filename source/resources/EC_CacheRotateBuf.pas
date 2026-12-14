@@ -38,22 +38,8 @@ uses
   GR_GraphBuf;
 
 procedure TCRotateBufControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCRotateBufControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCRotateBufEC) = nil then
-  begin
-    Control := TCRotateBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCRotateBufEC);
 end;
 
 function TCRotateBufControlEC.CreateData: TCacheDataEC;

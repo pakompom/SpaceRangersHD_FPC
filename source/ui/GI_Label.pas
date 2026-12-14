@@ -113,7 +113,6 @@ constructor TLabelGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   FontCache := TCFontControlEC.Create;
-  GlobalCache.ResetControl(FontCache);
   EmbeddedImage := nil;
   TextLines := TStringsEC.Create;
   TextColor := CurrentPixelFormat.PackRgbBytes(255, 255, 255);
@@ -1355,7 +1354,6 @@ begin
   Font := nil;
   try
     Control := TCFontControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(FontName);
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;
@@ -1468,7 +1466,6 @@ begin
     Lines := TStringsEC.Create;
     Lines.SetText(Text);
     Control := TCFontControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(FontName);
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;

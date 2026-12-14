@@ -49,22 +49,8 @@ uses
   GR_Main;
 
 procedure TCAlphaBitmapControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCAlphaBitmapControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCAlphaBitmapEC) = nil then
-  begin
-    Control := TCAlphaBitmapControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCAlphaBitmapEC);
 end;
 
 function TCAlphaBitmapControlEC.CreateData: TCacheDataEC;
@@ -169,20 +155,20 @@ end;
 function TCAlphaBitmapEC.GetTexture: IGameImage;
 var
   Buffer: TGraphBufGR;
-  Texture: IGameImage;
 begin
   if SurfaceCache = nil then
     SurfaceCache := CreateTextureCache;
-  Texture := SurfaceCache.GetSurface(0);
-  if Texture = nil then
-  begin
-    Buffer := TGraphBufGR.Create(False);
+  Result := SurfaceCache.GetSurface(0);
+  if (Result <> nil) or (GameRenderer = nil) then
+    Exit;
+  Buffer := TGraphBufGR.Create(True);
+  try
     DecodeToGraphBuf(Buffer);
-    Texture := CreateTextureFromPixels(Buffer.Width, Buffer.Height, pfARGB8888, Buffer.GetPixels, Buffer.PitchBytes);
+    Result := Buffer.GetTexture;
+    SurfaceCache.SetSurface(Result, 0);
+  finally
     Buffer.Free;
-    SurfaceCache.SetSurface(Texture, 0);
   end;
-  Result := Texture;
 end;
 
 end.

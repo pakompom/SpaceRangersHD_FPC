@@ -53,9 +53,7 @@ begin
   inherited Create(Owner);
   ImageDirty := True;
   ImageCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   RotationCache := TCRotateBufControlEC.Create;
-  GlobalCache.ResetControl(RotationCache);
   RotatedImage := TGraphBufGR.Create(False);
   RenderedAngle := 0;
   Angle := 0;

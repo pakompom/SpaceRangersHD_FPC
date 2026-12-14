@@ -64,9 +64,7 @@ begin
   inherited Create(Owner);
   TouchInteraction := tiTap;
   FontCache := TCFontControlEC.Create;
-  GlobalCache.ResetControl(FontCache);
   ImageCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
   CaptionColor := CurrentPixelFormat.PackRgbBytes(255, 255, 255);
   CaptionActiveColor := CurrentPixelFormat.PackRgbBytes(255, 0, 0);
   BorderLightColor := CurrentPixelFormat.PackRgbBytes(255, 255, 255);

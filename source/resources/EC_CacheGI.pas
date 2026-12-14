@@ -51,22 +51,8 @@ uses
   SysUtils;
 
 procedure TCGiControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCGiControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCGiEC) = nil then
-  begin
-    Control := TCGiControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCGiEC);
 end;
 
 function TCGiControlEC.CreateData: TCacheDataEC;

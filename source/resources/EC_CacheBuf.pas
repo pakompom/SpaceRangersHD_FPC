@@ -36,22 +36,8 @@ uses
   GR_Main;
 
 procedure TCBufControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCBufControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCBufEC) = nil then
-  begin
-    Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCBufEC);
 end;
 
 function TCBufControlEC.CreateData: TCacheDataEC;

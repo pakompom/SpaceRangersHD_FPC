@@ -24,6 +24,8 @@ type
     LastUseTick: Cardinal;
     Surfaces: array of IGameImage;
     ResidentBytes: UInt64;
+    procedure ClearLocked;
+    procedure TouchLocked(Caches: TList);
   public
     destructor Destroy; override;
     procedure ReleaseSurfaces;
@@ -34,7 +36,6 @@ type
 var
   TextureManagerDisabled: Boolean = False;
   TextureCacheLimit: Cardinal = 512 * 1024 * 1024;
-  ResidentTextureBytes: UInt64 = 0;
   MaxTextureSize: TPoint;
   CircleCos: TCircleTableGR;
 
@@ -48,7 +49,7 @@ procedure FreeTextureCache(Cache: TTextureGR);
 
 procedure ReleaseAllTextureSurfaces;
 
-procedure EvictTextureCaches(Force: Boolean);
+function ResidentTextureBytes: UInt64;
 
 function GR_CreateTexture(Width, Height: Integer; Format: TGamePixelFormat): IGameImage;
 
@@ -147,16 +148,14 @@ uses
   Math;
 
 var
-  TextureCaches: TList;
+  TextureCaches: TThreadList;
+  CachedBytes: UInt64;
   LastTextureEvictionTick: Cardinal;
-  TextureIdleSeconds: Integer = 120;
   PendingPoints: array of TScreenVertexGR;
   PendingPointCount: Integer;
 
 function CreateTextureCache: TTextureGR;
 begin
-  if TextureCaches = nil then
-    TextureCaches := TList.Create;
   Result := TTextureGR.Create;
   TextureCaches.Add(Result);
 end;
@@ -169,52 +168,79 @@ end;
 destructor TTextureGR.Destroy;
 begin
   if TextureCaches <> nil then
+  begin
     TextureCaches.Remove(Self);
-  ReleaseSurfaces;
+    ReleaseSurfaces;
+  end;
   inherited Destroy;
+end;
+
+function ResidentTextureBytes: UInt64;
+begin
+  TextureCaches.LockList;
+  try
+    Result := CachedBytes;
+  finally
+    TextureCaches.UnlockList;
+  end;
+end;
+
+procedure TTextureGR.ClearLocked;
+begin
+  Surfaces := nil;
+  Dec(CachedBytes, ResidentBytes);
+  ResidentBytes := 0;
 end;
 
 procedure TTextureGR.ReleaseSurfaces;
 begin
-  Surfaces := nil;
-  Dec(ResidentTextureBytes, ResidentBytes);
-  ResidentBytes := 0;
-  LastUseTick := 0;
+  TextureCaches.LockList;
+  try
+    ClearLocked;
+  finally
+    TextureCaches.UnlockList;
+  end;
 end;
 
 procedure ReleaseAllTextureSurfaces;
 var
+  Caches: TList;
   I: Integer;
 begin
-  if TextureCaches <> nil then
-    for I := 0 to TextureCaches.Count - 1 do
-      TTextureGR(TextureCaches[I]).ReleaseSurfaces;
+  // Allocation retries can originate in the loader. Only the render thread
+  // may discard the working set. Draws retain their own image references.
+  if GetCurrentThreadID <> MainThreadID then
+    Exit;
+  Caches := TextureCaches.LockList;
+  try
+    for I := 0 to Caches.Count - 1 do
+      TTextureGR(Caches[I]).ClearLocked;
+  finally
+    TextureCaches.UnlockList;
+  end;
 end;
 
-procedure EvictTextureCaches(Force: Boolean);
+procedure TTextureGR.TouchLocked(Caches: TList);
+const
+  GraceMs = 1000;
 var
   I: Integer;
   Cache: TTextureGR;
-  NowTick: Cardinal;
 begin
-  if (TextureCaches = nil) or (GameRenderer = nil) then
+  LastUseTick := GameTickCount;
+  // Keep recently drawn textures even if the active scene exceeds the budget.
+  // Check for cold entries at most once per second while over budget.
+  if TextureManagerDisabled or (CachedBytes <= TextureCacheLimit) or (LastUseTick - LastTextureEvictionTick < GraceMs) then
     Exit;
-  if not Force and (ResidentTextureBytes < 256 * 1024 * 1024) and (TextureCacheLimit > 20 * 1024 * 1024) then
-    Exit;
-  NowTick := GameTickCount;
-  if not Force and (NowTick - LastTextureEvictionTick < 10) then
-    Exit;
-  LastTextureEvictionTick := NowTick;
-  for I := 0 to TextureCaches.Count - 1 do
+  LastTextureEvictionTick := LastUseTick;
+  for I := 0 to Caches.Count - 1 do
   begin
-    Cache := TTextureGR(TextureCaches[I]);
-    if NowTick - Cache.LastUseTick > Cardinal(TextureIdleSeconds * 1000) then
-      Cache.ReleaseSurfaces;
+    Cache := TTextureGR(Caches[I]);
+    if LastUseTick - Cache.LastUseTick >= GraceMs then
+      Cache.ClearLocked;
+    if CachedBytes <= TextureCacheLimit then
+      Break;
   end;
-  if (TextureCacheLimit > 30 * 1024 * 1024) and (TextureIdleSeconds < 120) then
-    Inc(TextureIdleSeconds, 10);
-  if ((ResidentTextureBytes > 256 * 1024 * 1024) or (TextureCacheLimit < 20 * 1024 * 1024)) and (TextureIdleSeconds > 20) then
-    Dec(TextureIdleSeconds, 10);
 end;
 
 function GR_CreateTexture(Width, Height: Integer; Format: TGamePixelFormat): IGameImage;
@@ -251,11 +277,19 @@ begin
 end;
 
 function TTextureGR.GetSurface(Index: Integer): IGameImage;
+var
+  Caches: TList;
 begin
-  if (Index < 0) or (Index >= Length(Surfaces)) then
-    Exit(nil);
-  LastUseTick := GameTickCount;
-  Result := Surfaces[Index];
+  Caches := TextureCaches.LockList;
+  try
+    if (Index < 0) or (Index >= Length(Surfaces)) then
+      Exit(nil);
+    Result := Surfaces[Index];
+    if Result <> nil then
+      TouchLocked(Caches);
+  finally
+    TextureCaches.UnlockList;
+  end;
 end;
 
 function TextureBytes(const Texture: IGameImage): Cardinal;
@@ -266,17 +300,29 @@ begin
 end;
 
 procedure TTextureGR.SetSurface(const Value: IGameImage; Index: Integer);
+var
+  Caches: TList;
 begin
-  if Index < 0 then
-    Index := Length(Surfaces);
-  if Index >= Length(Surfaces) then
-    SetLength(Surfaces, Index + 1);
-  Dec(ResidentTextureBytes, ResidentBytes);
-  Dec(ResidentBytes, TextureBytes(Surfaces[Index]));
-  Surfaces[Index] := Value;
-  Inc(ResidentBytes, TextureBytes(Value));
-  Inc(ResidentTextureBytes, ResidentBytes);
-  LastUseTick := GameTickCount;
+  Caches := TextureCaches.LockList;
+  try
+    if Index < 0 then
+      Index := Length(Surfaces);
+    if Index >= Length(Surfaces) then
+    begin
+      if Value = nil then
+        Exit;
+      SetLength(Surfaces, Index + 1);
+    end;
+    Dec(CachedBytes, ResidentBytes);
+    Dec(ResidentBytes, TextureBytes(Surfaces[Index]));
+    Surfaces[Index] := Value;
+    Inc(ResidentBytes, TextureBytes(Value));
+    Inc(CachedBytes, ResidentBytes);
+    if Value <> nil then
+      TouchLocked(Caches);
+  finally
+    TextureCaches.UnlockList;
+  end;
 end;
 
 function ScreenVertex(X, Y: Single; Color: Cardinal; U, V: Single): TScreenVertexGR;
@@ -556,6 +602,10 @@ function ColorWithAlpha(Color, Alpha: Cardinal): Cardinal;
 begin
   Result := (Color and $FFFFFF) or ((Alpha and $FF) shl 24);
 end;
+
+initialization
+  TextureCaches := TThreadList.Create;
+  TextureCaches.Duplicates := dupAccept;
 
 finalization
   TextureCaches.Free;

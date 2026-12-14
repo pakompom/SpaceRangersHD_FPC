@@ -1392,22 +1392,31 @@ end;
 function TGraphBufGR.GetPixelCentroid: TPoint;
 var
   X, Y, Count: Integer;
+  SumX, SumY: Int64;
+  Pixel: PByte;
 begin
-  Result.X := 0;
-  Result.Y := 0;
+  Assert(BytesPerPixel in [2, 4]);
+  SumX := 0;
+  SumY := 0;
   Count := 0;
+  LockTexture(True);
   for Y := 0 to Height - 1 do
+  begin
+    Pixel := AddPointerOffset(Pixels, PitchBytes * Y);
     for X := 0 to Width - 1 do
-      if GetPixel32(X, Y) <> 0 then
+    begin
+      if (PWord(Pixel)^ <> 0) or ((BytesPerPixel = 4) and (PWord(Pixel + 2)^ <> 0)) then
       begin
-        Inc(Result.X, X);
-        Inc(Result.Y, Y);
+        Inc(SumX, X);
+        Inc(SumY, Y);
         Inc(Count);
       end;
-  if Count < 1 then
-    Result := Classes.Point(0, 0)
-  else
-    Result := Classes.Point(Result.X div Count, Result.Y div Count);
+      Inc(Pixel, BytesPerPixel);
+    end;
+  end;
+  if Count = 0 then
+    Exit(Classes.Point(0, 0));
+  Result := Classes.Point(SumX div Count, SumY div Count);
 end;
 
 procedure TGraphBufGR.CopyRect32(Dest: TPoint; Source: TGraphBufGR; Rect: TRect);

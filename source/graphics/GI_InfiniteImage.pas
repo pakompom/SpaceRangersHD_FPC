@@ -44,7 +44,6 @@ constructor TInfiniteImageGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCBitmapControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
 end;
 
 destructor TInfiniteImageGI.Destroy;

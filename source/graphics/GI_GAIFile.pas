@@ -517,7 +517,8 @@ end;
 procedure TGAIFileGI.Draw(ClipRect: TRect);
 var
   Data: Pointer;
-  Width, Height, StartX, EndX, X, StartY, EndY, Y, Frame, SourceFrame: Integer;
+  Tiles: TRect;
+  Width, Height, X, Y, Frame, SourceFrame: Integer;
   Bounds: TRect;
 begin
   if (CurrentFrame < 0) or (CurrentFrame >= SequenceFrameCount) then
@@ -528,63 +529,7 @@ begin
     OpenImage;
   Width := GetContentSize.X;
   Height := GetContentSize.Y;
-  if ImageKindX = ikxLeftFill then
-  begin
-    StartX := HitTestBounds.Left;
-    EndX := HitTestBounds.Right;
-  end
-  else if ImageKindX = ikxRightFill then
-  begin
-    EndX := HitTestBounds.Right;
-    StartX := EndX;
-    while StartX > ClipRect.Left do
-      StartX := StartX - Width;
-  end
-  else if ImageKindX = ikxLeft then
-  begin
-    StartX := HitTestBounds.Left;
-    EndX := StartX + Width;
-  end
-  else if ImageKindX = ikxRight then
-  begin
-    EndX := HitTestBounds.Right;
-    StartX := EndX - Width;
-  end
-  else if ImageKindX = ikxCenter then
-  begin
-    StartX := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-    EndX := StartX + Width;
-  end
-  else
-    Exit;
-  if ImageKindY = ikyTopFill then
-  begin
-    StartY := HitTestBounds.Top;
-    EndY := HitTestBounds.Bottom;
-  end
-  else if ImageKindY = ikyBottomFill then
-  begin
-    EndY := HitTestBounds.Bottom;
-    StartY := EndY;
-    while StartY > ClipRect.Top do
-      StartY := StartY - Height;
-  end
-  else if ImageKindY = ikyTop then
-  begin
-    StartY := HitTestBounds.Top;
-    EndY := StartY + Height;
-  end
-  else if ImageKindY = ikyBottom then
-  begin
-    EndY := HitTestBounds.Bottom;
-    StartY := EndY - Height;
-  end
-  else if ImageKindY = ikyCenter then
-  begin
-    StartY := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-    EndY := StartY + Height;
-  end
-  else
+  if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
     Exit;
   Bounds := Header.Bounds;
   if Header.Flags = 0 then
@@ -593,11 +538,11 @@ begin
     Data := GetFrameData(SourceFrame);
     FrameImage.LoadRawGiBytes(Data, ReadGaiFrameSize(FrameDirectory, SourceFrame));
     TrimFrameCache;
-    Y := StartY;
-    while Y < EndY do
+    Y := Tiles.Top;
+    while Y < Tiles.Bottom do
     begin
-      X := StartX;
-      while X < EndX do
+      X := Tiles.Left;
+      while X < Tiles.Right do
       begin
         FrameImage.DrawToGraphBuf(
             ScreenRenderBuffer,
@@ -646,11 +591,11 @@ begin
       TrimFrameCache;
       LastBufferedFrame := CurrentFrame;
     end;
-    Y := StartY;
-    while Y < EndY do
+    Y := Tiles.Top;
+    while Y < Tiles.Bottom do
     begin
-      X := StartX;
-      while X < EndX do
+      X := Tiles.Left;
+      while X < Tiles.Right do
       begin
         CopyTransparentGraphBuffer16Clipped(
             ScreenRenderBuffer.GetPixels,

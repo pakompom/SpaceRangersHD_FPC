@@ -414,26 +414,26 @@ begin
   try
     Obj := TEFilmObj.Create
   except
-    LogCurrentGameException('scene', 'allocating a film object; retrying after texture cache eviction', gllWarning);
+    LogCurrentGameException('scene', 'allocating a film object; retrying allocation', gllWarning);
     Obj := nil
   end;
   if Obj = nil then
   begin
-    EvictTextureCaches(True);
+    ReleaseAllTextureSurfaces;
     try
       Obj := TEFilmObj.Create
     except
       on E: Exception do
       begin
-        AddGameExceptionContext(E, 'allocating a film object after texture cache eviction');
+        AddGameExceptionContext(E, 'allocating a film object on retry');
         raise;
       end;
     end;
     if Obj <> nil then
-      LogGameMessage(gllInfo, 'scene', 'Film object allocation succeeded after texture cache eviction')
+      LogGameMessage(gllInfo, 'scene', 'Film object allocation succeeded on retry')
     else
     begin
-      raise EOutOfMemory.Create('Film object allocation returned nil after texture cache eviction');
+      raise EOutOfMemory.Create('Film object allocation returned nil on retry');
     end;
   end;
   if LastObject <> nil then

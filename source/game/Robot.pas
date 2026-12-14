@@ -472,7 +472,6 @@ begin
     Lines := TStringsEC.Create;
     Lines.SetText(WideString(Text));
     Control := TCFontControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(WideString(FontName));
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;

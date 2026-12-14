@@ -388,6 +388,8 @@ var
 
   LastMousePosition: TPoint;
 
+function ScaleClipRect(const Rect: TRect; Scale: Single): TRect;
+
 procedure PushMessageLoop(Loop: TMessageLoopGI);
 
 procedure PopMessageLoop(Loop: TMessageLoopGI);
@@ -1453,7 +1455,7 @@ begin
         while RectNode <> nil do
         begin
           Stage := 5;
-          if IntersectRects(DrawRect, ScaleClipRect(RectNode.Bounds, 1 / GetDisplayScale), Intersection) then
+          if IntersectRects(DrawRect, ScaleClipRect(RectNode.Bounds, 1 / GameGraphicsTransform.ScaleX), Intersection) then
             DrawControl(Self, DrawRect, False);
           RectNode := RectNode.Next;
         end;
@@ -1929,6 +1931,7 @@ end;
 function TMessageLoopGI.Run: Integer;
 var
   LastCaretTick, Tick: Cardinal;
+  PresentNow: Boolean;
   Point: TPoint;
   Index: Integer;
   RecordingTime: Cardinal;
@@ -2004,15 +2007,14 @@ begin
         if not MemorySnapshotActive then
         begin
           Stage := 13;
-          if OffscreenTexture <> nil then
+          // Keep processing input and timers while the frame limiter waits.
+          // Drawing here would enqueue another whole menu onto the same target.
+          PresentNow := BeginFramePresentation(Tick);
+          if PresentNow or (OffscreenTexture <> nil) or RecordingFrames then
           begin
-            Stage := 14;
-            DrawOffscreenTexture;
-          end
-          else
-          begin
-            Stage := 15;
-            if PopupController = nil then
+            if OffscreenTexture <> nil then
+              DrawOffscreenTexture
+            else if PopupController = nil then
               DrawQueuedUpdateRects
             else
             begin
@@ -2020,17 +2022,13 @@ begin
               DrawQueuedUpdateRects;
               RootUiObject.UnlinkOwnedChild(PopupController);
             end;
-          end;
-          if not BeginFramePresentation then
-          begin
-            RequestedScreenId := screenNone;
-            PostLoadScreenId := FormToId(Self);
-            Break;
-          end;
-          Stage := 16;
-          FinishQueuedDraw;
-          Stage := 17;
-          EndFramePresentation;
+            FinishQueuedDraw;
+            Stage := 17;
+            if PresentNow then
+              PresentScreenBuffer;
+          end
+          else
+            SysUtils.Sleep(1);
           if RecordingFrames then
           begin
             Stage := 18;
@@ -2324,14 +2322,8 @@ begin
   else
   begin
     DrawQueuedUpdateRects;
-    if not BeginFramePresentation then
-    begin
-      RequestedScreenId := screenNone;
-      PostLoadScreenId := FormToId(Self);
-      Exit;
-    end;
     FinishQueuedDraw;
-    EndFramePresentation;
+    PresentFrameIfDue;
   end;
 end;
 

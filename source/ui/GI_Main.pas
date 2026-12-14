@@ -30,6 +30,14 @@ type
   {$Z1}
   TTextAlignYGI = (tayTop = 0, tayCenter = 1, tayCenterEx = 2, tayBottom = 3, tayAuto = 4);
 
+function ImageTileBounds(
+    const Bounds, Clip: TRect;
+    Width, Height: Integer;
+    KindX: TImageKindXGI;
+    KindY: TImageKindYGI;
+    out Tiles: TRect
+): Boolean;
+
 function CreateControlByName(Name: WideString; Owner: TObjectGI): TObjectGI;
 
 function ParseImageKindXName(Name: WideString): TImageKindXGI;
@@ -131,6 +139,48 @@ uses
   GlobalsV,
   EC_Str,
   Classes;
+
+function ImageTileBounds(
+    const Bounds, Clip: TRect;
+    Width, Height: Integer;
+    KindX: TImageKindXGI;
+    KindY: TImageKindYGI;
+    out Tiles: TRect
+): Boolean;
+begin
+  Result := False;
+  if (Width <= 0) or (Height <= 0) then
+    Exit;
+  // The first origin must stay on the same tile grid for partial redraws
+  // and single-pixel hit tests. CenterFill has no legacy drawing mode.
+  case KindX of
+    ikxLeftFill: Tiles.Left := Bounds.Left + Max(0, Clip.Left - Bounds.Left) div Width * Width;
+    ikxRightFill: Tiles.Left := Bounds.Right - (Bounds.Right - Clip.Left + Width - 1) div Width * Width;
+    ikxLeft: Tiles.Left := Bounds.Left;
+    ikxRight: Tiles.Left := Bounds.Right - Width;
+    ikxCenter: Tiles.Left := Bounds.Left + (Bounds.Right - Bounds.Left) div 2 - Width div 2;
+  else
+    Exit;
+  end;
+  case KindY of
+    ikyTopFill: Tiles.Top := Bounds.Top + Max(0, Clip.Top - Bounds.Top) div Height * Height;
+    ikyBottomFill: Tiles.Top := Bounds.Bottom - (Bounds.Bottom - Clip.Top + Height - 1) div Height * Height;
+    ikyTop: Tiles.Top := Bounds.Top;
+    ikyBottom: Tiles.Top := Bounds.Bottom - Height;
+    ikyCenter: Tiles.Top := Bounds.Top + (Bounds.Bottom - Bounds.Top) div 2 - Height div 2;
+  else
+    Exit;
+  end;
+  if KindX in [ikxLeftFill, ikxRightFill] then
+    Tiles.Right := Min(Clip.Right, Bounds.Right)
+  else
+    Tiles.Right := Tiles.Left + Width;
+  if KindY in [ikyTopFill, ikyBottomFill] then
+    Tiles.Bottom := Min(Clip.Bottom, Bounds.Bottom)
+  else
+    Tiles.Bottom := Tiles.Top + Height;
+  Result := (Tiles.Left < Tiles.Right) and (Tiles.Top < Tiles.Bottom);
+end;
 
 function CreateControlByName(Name: WideString; Owner: TObjectGI): TObjectGI;
 begin

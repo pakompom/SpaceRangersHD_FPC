@@ -76,22 +76,8 @@ begin
 end;
 
 procedure TCGaiControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCGaiControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCGaiEC) = nil then
-  begin
-    Control := TCGaiControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCGaiEC);
 end;
 
 function TCGaiControlEC.CreateData: TCacheDataEC;

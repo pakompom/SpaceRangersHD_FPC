@@ -66,14 +66,14 @@ begin
   Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, 0, ByteCount);
   if Memory = nil then
   begin
-    LogGameMessage(gllWarning, 'memory', 'AllocEC failed for ' + IntToStr(ByteCount) + ' bytes; evicting textures before retry');
-    EvictTextureCaches(True);
+    LogGameMessage(gllWarning, 'memory', 'AllocEC failed for ' + IntToStr(ByteCount) + ' bytes; retrying allocation');
+    ReleaseAllTextureSurfaces;
     Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, 0, ByteCount);
     if Memory <> nil then
-      LogGameMessage(gllInfo, 'memory', 'AllocEC succeeded for ' + IntToStr(ByteCount) + ' bytes after texture eviction')
+      LogGameMessage(gllInfo, 'memory', 'AllocEC succeeded for ' + IntToStr(ByteCount) + ' bytes on retry')
     else
     begin
-      LogGameMessage(gllError, 'memory', 'AllocEC retry failed for ' + IntToStr(ByteCount) + ' bytes after texture eviction');
+      LogGameMessage(gllError, 'memory', 'AllocEC retry failed for ' + IntToStr(ByteCount) + ' bytes');
       LogMemoryUsage;
       raise Exception.Create('AllocEC. size=' + SysUtils.IntToStr(ByteCount));
     end;
@@ -88,14 +88,14 @@ begin
   Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, GameHeap.HEAP_ZERO_MEMORY, ByteCount);
   if Memory = nil then
   begin
-    LogGameMessage(gllWarning, 'memory', 'AllocClearEC failed for ' + IntToStr(ByteCount) + ' bytes; evicting textures before retry');
-    EvictTextureCaches(True);
+    LogGameMessage(gllWarning, 'memory', 'AllocClearEC failed for ' + IntToStr(ByteCount) + ' bytes; retrying allocation');
+    ReleaseAllTextureSurfaces;
     Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, GameHeap.HEAP_ZERO_MEMORY, ByteCount);
     if Memory <> nil then
-      LogGameMessage(gllInfo, 'memory', 'AllocClearEC succeeded for ' + IntToStr(ByteCount) + ' bytes after texture eviction')
+      LogGameMessage(gllInfo, 'memory', 'AllocClearEC succeeded for ' + IntToStr(ByteCount) + ' bytes on retry')
     else
     begin
-      LogGameMessage(gllError, 'memory', 'AllocClearEC retry failed for ' + IntToStr(ByteCount) + ' bytes after texture eviction');
+      LogGameMessage(gllError, 'memory', 'AllocClearEC retry failed for ' + IntToStr(ByteCount) + ' bytes');
       LogMemoryUsage;
       raise Exception.Create('AllocClearEC. size=' + SysUtils.IntToStr(ByteCount));
     end;
@@ -119,14 +119,14 @@ begin
     Memory := GameHeap.HeapReAlloc(GameHeap.GetProcessHeap, 0, Data, ByteCount);
     if Memory = nil then
     begin
-      LogGameMessage(gllWarning, 'memory', 'ReAllocREC failed for ' + IntToStr(ByteCount) + ' bytes; evicting textures before retry');
-      EvictTextureCaches(True);
+      LogGameMessage(gllWarning, 'memory', 'ReAllocREC failed for ' + IntToStr(ByteCount) + ' bytes; retrying allocation');
+      ReleaseAllTextureSurfaces;
       Memory := GameHeap.HeapReAlloc(GameHeap.GetProcessHeap, 0, Data, ByteCount);
       if Memory <> nil then
-        LogGameMessage(gllInfo, 'memory', 'ReAllocREC succeeded for ' + IntToStr(ByteCount) + ' bytes after texture eviction')
+        LogGameMessage(gllInfo, 'memory', 'ReAllocREC succeeded for ' + IntToStr(ByteCount) + ' bytes on retry')
       else
       begin
-        LogGameMessage(gllError, 'memory', 'ReAllocREC retry failed for ' + IntToStr(ByteCount) + ' bytes after texture eviction');
+        LogGameMessage(gllError, 'memory', 'ReAllocREC retry failed for ' + IntToStr(ByteCount) + ' bytes');
         LogMemoryUsage;
         raise Exception.Create('ReAllocREC. size=' + SysUtils.IntToStr(ByteCount));
       end;
@@ -137,14 +137,14 @@ begin
     Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, 0, ByteCount);
     if Memory = nil then
     begin
-      LogGameMessage(gllWarning, 'memory', 'ReAllocREC failed for ' + IntToStr(ByteCount) + ' bytes; evicting textures before retry');
-      EvictTextureCaches(True);
+      LogGameMessage(gllWarning, 'memory', 'ReAllocREC failed for ' + IntToStr(ByteCount) + ' bytes; retrying allocation');
+      ReleaseAllTextureSurfaces;
       Memory := GameHeap.HeapAlloc(GameHeap.GetProcessHeap, 0, ByteCount);
       if Memory <> nil then
-        LogGameMessage(gllInfo, 'memory', 'ReAllocREC succeeded for ' + IntToStr(ByteCount) + ' bytes after texture eviction')
+        LogGameMessage(gllInfo, 'memory', 'ReAllocREC succeeded for ' + IntToStr(ByteCount) + ' bytes on retry')
       else
       begin
-        LogGameMessage(gllError, 'memory', 'ReAllocREC retry failed for ' + IntToStr(ByteCount) + ' bytes after texture eviction');
+        LogGameMessage(gllError, 'memory', 'ReAllocREC retry failed for ' + IntToStr(ByteCount) + ' bytes');
         LogMemoryUsage;
         raise Exception.Create('ReAllocREC. size=' + SysUtils.IntToStr(ByteCount));
       end;

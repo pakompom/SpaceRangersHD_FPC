@@ -126,7 +126,6 @@ begin
   end;
   Alpha := 255;
   MainImageCache := TCGaiControlEC.Create;
-  GlobalCache.ResetControl(MainImageCache);
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
   StopPlaybackRequested := False;
@@ -195,7 +194,6 @@ begin
   if FirstFrameImageCache = nil then
   begin
     FirstFrameImageCache := TCGiControlEC.Create;
-    GlobalCache.ResetControl(FirstFrameImageCache);
   end;
   if FirstFrameImageCache.CacheKey <> ImagePath then
   begin
@@ -464,23 +462,42 @@ begin
   Result := ReadIntegerEC(AddPointerOffset(SequenceFrameDelayTable, FrameInSequence * SizeOf(Integer)));
 end;
 
+procedure AnimationCanvas(Image: TCGaiEC; First: TCGiEC; out Bounds: TRect; out Width, Height: Integer);
+var
+  Canvas, Combined: TRect;
+begin
+  if Image <> nil then
+    Bounds := Image.GetBoundsRect
+  else if First <> nil then
+    Bounds := First.Image.GetBoundsRect
+  else
+    Bounds := Classes.Rect(0, 0, 0, 0);
+  Canvas := Bounds;
+  if First <> nil then
+  begin
+    Canvas := First.Image.GetBoundsRect;
+    UnionRect(Combined, Bounds, Canvas);
+    if not CompareMem(@Combined, @Canvas, SizeOf(TRect)) then
+      RaiseWideMessage('TgaiGI.Draw Pos-Size');
+    if First.Image.GetFormat <> 0 then
+      RaiseWideMessage('TgaiGI.Draw Format gi not 0');
+  end;
+  Width := Canvas.Right - Canvas.Left;
+  Height := Canvas.Bottom - Canvas.Top;
+end;
+
 function TgaiGI.HitTestPixel(Point: TPoint): Boolean;
 var
   Image: TCGaiEC;
   First: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
-  Pixel: Cardinal;
-  Pixels: Pointer;
-  Buffer: TGraphBufGR;
+  Width, Height, X, Y: Integer;
+  Pixel: Word;
   Frame: TgiGR;
-  Clip, Bounds, FirstBounds: TRect;
+  Clip, Bounds, Tiles: TRect;
 begin
-  Point := ScreenToLogicalPoint(Point);
   Result := False;
-  Pixel := 0;
-  Clip.TopLeft := Point;
-  Clip.Right := Point.X + 1;
-  Clip.Bottom := Point.Y + 1;
+  Point := ScreenToLogicalPoint(Point);
+  Clip := Classes.Rect(Point.X, Point.Y, Point.X + 1, Point.Y + 1);
   Image := nil;
   First := nil;
   try
@@ -488,145 +505,34 @@ begin
       Image := AcquireCachedGai(MainImageCache);
     if FirstFrameImageCache <> nil then
       First := AcquireCachedGi(FirstFrameImageCache);
-    if Image <> nil then
-    begin
-      Width := Image.GetCanvasSize.X;
-      Height := Image.GetCanvasSize.Y;
-      if First <> nil then
-      begin
-        FirstBounds := First.Image.GetBoundsRect;
-        UnionRect(Bounds, Image.GetBoundsRect, FirstBounds);
-        if not CompareMem(@Bounds, @FirstBounds, SizeOf(TRect)) then
-          RaiseWideMessage('TgaiGI.Draw Pos-Size');
-        Width := FirstBounds.Right - FirstBounds.Left;
-        Height := FirstBounds.Bottom - FirstBounds.Top;
-        if First.Image.GetFormat <> 0 then
-          RaiseWideMessage('TgaiGI.Draw Format gi not 0');
-      end;
-    end
-    else if First <> nil then
-    begin
-      FirstBounds := First.Image.GetBoundsRect;
-      Width := FirstBounds.Right - FirstBounds.Left;
-      Height := FirstBounds.Bottom - FirstBounds.Top;
-      if First.Image.GetFormat <> 0 then
-        RaiseWideMessage('TgaiGI.Draw Format gi not 0');
-    end
-    else
-    begin
-      Width := 0;
-      Height := 0;
-    end;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > Clip.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
+    AnimationCanvas(Image, First, Bounds, Width, Height);
+    if not ImageTileBounds(HitTestBounds, Clip, Width, Height, ImageKindX, ImageKindY, Tiles) then
       Exit;
+    X := Point.X - Tiles.Left;
+    Y := Point.Y - Tiles.Top;
+    if (Image <> nil) and not Image.HasPlaybackFlags then
+    begin
+      if (SequenceFrame < 0) or (SequenceFrame >= SequenceFrameCount) then
+        Exit;
+      Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(SequenceFrame));
+      if Frame <> nil then
+        Result := Frame.HitTest16(X + Bounds.Left - Frame.GetTopLeft.X, Y + Bounds.Top - Frame.GetTopLeft.Y);
+    end
+    else if (First <> nil)
+        and (CachedPlaybackGraphBuf <> nil)
+        and (CachedPlaybackGraphBuf.Width = Width)
+        and (CachedPlaybackGraphBuf.Height = Height) then
+    begin
+      Pixel := 0;
+      DrawAlphaGraphBuffer16Clipped(@Pixel, SizeOf(Pixel), -X, -Y, CachedPlaybackGraphBuf, Classes.Rect(0, 0, 1, 1));
+      Result := Pixel <> 0;
     end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > Clip.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    Pixels := AddPointerOffset(@Pixel, -(ScreenRenderBuffer.PitchBytes * Point.Y + Point.X * SizeOf(Word)));
-    Buffer := TGraphBufGR.Create(False);
-    Buffer.AttachPixels(1, 1, ScreenRenderBuffer.PitchBytes, Pixels);
-    if Image <> nil then
-      Bounds := Image.GetBoundsRect;
-    if (Image <> nil) and (not Image.HasPlaybackFlags) then
-    begin
-      Y := Top;
-      while Y < Bottom do
-      begin
-        X := Left;
-        while X < Right do
-        begin
-          Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(SequenceFrame));
-          Frame.DrawToGraphBuf(Buffer, X + Frame.GetBoundsRect.Left - Bounds.Left, Y + Frame.GetBoundsRect.Top - Bounds.Top, Clip, 0, 255);
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
-      end;
-    end
-    else if FirstFrameImageCache <> nil then
-    begin
-      if CachedPlaybackGraphBuf <> nil then
-      begin
-        if (CachedPlaybackGraphBuf.Width = Width) and (CachedPlaybackGraphBuf.Height = Height) then
-        begin
-          Y := Top;
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              DrawAlphaGraphBuffer16Clipped(Buffer.GetPixels, Buffer.PitchBytes, X, Y, CachedPlaybackGraphBuf, Clip);
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
-        end;
-      end;
-    end;
-    Buffer.Free;
   finally
     if Image <> nil then
       MainImageCache.Release;
     if First <> nil then
       FirstFrameImageCache.Release;
   end;
-  Result := Pixel <> 0;
 end;
 
 procedure TgaiGI.SetActive(Value: Boolean);
@@ -828,9 +734,10 @@ procedure TgaiGI.Invalidate;
 var
   Image: TCGaiEC;
   First: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y, FrameIndex, RectIndex, RectCount: Integer;
+  Tiles: TRect;
+  Width, Height, X, Y, FrameIndex, RectIndex, RectCount: Integer;
   Frame: TgiGR;
-  Bounds, FirstBounds, Rect, Clip, FrameBounds: TRect;
+  Bounds, Rect, FrameBounds: TRect;
 begin
   if (not Active) or HardwareRenderingEnabled then
     Exit;
@@ -845,86 +752,17 @@ begin
       Exit;
     Image := nil;
     First := nil;
-    Clip := HitTestBounds;
     try
       Image := AcquireCachedGai(MainImageCache);
       First := AcquireCachedGi(FirstFrameImageCache);
-      FirstBounds := First.Image.GetBoundsRect;
-      UnionRect(Bounds, Image.GetBoundsRect, FirstBounds);
-      if not CompareMem(@Bounds, @FirstBounds, SizeOf(TRect)) then
-        RaiseWideMessage('TgaiGI.Update Pos-Size');
-      Width := FirstBounds.Right - FirstBounds.Left;
-      Height := FirstBounds.Bottom - FirstBounds.Top;
-      if First.Image.GetFormat <> 0 then
-        RaiseWideMessage('TgaiGI.Update Format gi not 0');
-      if ImageKindX = ikxLeftFill then
-      begin
-        Left := HitTestBounds.Left;
-        Right := HitTestBounds.Right;
-      end
-      else if ImageKindX = ikxRightFill then
-      begin
-        Right := HitTestBounds.Right;
-        Left := Right;
-        while Left > Clip.Left do
-          Dec(Left, Width);
-      end
-      else if ImageKindX = ikxLeft then
-      begin
-        Left := HitTestBounds.Left;
-        Right := Left + Width;
-      end
-      else if ImageKindX = ikxRight then
-      begin
-        Right := HitTestBounds.Right;
-        Left := Right - Width;
-      end
-      else if ImageKindX = ikxCenter then
-      begin
-        Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-        Right := Left + Width;
-      end
-      else
-      begin
+      AnimationCanvas(Image, First, Bounds, Width, Height);
+      if not ImageTileBounds(HitTestBounds, HitTestBounds, Width, Height, ImageKindX, ImageKindY, Tiles) then
         Exit;
-      end;
-      if ImageKindY = ikyTopFill then
+      Y := Tiles.Top;
+      while Y < Tiles.Bottom do
       begin
-        Top := HitTestBounds.Top;
-        Bottom := HitTestBounds.Bottom;
-      end
-      else if ImageKindY = ikyBottomFill then
-      begin
-        Bottom := HitTestBounds.Bottom;
-        Top := Bottom;
-        while Top > Clip.Top do
-          Dec(Top, Height);
-      end
-      else if ImageKindY = ikyTop then
-      begin
-        Top := HitTestBounds.Top;
-        Bottom := Top + Height;
-      end
-      else if ImageKindY = ikyBottom then
-      begin
-        Bottom := HitTestBounds.Bottom;
-        Top := Bottom - Height;
-      end
-      else if ImageKindY = ikyCenter then
-      begin
-        Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-        Bottom := Top + Height;
-      end
-      else
-      begin
-        Exit;
-      end;
-      Bounds := Image.GetBoundsRect;
-      Y := Top;
-      while Y < Bottom do
-      begin
-        X := Left;
-        while X < Right do
+        X := Tiles.Left;
+        while X < Tiles.Right do
         begin
           FrameIndex := LastCachedFrameIndex + 1;
           if FrameIndex > SequenceFrame then
@@ -977,11 +815,12 @@ procedure TgaiGI.Draw(ClipRect: TRect);
 var
   Image: TCGaiEC;
   First: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y, FrameIndex, FirstIndex, SourceIndex: Integer;
+  Tiles: TRect;
+  Width, Height, X, Y, FrameIndex, FirstIndex, SourceIndex: Integer;
   Frame: TgiGR;
   Texture: IGameImage;
   FrameOrigin: TPoint;
-  Bounds, FirstBounds: TRect;
+  Bounds: TRect;
 begin
   if SequenceFrame < 0 then
     Exit;
@@ -998,103 +837,9 @@ begin
       Image := AcquireCachedGai(MainImageCache);
     if FirstFrameImageCache <> nil then
       First := AcquireCachedGi(FirstFrameImageCache);
-    if Image <> nil then
-    begin
-      Width := Image.GetCanvasSize.X;
-      Height := Image.GetCanvasSize.Y;
-      if First <> nil then
-      begin
-        FirstBounds := First.Image.GetBoundsRect;
-        UnionRect(Bounds, Image.GetBoundsRect, FirstBounds);
-        if not CompareMem(@Bounds, @FirstBounds, SizeOf(TRect)) then
-          RaiseWideMessage('TgaiGI.Draw Pos-Size');
-        Width := FirstBounds.Right - FirstBounds.Left;
-        Height := FirstBounds.Bottom - FirstBounds.Top;
-        if First.Image.GetFormat <> 0 then
-          RaiseWideMessage('TgaiGI.Draw Format gi not 0');
-      end;
-    end
-    else if First <> nil then
-    begin
-      FirstBounds := First.Image.GetBoundsRect;
-      Width := FirstBounds.Right - FirstBounds.Left;
-      Height := FirstBounds.Bottom - FirstBounds.Top;
-      if First.Image.GetFormat <> 0 then
-        RaiseWideMessage('TgaiGI.Draw Format gi not 0');
-    end
-    else
-    begin
-      Width := 0;
-      Height := 0;
-    end;
-    if (Width <= 0) or (Height <= 0) then
+    AnimationCanvas(Image, First, Bounds, Width, Height);
+    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
       Exit;
-    if ImageKindX = ikxLeftFill then
-    begin
-      Left := HitTestBounds.Left;
-      Right := HitTestBounds.Right;
-    end
-    else if ImageKindX = ikxRightFill then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right;
-      while Left > ClipRect.Left do
-        Dec(Left, Width);
-    end
-    else if ImageKindX = ikxLeft then
-    begin
-      Left := HitTestBounds.Left;
-      Right := Left + Width;
-    end
-    else if ImageKindX = ikxRight then
-    begin
-      Right := HitTestBounds.Right;
-      Left := Right - Width;
-    end
-    else if ImageKindX = ikxCenter then
-    begin
-      Left := (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - Width div 2;
-      Right := Left + Width;
-    end
-    else
-    begin
-      Exit;
-    end;
-    if ImageKindY = ikyTopFill then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := HitTestBounds.Bottom;
-    end
-    else if ImageKindY = ikyBottomFill then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom;
-      while Top > ClipRect.Top do
-        Dec(Top, Height);
-    end
-    else if ImageKindY = ikyTop then
-    begin
-      Top := HitTestBounds.Top;
-      Bottom := Top + Height;
-    end
-    else if ImageKindY = ikyBottom then
-    begin
-      Bottom := HitTestBounds.Bottom;
-      Top := Bottom - Height;
-    end
-    else if ImageKindY = ikyCenter then
-    begin
-      Top := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 + HitTestBounds.Top - Height div 2;
-      Bottom := Top + Height;
-    end
-    else
-    begin
-      Exit;
-    end;
-    if Image <> nil then
-      Bounds := Image.GetBoundsRect
-    else if First <> nil then
-      Bounds := First.Image.GetBoundsRect;
     if (Image <> nil) and (not Image.HasPlaybackFlags or not UsesPlaybackBuffer) then
     begin
       // Replay deltas in sequence order through the current frame, just as
@@ -1120,11 +865,11 @@ begin
             Continue;
           FrameOrigin := SubtractPoints(Frame.GetTopLeft, Bounds.TopLeft);
         end;
-        Y := Top;
-        while Y < Bottom do
+        Y := Tiles.Top;
+        while Y < Tiles.Bottom do
         begin
-          X := Left;
-          while X < Right do
+          X := Tiles.Left;
+          while X < Tiles.Right do
           begin
             if HardwareRenderingEnabled then
               DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
@@ -1234,11 +979,11 @@ begin
       end;
       if HardwareRenderingEnabled then
         Texture := CachedPlaybackGraphBuf.GetTexture;
-      Y := Top;
-      while Y < Bottom do
+      Y := Tiles.Top;
+      while Y < Tiles.Bottom do
       begin
-        X := Left;
-        while X < Right do
+        X := Tiles.Left;
+        while X < Tiles.Right do
         begin
           if HardwareRenderingEnabled then
             DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
@@ -1300,7 +1045,6 @@ var
   FrameIndex: Integer;
 begin
   Control := TCGaiControlEC.Create;
-  GlobalCache.ResetControl(Control);
   Control.SetCacheKey(Path);
   Gai := AcquireCachedGai(Control);
   try

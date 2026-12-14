@@ -149,7 +149,6 @@ constructor TStarFieldGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   BackgroundCache := TCGaiControlEC.Create;
-  GlobalCache.ResetControl(BackgroundCache);
   Stars := TStarFieldList.Create;
   ViewDirty := True;
   MessageLoop.RegionDrawControl := Self;

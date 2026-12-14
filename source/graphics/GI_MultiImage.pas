@@ -100,7 +100,6 @@ constructor TMultiImageImageGI.Create;
 begin
   inherited Create;
   ImageCache := TCGiControlEC.Create;
-  GlobalCache.ResetControl(ImageCache);
 end;
 
 destructor TMultiImageImageGI.Destroy;

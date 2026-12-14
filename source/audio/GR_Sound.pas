@@ -989,7 +989,6 @@ begin
   RemoveFinishedBuffers;
   try
     Control := TCSoundControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Path);
     Sound := AcquireCachedSound(Control);
     Buffer := AddBuffer;
@@ -1024,7 +1023,6 @@ begin
     Exit;
   try
     Control := TCSoundControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Path);
     Sound := AcquireCachedSound(Control);
     Buffer := AddBuffer;
@@ -1062,7 +1060,6 @@ begin
     Exit;
   try
     Control := TCSoundControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey(Path);
     Sound := AcquireCachedSound(Control);
     Buffer := AddBuffer;

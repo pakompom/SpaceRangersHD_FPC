@@ -330,7 +330,6 @@ begin
   Control := nil;
   try
     Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey('PlanetQuest.' + IntToStr(QuestId));
     Data := AcquireOrCreateBuffer(Control);
     Result := ScriptDwordToHex(Data.Buffer.ComputeCrc32 xor $FFFFFFFF);
@@ -353,7 +352,6 @@ begin
   QuestName := IntToStr(QuestId);
   try
     Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey('PlanetQuest.' + IntToStr(QuestId));
     Data := AcquireOrCreateBuffer(Control);
     Quest.LoadFromReader(Data.Buffer, False);
@@ -382,7 +380,6 @@ begin
   QuestName := Name;
   try
     Control := TCBufControlEC.Create;
-    GlobalCache.ResetControl(Control);
     Control.SetCacheKey('PlanetQuest.' + Name);
     Data := AcquireOrCreateBuffer(Control);
     Quest.LoadFromReader(Data.Buffer, False);

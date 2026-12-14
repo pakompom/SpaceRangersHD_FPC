@@ -71,22 +71,8 @@ uses
   Types;
 
 procedure TCHSAIControlEC.QueueLoadIfMissing(PendingLoads: TList);
-var
-  Control: TCHSAIControlEC;
 begin
-  if RetainCount > 0 then
-    Exit;
-  if BoundData <> nil then
-    Exit;
-  if HasEmptyCacheKey then
-    Exit;
-  if GlobalCache.FindDataByKeyAndClass(CacheKey, TCHSAIEC) = nil then
-  begin
-    Control := TCHSAIControlEC.Create;
-    GlobalCache.ResetControl(Control);
-    Control.SetCacheKey(CacheKey);
-    PendingLoads.Add(Control);
-  end;
+  QueueMissingData(PendingLoads, TCHSAIEC);
 end;
 
 function TCHSAIControlEC.CreateData: TCacheDataEC;
