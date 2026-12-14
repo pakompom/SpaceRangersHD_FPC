@@ -20,14 +20,14 @@ from build_support import (
 from targets import ROOT
 
 PASCAL_FLAGS = ("-Mdelphi", "-FcUTF8")
+UNIT_SUFFIXES = {".ppu", ".o", ".bc"}
 PASCAL_INPUT_SUFFIXES = {
+    *UNIT_SUFFIXES,
     ".pas",
     ".pp",
     ".inc",
     ".dpr",
     ".lpr",
-    ".ppu",
-    ".o",
     ".a",
     ".res",
     ".rc",
@@ -112,9 +112,19 @@ end.
     return path
 
 
-def pascal_state(command: list[str | Path], dependencies: tuple[Path, ...]) -> str:
-    roots = {Path(str(arg)[3:]) for arg in command if str(arg).startswith(("-Fu", "-Fi"))}
-    sources = [Path(arg) for arg in command if str(arg).endswith((".pas", ".pp", ".dpr", ".lpr"))]
+def unit_files(directory: Path) -> list[Path]:
+    return [
+        path
+        for path in directory.glob("*")
+        if path.suffix.lower() in UNIT_SUFFIXES and path.is_file()
+    ]
+
+
+def pascal_inputs(
+    work: Path, command: list[str | Path], units: Path, dependencies: tuple[Path, ...]
+) -> list:
+    roots = {work / str(arg)[3:] for arg in command if str(arg).startswith(("-Fu", "-Fi"))}
+    sources = [work / arg for arg in command if str(arg).endswith((".pas", ".pp", ".dpr", ".lpr"))]
     roots.update(path.parent for path in sources)
     # Search paths include nested game directories. Visit each source tree once.
     roots = {path for path in roots if not any(parent in roots for parent in path.parents)}
@@ -123,15 +133,11 @@ def pascal_state(command: list[str | Path], dependencies: tuple[Path, ...]) -> s
         for root in roots
         for path in root.rglob("*")
         if path.suffix.lower() in PASCAL_INPUT_SUFFIXES and path.is_file()
+        if not (path.parent == units and path.suffix.lower() in UNIT_SUFFIXES)
     ]
     files.extend(sources)
     files.extend(dependencies)
-    # Missing or externally replaced generated units also invalidate the cache.
-    for arg in command:
-        if str(arg).startswith("-FU"):
-            files.extend(Path(str(arg)[3:]).glob("*.ppu"))
-            files.extend(Path(str(arg)[3:]).glob("*.o"))
-    return json.dumps(file_state(files))
+    return file_state(files)
 
 
 def units_need_rebuild(previous: str, current: str, dependencies: tuple[Path, ...]) -> bool:
@@ -150,7 +156,7 @@ def units_need_rebuild(previous: str, current: str, dependencies: tuple[Path, ..
             new = after[name]
             if old == new:
                 continue
-            if len(old) != 3 or len(new) != 3 or Path(name).suffix in (".ppu", ".o"):
+            if len(old) != 3 or len(new) != 3 or Path(name).suffix.lower() in UNIT_SUFFIXES:
                 return True
             if old[1] // 1_000_000_000 == new[1] // 1_000_000_000:
                 return True
@@ -178,24 +184,26 @@ def compile_pascal(
     directory = next((str(arg)[3:] for arg in reversed(command) if str(arg).startswith("-FD")), "")
     prefix = next((str(arg)[3:] for arg in reversed(command) if str(arg).startswith("-XP")), "")
     clang = require_tool(str(Path(directory) / (prefix + "clang")))
-    signature = json.dumps([command_signature(command), file_state(tool_identity_files(clang))])
-    state = pascal_state(command, dependencies)
+    # Changing the assembler worker count does not affect emitted units.
+    options = [arg for arg in command if not re.fullmatch(r"-j\d+", str(arg))]
+    signature = json.dumps([command_signature(options), file_state(tool_identity_files(clang))])
+    units = next(work / str(arg)[3:] for arg in command if str(arg).startswith("-FU"))
+    outputs = unit_files(units)
+    sources = pascal_inputs(work, command, units, dependencies)
+    state = json.dumps(sources + file_state(outputs))
     same_command = stamp.matches(signature)
     previous_inputs = inputs.read_text() if inputs.is_file() else ""
     same_inputs = previous_inputs == state
     if not rebuild and same_command and same_inputs and artifact.is_file():
         print("Pascal code is up to date.", flush=True)
         return False
-    invalidate_units = not same_inputs and units_need_rebuild(previous_inputs, state, dependencies)
-    if rebuild or not same_command or invalidate_units or ("-Ur" in command and not same_inputs):
-        if "-Ur" in command:
-            # Released dependencies ignore -B; invalidate their generated PPUs
-            # before recompiling this package with its own language mode.
-            for unit in work.glob("*.ppu"):
-                unit.unlink()
-        build_command = [command[0], "-B", *command[1:]]
-    else:
-        build_command = command
+    retry = json.dumps(["dirty", signature])
+    full = (
+        rebuild
+        or not (same_command or stamp.matches(retry))
+        or "-Ur" in command
+        or (not same_inputs and units_need_rebuild(previous_inputs, state, dependencies))
+    )
     # FPC keeps dependency PPUs open while loading the UI/game unit graph.
     # Apply this to imported builders and standalone probes too, not only CLI builds.
     if os.name != "nt":
@@ -204,8 +212,28 @@ def compile_pascal(
         resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, desired), hard))
     # A failed build must not leave units compiled with a mixture of settings.
     with stamp.recording(signature):
-        run_step(work, "pascal", build_command)
-        inputs.write_text(pascal_state(command, dependencies))
+        if full:
+            # FPC can reuse PPUs even with -B when a source/include disappeared
+            # or the unit was released. Clear only this recipe's -FU outputs.
+            for path in outputs:
+                path.unlink()
+        build_command = [command[0], "-B", *command[1:]] if full else command
+        try:
+            run_step(work, "pascal", build_command)
+        except RuntimeError as error:
+            # On an ordinary compiler error keep the previous inventory for
+            # incremental retry. A crash or failed clean build stays invalid.
+            cause = error.__cause__
+            if (
+                not full
+                and isinstance(cause, subprocess.CalledProcessError)
+                and cause.returncode == 1
+            ):
+                stamp.path.write_text(retry)
+            raise
+        if sources != pascal_inputs(work, command, units, dependencies):
+            raise RuntimeError("Pascal inputs changed during compilation. Run the build again.")
+        inputs.write_text(json.dumps(sources + file_state(unit_files(units))))
     return True
 
 

@@ -5,6 +5,7 @@ No installed compiler, game assets, or build cache is used.
 """
 
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,12 +14,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import build
 import build_support as native
 import compiler
 import pascal
 import windows
 from targets import BuildConfig
+
+import build
 
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
@@ -118,6 +120,64 @@ class PascalBuildTests(BuildFixture):
         self.assert_full_rebuild()
         include.unlink()
         self.assert_full_rebuild()
+        self.assertFalse(self.units_present[-1])
+
+    def test_deleted_source_clears_only_own_unit_outputs(self):
+        external = self.root / "library"
+        external.mkdir()
+        library = external / "installed.ppu"
+        library.write_text("prebuilt")
+        self.command.insert(1, f"-Fu{external}")
+        unit = self.sources / "gone.pas"
+        unit.write_text("unit gone; interface implementation end.")
+        self.build()
+        unit.rename(self.sources / "renamed.pas")
+        self.assert_full_rebuild()
+        self.assertFalse(self.units_present[-1])
+        self.assertEqual(library.read_text(), "prebuilt")
+
+    def test_bitcode_in_unit_and_search_directories_is_tracked(self):
+        self.command.insert(1, "-Clflto")
+        emitted = self.work / "main.bc"
+        external = self.sources / "library.bc"
+        external.write_text("library")
+        compile_step = self.runner.side_effect
+
+        def emit_bitcode(*args):
+            compile_step(*args)
+            emitted.write_text("generated")
+
+        self.runner.side_effect = emit_bitcode
+        self.assert_full_rebuild()
+        for path in (emitted, external):
+            with self.subTest(path=path):
+                self.edit(path, offset_ns=2_000_000_000)
+                self.assert_full_rebuild()
+                path.unlink()
+                self.assert_full_rebuild()
+
+    def test_edit_during_compilation_cannot_certify_an_old_program(self):
+        header = self.sources / "options.inc"
+        library = self.root / "lib.a"
+        self.dependencies = (library,)
+        for path in (header, library):
+            path.write_text("before")
+        self.build()
+        compile_step = self.runner.side_effect
+        for path in (self.source, header, library):
+            with self.subTest(path=path):
+                self.edit(self.source, offset_ns=2_000_000_000)
+
+                def save_during_build(*args, path=path):
+                    compile_step(*args)
+                    self.edit(path, offset_ns=2_000_000_000)
+
+                with (
+                    patch.object(pascal, "run_step", side_effect=save_during_build),
+                    self.assertRaisesRegex(RuntimeError, "changed during compilation"),
+                ):
+                    self.build()
+                self.assert_full_rebuild()
 
     def test_missing_and_replaced_unit_force_rebuild(self):
         self.build()
@@ -146,6 +206,12 @@ class PascalBuildTests(BuildFixture):
         self.command.insert(1, "-O4")
         self.assert_full_rebuild()
 
+    def test_worker_count_does_not_invalidate_units(self):
+        self.command.insert(1, "-j6")
+        self.build()
+        self.command[1] = "-j3"
+        self.assertFalse(self.build())
+
     def test_relevant_environment_change_forces_rebuild(self):
         self.build()
         with patch.dict(os.environ, {"SDKROOT": "/different/sdk"}):
@@ -169,6 +235,7 @@ class PascalBuildTests(BuildFixture):
         self.build()
         self.assertTrue(self.build(rebuild=True))
         self.assertIn("-B", self.calls[-1])
+        self.assertFalse(self.units_present[-1])
 
     def test_released_package_discards_units_after_input_change(self):
         self.command.insert(1, "-Ur")
@@ -188,8 +255,68 @@ class PascalBuildTests(BuildFixture):
         self.command.remove("-O4")
         self.assert_full_rebuild()
 
+    def test_retry_only_reuses_intact_units_after_an_ordinary_error(self):
+        self.build()
+        for code, partial in ((1, False), (1, True), (217, False)):
+            with self.subTest(code=code, partial=partial):
+                self.edit(self.source, offset_ns=2_000_000_000)
+
+                def fail(work, name, command, *, partial=partial, code=code):
+                    if partial:
+                        self.edit(self.unit)
+                    raise RuntimeError("failed") from subprocess.CalledProcessError(code, command)
+
+                with (
+                    patch.object(pascal, "run_step", side_effect=fail),
+                    self.assertRaisesRegex(RuntimeError, "failed"),
+                ):
+                    self.build()
+                self.edit(self.source, offset_ns=2_000_000_000)
+                self.assertTrue(self.build())
+                self.assertEqual("-B" in self.calls[-1], partial or code != 1)
+                self.assertFalse(self.build())
+
+    def test_retry_never_skips_even_if_inputs_match(self):
+        self.build()
+        self.artifact.unlink()
+
+        def failed_link(work, name, command):
+            self.artifact.write_text("partial")
+            raise RuntimeError("failed") from subprocess.CalledProcessError(1, command)
+
+        with (
+            patch.object(pascal, "run_step", side_effect=failed_link),
+            self.assertRaisesRegex(RuntimeError, "failed"),
+        ):
+            self.build()
+        self.assertTrue(self.build())
+        self.assertEqual(self.artifact.read_text(), "compiled program")
+
 
 class NativeBuildTests(BuildFixture):
+    def test_save_during_compile_invalidates_source_and_known_headers(self):
+        header = self.sources / "header.h"
+        header.write_text("header")
+        obj = self.work / "native.o"
+        command = [self.clang, "-c", self.source, "-o", obj]
+
+        def compile_step(work, name, args):
+            obj.write_text("object")
+            depfile = args[args.index("-MF") + 1]
+            depfile.write_text(f'native.o: "{header.as_posix()}"\n')
+            if change:
+                self.edit(change)
+
+        with patch.object(native, "run_step", side_effect=compile_step) as runner:
+            for path in (self.source, header):
+                change = path
+                with self.assertRaisesRegex(RuntimeError, "changed during compilation"):
+                    native.compile_native(self.work, command, True)
+                change = None
+                native.compile_native(self.work, command, False)
+                native.compile_native(self.work, command, False)
+            self.assertEqual(runner.call_count, 4)
+
     def test_depfile_tracks_header_changes(self):
         header = self.sources / "header with spaces.h"
         header.write_text("a declaration")

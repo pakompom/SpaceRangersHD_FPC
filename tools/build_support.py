@@ -182,7 +182,7 @@ class BuildStamp:
     """Record success only after a step and its final signature both complete.
 
     Signatures are opaque strings so existing cache formats remain usable.
-    A failed step leaves an empty stamp, even if old output files still exist.
+    Clear the previous success before starting, even if old outputs still exist.
     """
 
     def __init__(self, path: Path):
@@ -215,22 +215,36 @@ def compile_native(
     tools: tuple[Path, ...] = (),
 ) -> None:
     target = Path(command[command.index("-o") + 1])
+    source = work / command[command.index("-c") + 1]
     stamp = BuildStamp(work / f"{target.stem}-command.json")
     depfile = work / f"{target.stem}.d"
     command = [*command, "-MD", "-MF", depfile]
     signature = json.dumps([command_signature(command), file_state(tools)])
 
-    def state() -> str:
-        dependencies = shlex.split(depfile.read_text().replace("\\\n", "").split(": ", 1)[1])
-        return json.dumps([signature, file_state([work / name for name in dependencies])])
+    def dependencies() -> list[Path]:
+        names = shlex.split(depfile.read_text().replace("\\\n", "").split(": ", 1)[1])
+        return [source, *(work / name for name in names)]
 
     try:
-        current = state()
+        known = dependencies()
     except (FileNotFoundError, IndexError, ValueError):
-        current = ""
-    if not rebuild and stamp.matches(current, target, depfile):
+        known = [source]
+        rebuild = True
+    before = file_state(known)
+    if not rebuild and stamp.matches(json.dumps([signature, before]), target, depfile):
         print(f"{target.stem} is up to date.", flush=True)
         return
+
+    def state() -> str:
+        # Headers discovered by this compile join the next check. The source
+        # and previously known headers must stay unchanged throughout this one.
+        after = file_state(dependencies())
+        if before != file_state(known):
+            raise RuntimeError(
+                f"Inputs for {target.name} changed during compilation. Run the build again."
+            )
+        return json.dumps([signature, after])
+
     with stamp.recording(state):
         run_step(work, target.stem, command)
 
