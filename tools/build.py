@@ -164,7 +164,7 @@ def build_wasm(config: BuildConfig, rebuild: bool) -> Path:
 def link_wasm(
     config: BuildConfig,
     native: Path,
-    native_tools: tuple[Path, ...],
+    native_tools: tuple[Path, Path, Path],
     emxx: Path,
     rebuild: bool,
 ) -> None:
@@ -179,9 +179,24 @@ def link_wasm(
         if "wasm-ld" in line
     ]
     link = next((line for line in commands if line and Path(line[0]).name == "wasm-ld"), [])
-    objects = [arg for arg in link if arg.endswith(".o")]
+    # FPC selects one of the native and bitcode outputs for each unit. Relative
+    # paths in this command are relative to the compiler's working directory.
+    objects = [work / arg for arg in link if arg.endswith((".o", ".bc"))]
     if not objects:
         raise RuntimeError("FPC did not write a WebAssembly object list to ppas.sh.")
+    linker_objects = []
+    if any(obj.suffix == ".bc" for obj in objects):
+        # Older LLD needs this for exception handling in FPC's WASI bitcode.
+        # SDKs with the same LLVM major version differ in option support.
+        _, _, wasm_ld = native_tools
+        if "--wasm-enable-eh" in output(str(wasm_ld), "-mllvm", "--help-hidden").split():
+            linker_objects.append("-Wl,-mllvm,-wasm-enable-eh")
+    for obj in objects:
+        if obj.suffix == ".bc":
+            # Bypass em++'s frontend, which expects Emscripten's IR layout.
+            # -Xlinker also preserves paths containing commas.
+            linker_objects.append("-Xlinker")
+        linker_objects.append(obj)
     platform = ROOT / "platform/wasm"
     sdl = sdl_source(native)
     native_objects = []
@@ -196,7 +211,7 @@ def link_wasm(
         native_objects.append(obj)
     link_native(work, [
         emxx, "-O2", "-pthread", "-fwasm-exceptions", "-sWASM_LEGACY_EXCEPTIONS=0",
-        *(["-flto"] if config.lto else []), *objects, *native_objects,
+        *(["-flto"] if config.lto else []), *linker_objects, *native_objects,
         native / "libokgf.a", native / "libSDL2.a",
         "-sUSE_LIBJPEG=1", "-sUSE_LIBPNG=1", "-sUSE_ZLIB=1", "-sUSE_VORBIS=1",
         "-sWASMFS=1", "-sFORCE_FILESYSTEM=1", "-sPROXY_TO_PTHREAD=1",
@@ -206,7 +221,7 @@ def link_wasm(
         "-sEXIT_RUNTIME=1", "-sASSERTIONS=1", "-sGL_ENABLE_GET_PROC_ADDRESS=1",
         "-sOFFSCREEN_FRAMEBUFFER=1", "-sJS_MATH=0", "-g2", "-Wl,--threads=6",
         "-o", binary / "srhd-fpc.js",
-    ], [*map(Path, objects), *native_objects, native / "libokgf.a", native / "libSDL2.a", *native_tools],
+    ], [*objects, *native_objects, native / "libokgf.a", native / "libSDL2.a", *native_tools],
        [binary / "srhd-fpc.js", binary / "srhd-fpc.wasm"], rebuild)  # fmt: skip
 
 

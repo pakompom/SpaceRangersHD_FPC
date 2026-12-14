@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import build
 import build_support as native
 import compiler
 import pascal
@@ -256,6 +257,55 @@ class NativeBuildTests(BuildFixture):
         self.assertNotEqual(
             compiler.recipe_revision("source revision", command, (self.compiler,)), before
         )
+
+
+class WasmLinkTests(BuildFixture):
+    def setUp(self):
+        super().setUp()
+        self.config = BuildConfig("wasm", release=True, lto=True, root=self.root)
+        self.config.create_directories()
+        self.script = self.config.binary_directory / "ppas.sh"
+        self.linker = self.root / "wasm-ld"
+        self.contexts.enter_context(patch.object(build, "ROOT", self.root))
+        self.contexts.enter_context(patch.object(build, "sdl_source", return_value=self.root))
+        self.help = self.contexts.enter_context(patch.object(build, "output", return_value=""))
+
+        def link_step(work, name, command):
+            for suffix in (".js", ".wasm"):
+                (self.config.binary_directory / ("srhd-fpc" + suffix)).touch()
+
+        self.runner = self.contexts.enter_context(patch.object(native, "run_step", wraps=link_step))
+
+    def link(self):
+        tools = (self.compiler, self.clang, self.linker)
+        build.link_wasm(self.config, self.root, tools, self.clang, False)
+        return self.runner.call_args.args[2]
+
+    def test_mixed_inputs_keep_order_and_track_relative_bitcode(self):
+        obj = self.sources / "first.o"
+        bc = self.config.work / "relative, path.bc"
+        bc.write_text("bitcode")
+        self.script.write_text(f'wasm-ld "{obj.as_posix()}" "{bc.name}" last.o -o game.wasm\n')
+        command = self.link()
+        start = command.index(obj)
+        self.assertEqual(
+            command[start : start + 4], [obj, "-Xlinker", bc, self.config.work / "last.o"]
+        )
+        self.help.assert_called_once_with(str(self.linker), "-mllvm", "--help-hidden")
+        self.assertNotIn("-Wl,-mllvm,-wasm-enable-eh", command)
+        self.link()
+        self.assertEqual(self.runner.call_count, 1)
+        self.edit(bc)
+        self.link()
+        self.assertEqual(self.runner.call_count, 2)
+
+    def test_old_exception_option_only_for_bitcode_on_supporting_linker(self):
+        self.help.return_value = "  --wasm-enable-eh    - WebAssembly exception handling"
+        self.script.write_text("wasm-ld unit.o\n")
+        self.assertNotIn("-Xlinker", self.link())
+        self.help.assert_not_called()
+        self.script.write_text("wasm-ld unit.bc\n")
+        self.assertIn("-Wl,-mllvm,-wasm-enable-eh", self.link())
 
 
 class CMakeBuildTests(BuildFixture):
