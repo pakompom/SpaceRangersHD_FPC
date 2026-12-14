@@ -47,7 +47,7 @@ type
 
   // Tap controls defer actions until release. Held controls explicitly opt into
   // an early reversible press; drag controls retain their legacy mouse capture.
-  TTouchInteractionGI = (tiNone, tiTap, tiHold, tiDrag, tiScroll);
+  TTouchInteractionGI = (tiNone, tiTap, tiHold, tiDrag, tiScroll, tiHorizontalDrag);
 
   TObjectGI = class(TObjectEx)
     FirstChild: TObjectGI;
@@ -284,7 +284,7 @@ type
     RefreshMouseAfterCode: Boolean;
     TouchDragKind: TTouchDragKindGI;
     TouchButton: Cardinal;
-    TouchAnchor: TPoint;
+    TouchAnchor, TouchPosition: TPoint;
     // Borrowed controls owned by the UI tree; their destructors clear these references.
     TouchScrollControl: TObjectGI;
     // Retained after physical release so the synthesized click validates the same owner.
@@ -1008,7 +1008,7 @@ begin
   begin
     // State images use their stable parent as the tap owner. Buttons embedded
     // in sliders instead participate in the slider's captured drag.
-    if Control.GetTouchInteraction = tiDrag then
+    if Control.GetTouchInteraction in [tiDrag, tiHorizontalDrag] then
       Exit(nil);
     if (Result = nil) and (Control.GetTouchInteraction in [tiTap, tiHold]) then
       Result := Control;
@@ -2361,16 +2361,19 @@ begin
     Result := Control;
 end;
 
-function FindTouchScrollControl(Root: TObjectGI; Point: TPoint): TObjectGI;
+function FindTouchScrollControl(Root: TObjectGI; Anchor, Current: TPoint): TObjectGI;
 var
   Control: TObjectGI;
 begin
   Result := nil;
-  Control := FindTouchControl(Root, Point);
+  Control := FindTouchControl(Root, Anchor);
   while Control <> nil do
   begin
     case Control.GetTouchInteraction of
       tiDrag: Exit;
+      tiHorizontalDrag:
+        if Abs(Current.X - Anchor.X) >= Abs(Current.Y - Anchor.Y) then
+          Exit;
       tiScroll: Exit(Control);
     end;
     Control := Control.Parent;
@@ -2448,6 +2451,7 @@ begin
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
       ConvertMousePointToViewport;
       TouchAnchor := Point;
+      TouchPosition := Point;
       if WParam = MK_LBUTTON then
       begin
         TouchControl := FindTouchPressControl(RootUiObject, Point);
@@ -2465,10 +2469,13 @@ begin
     end
     else if Message = WM_GAME_TOUCH_MOVE then
     begin
+      // GameTouch sends the threshold-crossing move before DRAG_BEGIN,
+      // which carries the original contact point for hit testing.
+      Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
+      ConvertMousePointToViewport;
+      TouchPosition := Point;
       if TouchPressControl <> nil then
       begin
-        Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-        ConvertMousePointToViewport;
         if not TouchPressControl.TouchPressContains(Point) or (FindTouchPressControl(RootUiObject, Point) <> TouchPressControl) then
         begin
           TouchPressConsumed := True;
@@ -2491,7 +2498,7 @@ begin
       TouchAnchor := Point;
       TouchScrollControl := nil;
       if TouchButton = MK_LBUTTON then
-        TouchScrollControl := FindTouchScrollControl(RootUiObject, Point);
+        TouchScrollControl := FindTouchScrollControl(RootUiObject, TouchAnchor, TouchPosition);
       if (TouchPressControl <> nil) and (TouchPressControl.GetTouchInteraction = tiHold) then
         TouchDragKind := tdPress
       else if TouchScrollControl <> nil then

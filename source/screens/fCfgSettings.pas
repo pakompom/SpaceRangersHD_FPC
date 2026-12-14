@@ -67,8 +67,7 @@ type
     procedure FormatResolution(Sender: TCountBarGI);
     procedure FormatRobotResolution(Sender: TCountBarGI);
     procedure FormatRobotFsaaSamples(Sender: TCountBarGI);
-    procedure PreviewBrightness(Sender: TCountBarGI);
-    procedure PreviewContrast(Sender: TCountBarGI);
+    procedure PreviewGamma(Sender: TCountBarGI);
     procedure FormatInteger(Sender: TCountBarGI);
     procedure FormatTurnSaveStep(Sender: TCountBarGI);
     procedure FormatForsageDeactivatePercent(Sender: TCountBarGI);
@@ -493,9 +492,9 @@ begin
   AddOptionChoice(2, LocalizedText('FormCfgSettings.FontSizeBig'), FontQuest = 2, False);
   AddOptionChoice(3, LocalizedText('FormCfgSettings.FontSizeLarge'), FontQuest >= 3, False);
   ValueLabel := AddOptionLabel('Brightness', LocalizedText('FormCfgSettings.Brightness'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayBrightness * 50.0 + 50.0), 1, PreviewBrightness);
+  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayBrightness * 50.0 + 50.0), 1, PreviewGamma);
   ValueLabel := AddOptionLabel('Contrast', LocalizedText('FormCfgSettings.Contrast'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayContrast * 50.0 + 50.0), 1, PreviewContrast);
+  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayContrast * 50.0 + 50.0), 1, PreviewGamma);
   AddOptionLabel('Intro', LocalizedText('FormCfgSettings.Intro'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), not SkipIntro, not IsInstallFeatureEnabled('Video'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), SkipIntro, False);
@@ -703,6 +702,8 @@ end;
 
 procedure TfCfgSettings.OnClose;
 begin
+  // Only Apply updates these values. Discard any outstanding preview on every exit.
+  ApplyGammaRamp(DisplayBrightness, DisplayContrast);
   if Galaxy <> nil then
     Galaxy.CheckIntegrityChecksum(132);
   if ModeLeaveTimer <> nil then
@@ -1040,6 +1041,7 @@ var
   Slider: TCountBarGI;
 begin
   Slider := TCountBarGI.Create(GroupPanels[BuildGroupIndex]);
+  Slider.TouchInteraction := tiHorizontalDrag;
   Slider.SetPositionModeW(False);
   if GiResourceVariant = 2 then
     Slider.SetSize(Classes.Point(199, 20))
@@ -1233,34 +1235,11 @@ begin
   end;
 end;
 
-procedure TfCfgSettings.PreviewBrightness(Sender: TCountBarGI);
-var
-  ValueLabel: TLabelGI;
+procedure TfCfgSettings.PreviewGamma(Sender: TCountBarGI);
 begin
   if HasOptionValue('Contrast') and HasOptionValue('Brightness') then
-  begin
     ApplyGammaRamp((GetOptionValue('Brightness') - 50) / 50.0, (GetOptionValue('Contrast') - 50) / 50.0);
-  end;
-  if Sender.UserIndex <> 0 then
-  begin
-    ValueLabel := TLabelGI(Sender.UserIndex);
-    ValueLabel.SetText(ReplaceColoredToken(ValueLabel.HelpText, '<Value>', WideString(IntToStr(Sender.Position)), TextHighlightColorTag));
-  end;
-end;
-
-procedure TfCfgSettings.PreviewContrast(Sender: TCountBarGI);
-var
-  ValueLabel: TLabelGI;
-begin
-  if HasOptionValue('Contrast') and HasOptionValue('Brightness') then
-  begin
-    ApplyGammaRamp((GetOptionValue('Brightness') - 50) / 50.0, (GetOptionValue('Contrast') - 50) / 50.0);
-  end;
-  if Sender.UserIndex <> 0 then
-  begin
-    ValueLabel := TLabelGI(Sender.UserIndex);
-    ValueLabel.SetText(ReplaceColoredToken(ValueLabel.HelpText, '<Value>', WideString(IntToStr(Sender.Position)), TextHighlightColorTag));
-  end;
+  FormatInteger(Sender);
 end;
 
 procedure TfCfgSettings.FormatInteger(Sender: TCountBarGI);
@@ -2015,7 +1994,6 @@ begin
   DisplayContrast := (GetOptionValue('Contrast') - 50) / 50.0;
   UserSettingsConfig.SetOrAddParam('Brightness', WideString(Format('%.2f', [DisplayBrightness])));
   UserSettingsConfig.SetOrAddParam('Contrast', WideString(Format('%.2f', [DisplayContrast])));
-  ApplyGammaRamp(DisplayBrightness, DisplayContrast);
   if Boolean(GetOptionValue('VSync')) <> VSyncEnabled then
   begin
     ResetNeeded := True;
