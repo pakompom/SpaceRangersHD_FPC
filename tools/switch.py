@@ -68,7 +68,6 @@ def prepare_runtime(
         "-XP",
         f"-FD{clang.parent}",
         *llvm_options(clang),
-        f"-j{build_jobs()}",
         "-O2",
         "-OoNOFASTMATH",
         "-dCLASSESINLINE",
@@ -109,16 +108,20 @@ def prepare_runtime(
         )
         bridges.append(obj)
     signature = json.dumps([revision, build_flags, content_state([compiler, clang, *bridges])])
+    jobs = f"-j{build_jobs()}"
     if not stamp.matches(signature, units / "classes.ppu", units / "nxthreads.ppu"):
         with stamp.recording(signature):
             # The RTL owns this directory; released PPUs must never mask source changes.
             for ppu in units.glob("*.ppu"):
                 ppu.unlink()
-            run_step(runtime, "system", [compiler, *build_flags, "-Us", rtl / "switch/system.pp"])
-            run_step(runtime, "runtime", [compiler, *build_flags, rtl / "switch/buildrtl.pp"])
+            run_step(
+                runtime, "system", [compiler, *build_flags, jobs, "-Us", rtl / "switch/system.pp"]
+            )
+            run_step(runtime, "runtime", [compiler, *build_flags, jobs, rtl / "switch/buildrtl.pp"])
     packages = VENDOR / "packages"
     return compiler, [
         *flags,
+        jobs,
         f"-Fu{units}",
         f"-Fu{packages}/rtl-objpas/src/inc",
         f"-Fu{packages}/fcl-base/src",

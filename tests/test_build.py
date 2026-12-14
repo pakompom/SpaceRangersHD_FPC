@@ -615,6 +615,35 @@ class ConfigurationTests(unittest.TestCase):
             BuildConfig("unknown")
 
 
+class CompilerSourceTests(BuildFixture):
+    def test_separate_host_target_and_shared_runtime_inputs(self):
+        vendor = self.root / "vendor"
+        self.contexts.enter_context(patch.object(compiler, "VENDOR", vendor))
+        startup = vendor / "rtl/android/prt0.as"
+        windows = vendor / "rtl/win64/system.pp"
+        shared = vendor / "rtl/inc/system.inc"
+        for path in (startup, windows, shared):
+            path.parent.mkdir(parents=True)
+            path.write_text("source")
+
+        def revisions():
+            return {
+                system: compiler.source_revision(system)
+                for system in ("darwin", "android", "win64")
+            }
+
+        before = revisions()
+        for path, targets in (
+            (startup, {"android"}),
+            (windows, {"win64"}),
+            (shared, {"darwin", "android", "win64"}),
+        ):
+            self.edit(path)
+            after = revisions()
+            self.assertEqual({s for s in before if before[s] != after[s]}, targets)
+            before = after
+
+
 class WindowsToolchainFixture(BuildFixture):
     temporary_prefix = "srhd-build-"
     triples = (("i386", "i686-w64-mingw32"), ("x86_64", "x86_64-w64-mingw32"))
@@ -696,10 +725,40 @@ class WindowsCompilerTests(WindowsToolchainFixture):
             executable = "ppcross386.exe" if work.name.startswith("i386-") else "ppcx64.exe"
             make_tool(work / "source/compiler" / executable, "compiled LLVM backend")
         else:
-            (work / "src/rtl/units" / work.parent.name / "classes.ppu").write_text("compiled RTL")
+            units = work / "src/rtl/units" / work.parent.name
+            (units / "classes.ppu").write_text("compiled RTL")
+            if "-Clflto" in " ".join(command):
+                (units / "classes.bc").write_text("classes")
+                (units / "system.bc").write_text("system")
 
     def prepare(self, target="win64"):
         return compiler.prepare_compiler(BuildConfig(target, root=self.root), self.bin)
+
+    def test_parallelism_is_applied_without_rebuilding(self):
+        with patch.object(compiler, "build_jobs", return_value=6):
+            self.prepare()
+        for name in ("compiler", "runtime"):
+            self.assertIn("-j6", " ".join(self.commands[name][0]))
+        with patch.object(compiler, "build_jobs", return_value=3):
+            _, flags = self.prepare()
+        self.assertIn("-j3", flags)
+        self.assertEqual(self.runner.call_count, 2)
+
+    def test_replaced_or_missing_runtime_bitcode_rebuilds_only_the_runtime(self):
+        config = BuildConfig("win64", lto=True, root=self.root)
+        _, flags = compiler.prepare_compiler(config, self.bin)
+        units = Path(next(arg[3:] for arg in flags if arg.startswith("-Fu")))
+        bitcode = units / "system.bc"
+        compiler.prepare_compiler(config, self.bin)
+        self.assertEqual(self.runner.call_count, 2)
+        self.edit(bitcode)
+        compiler.prepare_compiler(config, self.bin)
+        self.assertEqual(bitcode.read_text(), "system")
+        bitcode.unlink()
+        compiler.prepare_compiler(config, self.bin)
+        self.assertEqual(bitcode.read_text(), "system")
+        self.assertEqual(len(self.commands["compiler"]), 1)
+        self.assertEqual(len(self.commands["runtime"]), 3)
 
     def test_win32_uses_host_libraries_for_bootstrap_and_target_libraries_for_runtime(self):
         _, flags = self.prepare("win32")

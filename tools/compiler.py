@@ -20,6 +20,7 @@ from build_support import (
     run_step,
     tool_identity_files,
 )
+from pascal import unit_files
 from sync_fpc import record_build_source, sync_build_source, sync_fpc
 from targets import (
     ANDROID_MIN_API,
@@ -78,21 +79,22 @@ def llvm_options(clang: str | Path = "clang") -> tuple[str, ...]:
     return (f"-Clv{min(int(match[1]), 17)}.0",)
 
 
-def source_revision(*, runtime: bool = True, compiler: bool = True) -> str:
+def source_revision(system: str, *, compiler: bool = True) -> str:
     """Hash compiler inputs without rereading an unchanged vendored checkout."""
     digest = hashlib.sha256()
     # Packages are compiled from VENDOR by the game build, not compiler_cycle.
-    # Compiler bootstrapping uses the host RTL. Switch-only runtime edits must
-    # not rebuild it, while shared or host RTL edits still invalidate it.
-    rtl_names = (
-        ["rtl"]
-        if runtime
-        else [
-            str(path.relative_to(VENDOR))
-            for path in sorted((VENDOR / "rtl").iterdir())
-            if path.name not in ("switch", "units")
-        ]
-    )
+    # Keep shared sources (including Linux includes used on Android). Exclude
+    # known target-only trees from the host cycle and unrelated runtimes.
+    excluded = {"android", "switch", "win32", "win64", "wasip1threads", "units"} - {system}
+    if system not in ("win32", "win64"):
+        excluded.add("win")
+    if system != "wasip1threads":
+        excluded.update(("wasm32", "wasicommon", "wasip1", "wasip2"))
+    rtl_names = [
+        path.relative_to(VENDOR).as_posix()
+        for path in sorted((VENDOR / "rtl").iterdir())
+        if path.name not in excluded
+    ]
     names = [
         *(["compiler"] if compiler else []),
         *rtl_names,
@@ -171,6 +173,11 @@ def make_command(*arguments: str | Path) -> list[str]:
     if platform.system() == "Windows":
         command = [arg.replace("\\", "/") for arg in command]
     return command
+
+
+def with_jobs(command: list[str], option: str) -> list[str]:
+    """Apply the worker count at execution time, outside the recipe identity."""
+    return [f"{arg} -j{build_jobs()}" if arg.startswith(option + "=") else arg for arg in command]
 
 
 def windows_library_options(toolchain: Path, cpu: str) -> list[str]:
@@ -266,7 +273,7 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
     work = plan.work
     source = work / "source"
     bootstrap_clang = toolchain / "clang" if windows_host else "clang"
-    bootstrap_flags = (*llvm_options(bootstrap_clang), f"-j{build_jobs()}")
+    bootstrap_flags = llvm_options(bootstrap_clang)
     host_unwinder = None
     if windows_host:
         # Both compiler backends run on Win64, including the i386 cross compiler.
@@ -303,12 +310,10 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
     )
     tools = (make, bootstrap, bootstrap_clang)
     inputs = (host_unwinder,) if host_unwinder else ()
-    revision = recipe_revision(
-        source_revision(runtime=False), compiler_command, tools, inputs=inputs
-    )
-    host_revision = recipe_revision(
-        source_revision(runtime=False, compiler=False), compiler_command, tools, inputs=inputs
-    )
+    host = FPC_SYSTEMS[desktop_target()]
+    host_rtl = source_revision(host, compiler=False)
+    revision = recipe_revision(source_revision(host), compiler_command, tools, inputs=inputs)
+    host_revision = recipe_revision(host_rtl, compiler_command, tools, inputs=inputs)
     host_stamp = BuildStamp(work / "host-runtime.stamp")
     # Local compiler development uses a single incremental compiler build after
     # the first bootstrap. Keep a separate executable as the build compiler.
@@ -384,7 +389,9 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
                 (source / "rtl/units/x86_64-win64").mkdir(parents=True, exist_ok=True)
                 # LLVM-generated compiler stages need the host unwinder when run.
                 copy_if_changed(host_unwinder, unwinder_copy)
-            run_step(work, "compiler", compiler_command)
+            run_step(
+                work, "compiler", with_jobs(compiler_command, "OPT" if incremental else "OPTNEW")
+            )
             if not incremental and not windows_host:
                 # The build compiler and its host RTL must agree after a full
                 # bootstrap. Shared/host RTL edits require another full cycle.
@@ -392,7 +399,8 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
                 with host_stamp.recording(host_revision):
                     pass
 
-    return compiler, source, revision
+    target_rtl = host_rtl if plan.system == host else source_revision(plan.system, compiler=False)
+    return compiler, source, target_rtl
 
 
 def prepare_target_runtime(
@@ -404,7 +412,7 @@ def prepare_target_runtime(
     system, work = plan.system, plan.work
     apple_mobile = target in ("ios", "ios-simulator")
     windows_host = plan.windows_host
-    llvm_flags = (*llvm_options(toolchain / "clang" if toolchain else "clang"), f"-j{build_jobs()}")
+    llvm_flags = llvm_options(toolchain / "clang" if toolchain else "clang")
     if cpu == "arm":
         llvm_flags += ("-CpARMV7A", "-CfVFPV3_D16", "-CaEABI", "-gw3")
     if target in ("linux", "android", "switch", "win32", "win64"):
@@ -489,11 +497,19 @@ def prepare_target_runtime(
         runtime_command,
         (compiler, toolchain / "clang" if toolchain else "clang"),
     )
+
+    def runtime_state() -> str:
+        # A partially restored cache may contain old bitcode alongside current
+        # objects and PPUs. Compare contents so complete cache restores work.
+        return json.dumps([runtime_revision, content_state(unit_files(units))])
+
     runtime_outputs = [units / "classes.ppu"]
+    if lto:
+        runtime_outputs.append(units / "classes.bc")
     if target == "android":
         runtime_outputs += [units / "prt0.o", units / "dllprt0.o"]
-    if not stamp.matches(runtime_revision, *runtime_outputs):
-        with stamp.recording(runtime_revision):
+    if not stamp.matches(runtime_state(), *runtime_outputs):
+        with stamp.recording(runtime_state):
             if runtime_source.exists():
                 shutil.rmtree(runtime_source)
             # Do not alter the native RTL used to bootstrap the compiler. Each
@@ -524,12 +540,12 @@ def prepare_target_runtime(
                             "assembler",
                             *(["-Wa,-defsym,CPU64=1"] if cpu == "aarch64" else []),
                             "-c",
-                            source / f"rtl/android/{name}.as",
+                            runtime_source / f"rtl/android/{name}.as",
                             "-o",
                             units / f"{name}.o",
                         ],
                     )
-            run_step(runtime, "runtime", runtime_command)
+            run_step(runtime, "runtime", with_jobs(runtime_command, "OPT"))
 
     packages = VENDOR / "packages"
     paths = [
@@ -546,7 +562,7 @@ def prepare_target_runtime(
         ),
     ]
     return [
-        "-n", *llvm_flags, *(["-Clflto"] if lto else []),
+        "-n", *llvm_flags, f"-j{build_jobs()}", *(["-Clflto"] if lto else []),
         *(["-XLL"] if target in ("linux", "android") else []),
         *([f"-T{system}", "-XP", f"-FD{toolchain}", "-XLL", *windows_libraries] if target in ("win32", "win64") else []),
         *(["-Tandroid", "-Cg", "-XP", f"-FD{toolchain}"] if target == "android" else []),
@@ -573,5 +589,5 @@ def prepare_compiler(
     if config.target == "switch":
         from switch import prepare_runtime
 
-        return prepare_runtime(compiler, toolchain, source_revision())
+        return prepare_runtime(compiler, toolchain, revision)
     return compiler, prepare_target_runtime(plan, compiler, source, revision)
