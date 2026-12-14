@@ -385,6 +385,20 @@ begin
   EmergencyWrite(UTF8Decode(Bytes));
 end;
 
+function LogErrorSuffix: string;
+{$IFNDEF WASI}
+var
+  ErrorCode: Integer;
+{$ENDIF}
+begin
+  Result := '';
+{$IFNDEF WASI}
+  ErrorCode := GetLastOSError;
+  if ErrorCode <> 0 then
+    Result := ': ' + SysErrorMessage(ErrorCode);
+{$ENDIF}
+end;
+
 procedure RotateLog(const Path: UnicodeString);
 var
   I: Integer;
@@ -400,9 +414,9 @@ begin
     if FileExists(OldPath) then
     begin
       if FileExists(NewPath) and not DeleteFile(NewPath) then
-        raise EInOutError.Create('Cannot rotate previous game diagnostics: ' + SysErrorMessage(GetLastOSError));
+        raise EInOutError.Create('Cannot rotate previous game diagnostics' + LogErrorSuffix);
       if not RenameFile(OldPath, NewPath) then
-        raise EInOutError.Create('Cannot retain previous game diagnostics: ' + SysErrorMessage(GetLastOSError));
+        raise EInOutError.Create('Cannot retain previous game diagnostics' + LogErrorSuffix);
     end;
   end;
 end;
@@ -410,7 +424,7 @@ end;
 function OpenLog(const Path: UnicodeString; out FailureReason: UnicodeString): Boolean;
 var
   Handle: THandle;
-  ErrorCode: Integer;
+  ErrorSuffix: string;
 begin
   Result := False;
   FailureReason := '';
@@ -418,11 +432,11 @@ begin
   try
     if not ForceDirectories(ExtractFileDir(Path)) then
     begin
-      ErrorCode := GetLastOSError;
+      ErrorSuffix := LogErrorSuffix;
       if FileExists(ExtractFileDir(Path)) then
         raise EInOutError.Create('Log directory path is an existing file');
-      if ErrorCode <> 0 then
-        raise EOSError.Create('Cannot create log directory: ' + SysErrorMessage(ErrorCode));
+      if ErrorSuffix <> '' then
+        raise EOSError.Create('Cannot create log directory' + ErrorSuffix);
       raise EInOutError.Create('Cannot create log directory');
     end;
     RotateLog(Path);
@@ -430,7 +444,7 @@ begin
     // convert names through the Windows ANSI code page on some RTL versions.
     Handle := FileCreate(Path, fmShareDenyWrite, &600);
     if Handle = THandle(-1) then
-      raise EOSError.Create('Cannot create log file: ' + SysErrorMessage(GetLastOSError));
+      raise EOSError.Create('Cannot create log file' + LogErrorSuffix);
     LogFile := TGameLogFile.Create(Handle);
     Handle := THandle(-1);
     LogPath := Path;
