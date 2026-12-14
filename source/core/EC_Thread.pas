@@ -34,7 +34,7 @@ type
     Failure: TGameExceptionReport;
   public
     Lock: TCriticalSection;
-    ThreadHandle: TThreadID;
+    ThreadHandle: TThreadHandle;
     ThreadId: TThreadID;
     Priority: TThreadPriorityEC;
     StopRequested: Boolean;

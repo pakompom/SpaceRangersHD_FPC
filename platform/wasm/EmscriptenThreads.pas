@@ -221,12 +221,11 @@ procedure RTLWait(Event: PRTLEvent);
 begin
   NativeEventWait(Event, High(Cardinal));
 end;
-procedure RTLWaitTimeout(Event: PRTLEvent; Timeout: LongInt);
+function RTLWaitTimeout(Event: PRTLEvent; Timeout: LongInt): Boolean;
 begin
   if Timeout < 0 then
-    NativeEventWait(Event, High(Cardinal))
-  else
-    NativeEventWait(Event, Cardinal(Timeout));
+    Timeout := -1;
+  Result := NativeEventWait(Event, Cardinal(Timeout)) = 0;
 end;
 
 function InitializeManager: Boolean;

@@ -386,17 +386,14 @@ begin
 end;
 
 function LogErrorSuffix: string;
-{$IFNDEF WASI}
 var
   ErrorCode: Integer;
-{$ENDIF}
 begin
-  Result := '';
-{$IFNDEF WASI}
   ErrorCode := GetLastOSError;
   if ErrorCode <> 0 then
-    Result := ': ' + SysErrorMessage(ErrorCode);
-{$ENDIF}
+    Result := ': ' + SysErrorMessage(ErrorCode)
+  else
+    Result := '';
 end;
 
 procedure RotateLog(const Path: UnicodeString);
