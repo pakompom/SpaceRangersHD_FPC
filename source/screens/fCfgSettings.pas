@@ -66,7 +66,6 @@ type
     procedure SetOptionValue(OptionName: WideString; Value: Integer);
     procedure FormatResolution(Sender: TCountBarGI);
     procedure FormatRobotResolution(Sender: TCountBarGI);
-    procedure FormatRobotFsaaSamples(Sender: TCountBarGI);
     procedure PreviewGamma(Sender: TCountBarGI);
     procedure FormatInteger(Sender: TCountBarGI);
     procedure FormatTurnSaveStep(Sender: TCountBarGI);
@@ -428,7 +427,7 @@ begin
   if AltResolutionSwitch or GameWindowUsesRenderResolution then
   begin
     AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'), True);
-    I := GameDisplayModeCount - 1;
+    I := High(GameDisplayModes);
     while I >= 0 do
     begin
       with GameDisplayModes[I] do
@@ -452,7 +451,7 @@ begin
   else
   begin
     ValueLabel := AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'), False);
-    AddOptionSlider(ValueLabel, 0, GameDisplayModeCount - 1, SelectedGameDisplayMode, 1, FormatResolution);
+    AddOptionSlider(ValueLabel, 0, High(GameDisplayModes), SelectedGameDisplayMode, 1, FormatResolution);
   end;
   AddOptionLabel('VSync', LocalizedText('FormCfgSettings.VSync'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), VSyncEnabled, False);
@@ -463,18 +462,9 @@ begin
     AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), WindowedModeRequested, False);
     AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not WindowedModeRequested, False);
   end;
-  if AlternateViewportEnabled and not GameWindowUsesNativeRaster then
-  begin
-    AddOptionLabel('RenderMode', LocalizedText('FormCfgSettings.RenderMode'), False);
-    AddOptionChoice(1, LocalizedText('FormCfgSettings.RenderMode1'), ScaleViewportToWindow, False);
-    AddOptionChoice(0, LocalizedText('FormCfgSettings.RenderMode2'), not ScaleViewportToWindow, False);
-  end;
-  if not AlternateViewportEnabled then
-  begin
-    AddOptionLabel('HardwareRender', LocalizedText('FormCfgSettings.HardwareRender'), False);
-    AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), HardwareRenderingRequested, False);
-    AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not HardwareRenderingRequested, False);
-  end;
+  AddOptionLabel('HardwareRender', LocalizedText('FormCfgSettings.HardwareRender'), False);
+  AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), HardwareRenderingRequested, False);
+  AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not HardwareRenderingRequested, False);
   AddOptionLabel('UseTablesForGov', LocalizedText('FormCfgSettings.UseTablesForGov'), True);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), UseTablesForGov, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not UseTablesForGov, False);
@@ -615,7 +605,7 @@ begin
   if AltResolutionSwitch or GameWindowUsesRenderResolution then
   begin
     AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'), True);
-    I := RobotDisplayModeCount - 1;
+    I := High(RobotDisplayModes);
     while I >= 0 do
     begin
       with RobotDisplayModes[I] do
@@ -629,21 +619,13 @@ begin
   else
   begin
     ValueLabel := AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'), False);
-    AddOptionSlider(ValueLabel, 0, RobotDisplayModeCount - 1, SelectedRobotDisplayMode, 1, FormatRobotResolution);
+    AddOptionSlider(ValueLabel, 0, High(RobotDisplayModes), SelectedRobotDisplayMode, 1, FormatRobotResolution);
   end;
   AddOptionLabel('RobotVSync', LocalizedText('FormCfgSettings.VSync'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotVSync, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotVSync, False);
-  if SupportedMultiSampleCount > 1 then
-  begin
-    ValueLabel := AddOptionLabel('RobotFSAASamples', LocalizedText('FormCfgSettings.RobotFSAA'), False);
-    AddOptionSlider(ValueLabel, 0, SupportedMultiSampleCount - 1, GetRobotMultiSampleIndex, 1, FormatRobotFsaaSamples);
-  end;
-  if Integer(MaximumAnisotropy) > 0 then
-  begin
-    ValueLabel := AddOptionLabel('RobotAnisotropy', LocalizedText('FormCfgSettings.RobotAnisotropy'), False);
-    AddOptionSlider(ValueLabel, 0, MaximumAnisotropy, RobotAnisotropy, 1, FormatInteger);
-  end;
+  ValueLabel := AddOptionLabel('RobotAnisotropy', LocalizedText('FormCfgSettings.RobotAnisotropy'), False);
+  AddOptionSlider(ValueLabel, 0, 1, RobotAnisotropy, 1, FormatInteger);
   ValueLabel := AddOptionLabel('RobotMaxDistance', LocalizedText('FormCfgSettings.RobotMaxDistance'), False);
   AddOptionSlider(ValueLabel, 0, 100, RobotMaxDistance, 1, FormatInteger);
   ValueLabel := AddOptionLabel('RobotBrightness', LocalizedText('FormCfgSettings.Brightness'), False);
@@ -1217,21 +1199,6 @@ begin
               + WideString(IntToStr(RobotDisplayModes[Index].Height))
               + EndColorTag
       );
-  end;
-end;
-
-procedure TfCfgSettings.FormatRobotFsaaSamples(Sender: TCountBarGI);
-var
-  Index: Integer;
-  ValueLabel: TLabelGI;
-begin
-  if Sender.UserIndex <> 0 then
-  begin
-    ValueLabel := TLabelGI(Sender.UserIndex);
-    Index := Sender.Position;
-    ValueLabel.SetText(
-        ReplaceColoredToken(ValueLabel.HelpText, '<Value>', WideString(IntToStr(SupportedMultiSamples[Index])), TextHighlightColorTag)
-    );
   end;
 end;
 
@@ -2010,13 +1977,7 @@ begin
     WindowedModeRequested := Boolean(GetOptionValue('Window'));
     UserSettingsConfig.SetOrAddParam('Window', BoolToWideString(WindowedModeRequested));
   end;
-  if AlternateViewportEnabled and not GameWindowUsesNativeRaster and (Boolean(GetOptionValue('RenderMode')) <> ScaleViewportToWindow) then
-  begin
-    RestartNeeded := True;
-    ScaleViewportToWindow := Boolean(GetOptionValue('RenderMode'));
-    UserSettingsConfig.SetOrAddParam('RenderModeScale', BoolToWideString(ScaleViewportToWindow));
-  end;
-  if not AlternateViewportEnabled and (Boolean(GetOptionValue('HardwareRender')) <> HardwareRenderingRequested) then
+  if Boolean(GetOptionValue('HardwareRender')) <> HardwareRenderingRequested then
   begin
     HardwareRenderingRequested := not HardwareRenderingRequested;
     UserSettingsConfig.SetOrAddParam('HardwareRender', BoolToWideString(HardwareRenderingRequested));
@@ -2134,16 +2095,8 @@ begin
   );
   RobotVSync := Boolean(GetOptionValue('RobotVSync'));
   UserSettingsConfig.SetOrAddParam('RobotVSync', BoolToWideString(RobotVSync));
-  if SupportedMultiSampleCount > 1 then
-  begin
-    RobotFSAASamples := SupportedMultiSamples[GetOptionValue('RobotFSAASamples')];
-    UserSettingsConfig.SetOrAddParam('RobotFSAASamples', WideString(IntToStr(RobotFSAASamples)));
-  end;
-  if Integer(MaximumAnisotropy) > 0 then
-  begin
-    RobotAnisotropy := GetOptionValue('RobotAnisotropy');
-    UserSettingsConfig.SetOrAddParam('RobotAnisotropy', WideString(IntToStr(RobotAnisotropy)));
-  end;
+  RobotAnisotropy := GetOptionValue('RobotAnisotropy');
+  UserSettingsConfig.SetOrAddParam('RobotAnisotropy', WideString(IntToStr(RobotAnisotropy)));
   RobotMaxDistance := GetOptionValue('RobotMaxDistance');
   UserSettingsConfig.SetOrAddParam('RobotMaxDistance', WideString(IntToStr(RobotMaxDistance)));
   RobotBrightness := (GetOptionValue('RobotBrightness') - 50) / 50.0;
@@ -2199,7 +2152,7 @@ begin
     while ShowGameCursor(False) >= 0 do
       ;
   if ResetNeeded and not RestartNeeded then
-    GR_DXReset;
+    ResetGameRenderer;
   if not RestartNeeded then
     RequestedScreenId := SettingsReturnScreenId
   else

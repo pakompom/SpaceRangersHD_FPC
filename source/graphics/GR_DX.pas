@@ -5,7 +5,7 @@ unit GR_DX;
 interface
 
 uses
-  Direct3D9,
+  GameGraphics,
   Classes,
   Types;
 
@@ -15,68 +15,32 @@ const
 
 type
 
-  TTextureGR = class;
-
-  TScreenVertexGR = packed record
-    X: Single;
-    Y: Single;
-    Z: Single;
-    RHW: Single;
-    Color: Cardinal;
-    U: Single;
-    V: Single;
-  end;
-
-  TScreenVerticesGR = array[0..15] of TScreenVertexGR;
-
   TCircleTableGR = array[0..360] of Single;
 
   TLineAlphaTableGR = array[0..359] of Byte;
 
-  TTextureGR = class(TObject)
+  TTextureGR = class
+  private
     LastUseTick: Cardinal;
-    SurfaceCount: Integer;
-    Surfaces: array of IDirect3DTexture9;
-    ResidentBytes: Cardinal;
-    constructor Create;
+    Surfaces: array of IGameImage;
+    ResidentBytes: UInt64;
+  public
     destructor Destroy; override;
-    procedure Clear;
     procedure ReleaseSurfaces;
-    function GetSurface(Index: Integer): IDirect3DTexture9;
-    procedure SetSurface(Value: IDirect3DTexture9; Index: Integer);
+    function GetSurface(Index: Integer): IGameImage;
+    procedure SetSurface(const Value: IGameImage; Index: Integer);
   end;
 
 var
-
   TextureManagerDisabled: Boolean = False;
-
+  TextureCacheLimit: Cardinal = 512 * 1024 * 1024;
+  ResidentTextureBytes: UInt64 = 0;
   MaxTextureSize: TPoint;
-
-  DrawVertices: TScreenVerticesGR;
-
-  PendingPoints: array of TScreenVertexGR;
-
-  TextureCaches: TList = nil;
-
-  AvailableTextureBytes: Cardinal = 0;
-
   CircleCos: TCircleTableGR;
 
   CircleSin: TCircleTableGR;
 
   LineAlphaTable: TLineAlphaTableGR;
-
-  ReservedTextureBytes: Cardinal = 0;
-
-  TextureIdleSeconds: Integer = 120;
-
-  LastTextureEvictionTick: Cardinal = 0;
-
-  PendingPointCount: Integer = 0;
-
-  PendingPointCapacity: Integer = 0;
-
-  ResidentTextureBytes: Cardinal = 0;
 
 function CreateTextureCache: TTextureGR;
 
@@ -86,18 +50,11 @@ procedure ReleaseAllTextureSurfaces;
 
 procedure EvictTextureCaches(Force: Boolean);
 
-function GR_CreateTexture(Width: Integer; Height: Integer; Format: Cardinal; Pool: Cardinal): IDirect3DTexture9;
+function GR_CreateTexture(Width, Height: Integer; Format: TGamePixelFormat): IGameImage;
 
-function CreateTextureFromPixels(
-    Width: Integer;
-    Height: Integer;
-    Format: Cardinal;
-    Pixels: Pointer;
-    PitchBytes: Integer;
-    Pool: Cardinal
-): IDirect3DTexture9;
+function CreateTextureFromPixels(Width, Height: Integer; Format: TGamePixelFormat; Pixels: Pointer; PitchBytes: Integer): IGameImage;
 
-procedure ClearTexturePixels(Texture: IDirect3DTexture9);
+function ScreenVertex(X, Y: Single; Color: Cardinal; U: Single = 0; V: Single = 0): TScreenVertexGR; inline;
 
 procedure QueueDrawPoint(X: Integer; Y: Integer; Color: Cardinal; Alpha: Integer);
 
@@ -114,7 +71,7 @@ procedure DrawAntialiasedLineDX(
     FinishY: Integer;
     Color: Cardinal;
     Alpha: Integer;
-    UnusedClipRect: PRect
+    ClipRect: PRect
 );
 
 procedure DrawAnimatedLineDX(
@@ -124,7 +81,7 @@ procedure DrawAnimatedLineDX(
     FinishY: Integer;
     Color: Cardinal;
     Phase: Integer;
-    UnusedClipRect: PRect
+    ClipRect: PRect
 );
 
 procedure DrawColoredTriangle(
@@ -157,18 +114,17 @@ procedure DrawAntialiasedCircle(X: Integer; Y: Integer; Radius: Integer; Color: 
 procedure DrawCircle(X: Integer; Y: Integer; Radius: Integer; Color: Cardinal; Alpha: Integer; Mode: Integer; ClipRect: PRect);
 
 procedure DrawTexture(
-    Texture: IDirect3DTexture9;
+    Texture: IGameImage;
     X: Integer;
     Y: Integer;
     Alpha: Integer;
     Color: Cardinal;
     ClipRect: PRect;
-    UsePreparedVertices: Boolean;
     MirrorHorizontal: Boolean
 );
 
 procedure DrawTextureSized(
-    Texture: IDirect3DTexture9;
+    Texture: IGameImage;
     X: Integer;
     Y: Integer;
     Width: Integer;
@@ -176,7 +132,6 @@ procedure DrawTextureSized(
     Alpha: Integer;
     Color: Cardinal;
     ClipRect: PRect;
-    UsePreparedVertices: Boolean;
     MirrorHorizontal: Boolean
 );
 
@@ -184,351 +139,171 @@ function Color565ToArgb(Color: Cardinal): Cardinal;
 
 function ColorWithAlpha(Color: Cardinal; Alpha: Cardinal): Cardinal;
 
-function GetTextureByteSize(Texture: IDirect3DTexture9): Cardinal;
-
-procedure AddResidentTextureBytes(ByteCount: Cardinal);
-
-procedure SubtractResidentTextureBytes(ByteCount: Cardinal);
-
 implementation
 
 uses
-  GameDiagnostics,
   GameSystem,
-  EC_Mem,
   GR_Main,
-  EC_Str,
   Math;
 
-function CreateTextureCache: TTextureGR;
 var
-  Texture: TTextureGR;
+  TextureCaches: TList;
+  LastTextureEvictionTick: Cardinal;
+  TextureIdleSeconds: Integer = 120;
+  PendingPoints: array of TScreenVertexGR;
+  PendingPointCount: Integer;
+
+function CreateTextureCache: TTextureGR;
 begin
   if TextureCaches = nil then
     TextureCaches := TList.Create;
-  Texture := TTextureGR.Create;
-  TextureCaches.Add(Texture);
-  Result := Texture;
+  Result := TTextureGR.Create;
+  TextureCaches.Add(Result);
 end;
 
 procedure FreeTextureCache(Cache: TTextureGR);
-var
-  Index: Integer;
 begin
-  if Cache <> nil then
-  begin
-    if TextureCaches <> nil then
-    begin
-      Index := TextureCaches.IndexOf(Cache);
-      if Index >= 0 then
-        TextureCaches.Delete(Index);
-    end;
-    Cache.Free;
-  end;
-end;
-
-procedure ReleaseAllTextureSurfaces;
-var
-  Index: Integer;
-  Texture: TTextureGR;
-begin
-  if TextureCaches <> nil then
-  begin
-    Index := 0;
-    while TextureCaches.Count > Index do
-    begin
-      Texture := TextureCaches[Index];
-      Texture.ReleaseSurfaces;
-      Inc(Index);
-    end;
-  end;
-end;
-
-procedure EvictTextureCaches(Force: Boolean);
-var
-  i: Integer;
-  Texture: TObject;
-  AvailableBytes: Cardinal;
-  LastUsed, NowTick: Cardinal;
-begin
-  if TextureCaches = nil then
-    Exit;
-  if Direct3DDevice = nil then
-    Exit;
-  NowTick := GameTickCount;
-  if (NowTick - LastTextureEvictionTick < 10) and not Force then
-    Exit;
-  LastTextureEvictionTick := NowTick;
-  AvailableBytes := Max(0, Integer(Direct3DDevice.GetAvailableTextureMem - ReservedTextureBytes));
-  if (ResidentTextureBytes < $10000000) and (AvailableBytes > $1400000) and not Force then
-    Exit;
-  i := 0;
-  while i < TextureCaches.Count do
-  begin
-    Texture := TextureCaches[i];
-    if Texture is TTextureGR then
-    begin
-      LastUsed := TTextureGR(Texture).LastUseTick;
-      if NowTick - LastUsed > Cardinal(TextureIdleSeconds * 1000) then
-        TTextureGR(Texture).ReleaseSurfaces;
-    end;
-    Inc(i);
-  end;
-  AvailableBytes := Max(0, Integer(Direct3DDevice.GetAvailableTextureMem - ReservedTextureBytes));
-  if (AvailableBytes > 30 * 1024 * 1024.0) and (TextureIdleSeconds < 120) then
-    Inc(TextureIdleSeconds, 10);
-  if (ResidentTextureBytes > $10000000) or (AvailableBytes < $1400000) then
-    if TextureIdleSeconds > 20 then
-      Dec(TextureIdleSeconds, 10);
-end;
-
-function GR_CreateTexture(Width, Height: Integer; Format, Pool: Cardinal): IDirect3DTexture9;
-var
-  Texture: IDirect3DTexture9;
-  ErrorCode: Integer;
-begin
-  if Direct3DDevice = nil then
-  begin
-    Result := nil;
-    Exit;
-  end;
-  // SDL accepts small textures on every platform. Padding a repeated border
-  // tile changes its drawn extent and makes linear filtering sample transparent
-  // padding between copies, especially in scaled windows and mobile previews.
-  Width := Max(Width, 1);
-  Height := Max(Height, 1);
-  ErrorCode := Direct3DDevice.CreateTexture(Width, Height, 1, 0, Format, Pool, Texture, nil);
-  if ErrorCode = LongInt($8007000E) then
-  begin
-    LogGameMessage(
-        gllWarning,
-        'graphics',
-        'Creating texture ' + IntToWideString(Width) + 'x' + IntToWideString(Height) + ' ran out of memory; evicting textures before retry'
-    );
-    EvictTextureCaches(True);
-    ErrorCode := Direct3DDevice.CreateTexture(Width, Height, 1, 0, Format, Pool, Texture, nil);
-    if ErrorCode = 0 then
-      LogGameMessage(
-          gllInfo,
-          'graphics',
-          'Created texture ' + IntToWideString(Width) + 'x' + IntToWideString(Height) + ' after texture eviction'
-      )
-    else
-    begin
-      LogGameMessage(
-          gllError,
-          'graphics',
-          'Creating texture '
-              + IntToWideString(Width)
-              + 'x'
-              + IntToWideString(Height)
-              + ' still failed after texture eviction; status='
-              + IntToWideString(ErrorCode)
-      );
-      LogMemoryUsage;
-    end;
-  end;
-  ClearTexturePixels(Texture);
-  Result := Texture;
-end;
-
-function CreateTextureFromPixels(
-    Width, Height: Integer;
-    Format: Cardinal;
-    Pixels: Pointer;
-    PitchBytes: Integer;
-    Pool: Cardinal
-): IDirect3DTexture9;
-var
-  Y: Integer;
-  Staging, Texture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
-  BytesPerPixel: Integer;
-begin
-  if Direct3DDevice = nil then
-  begin
-    Result := nil;
-    Exit;
-  end;
-  if Pool = D3DPOOL_DEFAULT then
-  begin
-    Direct3DDevice.CreateTexture(Width, Height, 1, 0, Format, D3DPOOL_SYSTEMMEM, Staging, nil);
-    Staging.LockRect(0, Locked, nil, 0);
-    BytesPerPixel := PitchBytes div Width;
-    for Y := 0 to Height - 1 do
-      System.Move(
-          Pointer(AddPointerOffset(Pixels, PitchBytes * Y))^,
-          Pointer(AddPointerOffset(Locked.Bits, Locked.Pitch * Y))^,
-          Width * BytesPerPixel
-      );
-    Staging.UnlockRect(0);
-    Direct3DDevice.CreateTexture(Width, Height, 1, 0, Format, Pool, Texture, nil);
-    Direct3DDevice.UpdateTexture(Staging, Texture);
-    Staging := nil;
-  end
-  else
-  begin
-    Direct3DDevice.CreateTexture(Width, Height, 1, 0, Format, Pool, Texture, nil);
-    Texture.LockRect(0, Locked, nil, 0);
-    BytesPerPixel := PitchBytes div Width;
-    for Y := 0 to Height - 1 do
-      System.Move(
-          Pointer(AddPointerOffset(Pixels, PitchBytes * Y))^,
-          Pointer(AddPointerOffset(Locked.Bits, Locked.Pitch * Y))^,
-          Width * BytesPerPixel
-      );
-    Texture.UnlockRect(0);
-  end;
-  Result := Texture;
-end;
-
-procedure ClearTexturePixels(Texture: IDirect3DTexture9);
-var
-  Locked: TD3DLockedRect;
-  Y: Cardinal;
-  Desc: TD3DSurfaceDesc;
-begin
-  if Texture <> nil then
-  begin
-    Texture.GetLevelDesc(0, Desc);
-    Texture.LockRect(0, Locked, nil, 0);
-    if Locked.Bits <> nil then
-      for Y := 0 to Desc.Height - 1 do
-        System.FillChar(Pointer(Pointer(Integer(Y) * Locked.Pitch + PAnsiChar(Locked.Bits)))^, Locked.Pitch, 0);
-    Texture.UnlockRect(0);
-  end;
-end;
-
-constructor TTextureGR.Create;
-begin
-  SurfaceCount := 0;
-  LastUseTick := 0;
-  ResidentBytes := 0;
+  Cache.Free;
 end;
 
 destructor TTextureGR.Destroy;
 begin
-  Clear;
+  if TextureCaches <> nil then
+    TextureCaches.Remove(Self);
+  ReleaseSurfaces;
   inherited Destroy;
 end;
 
-procedure TTextureGR.Clear;
-var
-  Index: Integer;
-begin
-  Index := 0;
-  while Index < SurfaceCount do
-  begin
-    if Surfaces[Index] <> nil then
-      Surfaces[Index] := nil;
-    Inc(Index);
-  end;
-  if ResidentBytes > 0 then
-    SubtractResidentTextureBytes(ResidentBytes);
-  ResidentBytes := 0;
-  SetLength(Surfaces, 0);
-  SurfaceCount := 0;
-  LastUseTick := 0;
-end;
-
 procedure TTextureGR.ReleaseSurfaces;
-var
-  i: Integer;
 begin
-  i := 0;
-  while i < SurfaceCount do
-  begin
-    Surfaces[i] := nil;
-    Inc(i);
-  end;
-  if ResidentBytes > 0 then
-    SubtractResidentTextureBytes(ResidentBytes);
+  Surfaces := nil;
+  Dec(ResidentTextureBytes, ResidentBytes);
   ResidentBytes := 0;
   LastUseTick := 0;
 end;
 
-function TTextureGR.GetSurface(Index: Integer): IDirect3DTexture9;
+procedure ReleaseAllTextureSurfaces;
+var
+  I: Integer;
 begin
-  Result := nil;
-  if (Index < 0) or (Index >= SurfaceCount) then
+  if TextureCaches <> nil then
+    for I := 0 to TextureCaches.Count - 1 do
+      TTextureGR(TextureCaches[I]).ReleaseSurfaces;
+end;
+
+procedure EvictTextureCaches(Force: Boolean);
+var
+  I: Integer;
+  Cache: TTextureGR;
+  NowTick: Cardinal;
+begin
+  if (TextureCaches = nil) or (GameRenderer = nil) then
     Exit;
+  if not Force and (ResidentTextureBytes < 256 * 1024 * 1024) and (TextureCacheLimit > 20 * 1024 * 1024) then
+    Exit;
+  NowTick := GameTickCount;
+  if not Force and (NowTick - LastTextureEvictionTick < 10) then
+    Exit;
+  LastTextureEvictionTick := NowTick;
+  for I := 0 to TextureCaches.Count - 1 do
+  begin
+    Cache := TTextureGR(TextureCaches[I]);
+    if NowTick - Cache.LastUseTick > Cardinal(TextureIdleSeconds * 1000) then
+      Cache.ReleaseSurfaces;
+  end;
+  if (TextureCacheLimit > 30 * 1024 * 1024) and (TextureIdleSeconds < 120) then
+    Inc(TextureIdleSeconds, 10);
+  if ((ResidentTextureBytes > 256 * 1024 * 1024) or (TextureCacheLimit < 20 * 1024 * 1024)) and (TextureIdleSeconds > 20) then
+    Dec(TextureIdleSeconds, 10);
+end;
+
+function GR_CreateTexture(Width, Height: Integer; Format: TGamePixelFormat): IGameImage;
+begin
+  if GameRenderer = nil then
+    Exit(nil);
+  Result := GameRenderer.CreateTexture(Max(1, Width), Max(1, Height), Format);
+end;
+
+function RowBytes(Width: Integer; Format: TGamePixelFormat): Integer; inline;
+begin
+  if Format = pfRGB565 then
+    Result := 2 * Width
+  else
+    Result := 4 * Width;
+end;
+
+function CreateTextureFromPixels(Width, Height: Integer; Format: TGamePixelFormat; Pixels: Pointer; PitchBytes: Integer): IGameImage;
+var
+  Y, Bytes: Integer;
+  Locked: TGamePixels;
+begin
+  Result := GR_CreateTexture(Width, Height, Format);
+  if Result = nil then
+    Exit;
+  Bytes := RowBytes(Width, Format);
+  Result.Lock(Locked);
+  try
+    for Y := 0 to Height - 1 do
+      Move((PByte(Pixels) + Y * PitchBytes)^, (PByte(Locked.Bits) + Y * Locked.Pitch)^, Bytes);
+  finally
+    Result.Unlock;
+  end;
+end;
+
+function TTextureGR.GetSurface(Index: Integer): IGameImage;
+begin
+  if (Index < 0) or (Index >= Length(Surfaces)) then
+    Exit(nil);
   LastUseTick := GameTickCount;
   Result := Surfaces[Index];
 end;
 
-procedure TTextureGR.SetSurface(Value: IDirect3DTexture9; Index: Integer);
-var
-  i: Integer;
-  ByteCount: Cardinal;
+function TextureBytes(const Texture: IGameImage): Cardinal;
 begin
-  if (Index < 0) or (Index = SurfaceCount) then
-  begin
-    Index := SurfaceCount;
-    Inc(SurfaceCount);
-    SetLength(Surfaces, SurfaceCount);
-  end
-  else if Index > SurfaceCount then
-  begin
-    i := SurfaceCount;
-    SurfaceCount := Index + 1;
-    SetLength(Surfaces, SurfaceCount);
-    while i < SurfaceCount do
-    begin
-      Surfaces[i] := nil;
-      Inc(i);
-    end;
-  end;
-  if Surfaces[Index] <> nil then
-  begin
-    ByteCount := GetTextureByteSize(Surfaces[Index]);
-    if ByteCount > 0 then
-    begin
-      Dec(ResidentBytes, ByteCount);
-      SubtractResidentTextureBytes(ByteCount);
-    end;
-  end;
-  ByteCount := GetTextureByteSize(Value);
-  Inc(ResidentBytes, ByteCount);
-  AddResidentTextureBytes(ByteCount);
-  Surfaces[Index] := nil;
+  if Texture = nil then
+    Exit(0);
+  Result := Texture.Pitch * Texture.Height;
+end;
+
+procedure TTextureGR.SetSurface(const Value: IGameImage; Index: Integer);
+begin
+  if Index < 0 then
+    Index := Length(Surfaces);
+  if Index >= Length(Surfaces) then
+    SetLength(Surfaces, Index + 1);
+  Dec(ResidentTextureBytes, ResidentBytes);
+  Dec(ResidentBytes, TextureBytes(Surfaces[Index]));
   Surfaces[Index] := Value;
+  Inc(ResidentBytes, TextureBytes(Value));
+  Inc(ResidentTextureBytes, ResidentBytes);
+  LastUseTick := GameTickCount;
+end;
+
+function ScreenVertex(X, Y: Single; Color: Cardinal; U, V: Single): TScreenVertexGR;
+begin
+  Result.X := X;
+  Result.Y := Y;
+  Result.Color := Color;
+  Result.U := U;
+  Result.V := V;
 end;
 
 procedure QueueDrawPoint(X, Y: Integer; Color: Cardinal; Alpha: Integer);
-var
-  Index: Integer;
 begin
   if Alpha = 0 then
     Exit;
-  if PendingPointCount >= PendingPointCapacity then
-  begin
-    Inc(PendingPointCapacity, 256);
-    SetLength(PendingPoints, PendingPointCapacity);
-  end;
-  Index := PendingPointCount;
+  if PendingPointCount = Length(PendingPoints) then
+    SetLength(PendingPoints, Max(1024, PendingPointCount * 2));
+  PendingPoints[PendingPointCount] := ScreenVertex(X, Y, ColorWithAlpha(Color, Alpha));
   Inc(PendingPointCount);
-  PendingPoints[Index].Color := ColorWithAlpha(Color, Alpha);
-  PendingPoints[Index].X := X;
-  PendingPoints[Index].Y := Y;
-  PendingPoints[Index].Z := 1;
-  PendingPoints[Index].RHW := 1;
-  PendingPoints[Index].U := 0;
-  PendingPoints[Index].V := 0;
 end;
 
 procedure FlushDrawPoints(ClipRect: PRect);
-var
-  OldClip: TRect;
 begin
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
-  Direct3DDevice.DrawPrimitiveUP(D3DPT_POINTLIST, PendingPointCount, @PendingPoints[0], SizeOf(TScreenVertexGR));
+  if PendingPointCount = 0 then
+    Exit;
+  GameRenderer.Draw(gpPoints, Slice(PendingPoints, PendingPointCount), ClipRect);
   PendingPointCount := 0;
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
 end;
 
 procedure DrawAlphaLine(X1, Y1, X2, Y2: Integer; Color: Cardinal; Alpha: Integer; ClipRect: PRect);
@@ -537,240 +312,79 @@ begin
 end;
 
 procedure DrawGradientLine(X1, Y1: Integer; Color1: Cardinal; X2, Y2: Integer; Color2: Cardinal; ClipRect: PRect);
-var
-  OldClip: TRect;
 begin
-  DrawVertices[0].Color := Color1;
-  DrawVertices[0].X := X1;
-  DrawVertices[0].Y := Y1;
-  DrawVertices[1].Color := Color2;
-  DrawVertices[1].X := X2;
-  DrawVertices[1].Y := Y2;
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
-  Direct3DDevice.DrawPrimitiveUP(D3DPT_LINESTRIP, 1, @DrawVertices, SizeOf(TScreenVertexGR));
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
+  GameRenderer.Draw(gpLineStrip, [ScreenVertex(X1, Y1, Color1), ScreenVertex(X2, Y2, Color2)], ClipRect);
 end;
 
-procedure DrawAntialiasedLineDX(StartX, StartY, FinishX, FinishY: Integer; Color: Cardinal; Alpha: Integer; UnusedClipRect: PRect);
+procedure DrawSmoothLine(X1, Y1, X2, Y2: Integer; Color: Cardinal; Alpha, Phase: Integer; ClipRect: PRect);
 var
-  Slope, DX, DY, Gap, EndX, EndY, InterY, Coverage1, Coverage2: Double;
-  X, FirstX, LastX, FirstY, LastY: Integer;
   Steep: Boolean;
-  Temp, X1, Y1, X2, Y2: Double;
+  X, Y, Temp: Integer;
+  Slope, InterY, Fraction, Weight: Double;
 
-  function LineFractionDX(Value: Double): Double;
+  procedure Swap(var A, B: Integer);
   begin
-    Result := Value - Floor(Value);
+    Temp := A;
+    A := B;
+    B := Temp;
+  end;
+
+  procedure Plot(Row: Integer; Coverage: Double);
+  begin
+    if Steep then
+      QueueDrawPoint(Row, X, Color, Ceil(Alpha * Coverage))
+    else
+      QueueDrawPoint(X, Row, Color, Ceil(Alpha * Coverage));
   end;
 
 begin
-  X1 := StartX;
-  Y1 := StartY;
-  X2 := FinishX;
-  Y2 := FinishY;
-  DX := X2 - X1;
-  DY := Y2 - Y1;
-  if (DX = 0) and (DY = 0) then
+  if (X1 = X2) and (Y1 = Y2) then
     Exit;
-  if Abs(DX) > Abs(DY) then
-    Steep := False
-  else
+  Steep := Abs(X2 - X1) <= Abs(Y2 - Y1);
+  if Steep then
   begin
-    Steep := True;
-    Temp := X1;
-    X1 := Y1;
-    Y1 := Temp;
-    Temp := X2;
-    X2 := Y2;
-    Y2 := Temp;
-    Temp := DX;
-    DX := DY;
-    DY := Temp;
+    Swap(X1, Y1);
+    Swap(X2, Y2);
   end;
   if X1 > X2 then
   begin
-    Temp := X1;
-    X1 := X2;
-    X2 := Temp;
-    Temp := Y1;
-    Y1 := Y2;
-    Y2 := Temp;
-    DX := X2 - X1;
-    DY := Y2 - Y1;
+    Swap(X1, X2);
+    Swap(Y1, Y2);
   end;
-  Slope := DY / DX;
-  EndX := Floor(X1 + 0.5);
-  EndY := Y1 + (EndX - X1) * Slope;
-  Gap := 1 - LineFractionDX(X1 + 0.5);
-  FirstX := Floor(X1 + 0.5);
-  FirstY := Floor(EndY);
-  Coverage1 := (1 - LineFractionDX(EndY)) * Gap;
-  Coverage2 := LineFractionDX(EndY) * Gap;
-  if Steep then
+  // Integer endpoints have half coverage. Interpolate along the major axis
+  // and share each step between its two nearest pixels.
+  Slope := (Y2 - Y1) / (X2 - X1);
+  InterY := Y1;
+  for X := X1 to X2 do
   begin
-    QueueDrawPoint(FirstY, FirstX, Color, Ceil(Alpha * Coverage1));
-    QueueDrawPoint(FirstY + 1, FirstX, Color, Ceil(Alpha * Coverage2));
-  end
-  else
-  begin
-    QueueDrawPoint(FirstX, FirstY, Color, Ceil(Alpha * Coverage1));
-    QueueDrawPoint(FirstX, FirstY + 1, Color, Ceil(Alpha * Coverage2));
-  end;
-  X := FirstX + 1;
-  InterY := EndY + Slope;
-  EndX := Floor(X2 + 0.5);
-  EndY := Y2 + (EndX - X2) * Slope;
-  Gap := 1 - LineFractionDX(X2 - 0.5);
-  LastX := Floor(X2 + 0.5);
-  LastY := Floor(EndY);
-  while LastX - 1 >= X do
-  begin
-    Coverage1 := 1 - LineFractionDX(InterY);
-    Coverage2 := LineFractionDX(InterY);
-    if Steep then
+    if Phase >= 0 then
     begin
-      QueueDrawPoint(Floor(InterY), X, Color, Ceil(Alpha * Coverage1));
-      QueueDrawPoint(Floor(InterY) + 1, X, Color, Ceil(Alpha * Coverage2));
-    end
-    else
-    begin
-      QueueDrawPoint(X, Floor(InterY), Color, Ceil(Alpha * Coverage1));
-      QueueDrawPoint(X, Floor(InterY) + 1, Color, Ceil(Alpha * Coverage2));
+      Alpha := LineAlphaTable[Phase];
+      Phase := (Phase + 20) mod 360;
     end;
+    if X = X2 then
+      InterY := Y2;
+    Y := Floor(InterY);
+    Fraction := InterY - Y;
+    if (X = X1) or (X = X2) then
+      Weight := 0.5
+    else
+      Weight := 1;
+    Plot(Y, (1 - Fraction) * Weight);
+    Plot(Y + 1, Fraction * Weight);
     InterY := InterY + Slope;
-    Inc(X);
   end;
-  Coverage1 := (1 - LineFractionDX(EndY)) * Gap;
-  Coverage2 := LineFractionDX(EndY) * Gap;
-  if Steep then
-  begin
-    QueueDrawPoint(LastY, LastX, Color, Ceil(Alpha * Coverage1));
-    QueueDrawPoint(LastY + 1, LastX, Color, Ceil(Alpha * Coverage2));
-  end
-  else
-  begin
-    QueueDrawPoint(LastX, LastY, Color, Ceil(Alpha * Coverage1));
-    QueueDrawPoint(LastX, LastY + 1, Color, Ceil(Alpha * Coverage2));
-  end;
-  FlushDrawPoints(nil);
+  FlushDrawPoints(ClipRect);
 end;
 
-procedure DrawAnimatedLineDX(StartX, StartY, FinishX, FinishY: Integer; Color: Cardinal; Phase: Integer; UnusedClipRect: PRect);
-var
-  Slope, DX, DY, Gap, EndX, EndY, InterY, Coverage1, Coverage2: Double;
-  X, FirstX, LastX, FirstY, LastY: Integer;
-  Steep: Boolean;
-  Temp, X1, Y1, X2, Y2: Double;
-
-  function AnimatedLineFractionDX(Value: Double): Double;
-  begin
-    Result := Value - Floor(Value);
-  end;
-
-  procedure AdvanceLinePhase;
-  begin
-    Inc(Phase, 20);
-    if Phase >= 360 then
-      Dec(Phase, 360);
-  end;
-
+procedure DrawAntialiasedLineDX(StartX, StartY, FinishX, FinishY: Integer; Color: Cardinal; Alpha: Integer; ClipRect: PRect);
 begin
-  X1 := StartX;
-  Y1 := StartY;
-  X2 := FinishX;
-  Y2 := FinishY;
-  DX := X2 - X1;
-  DY := Y2 - Y1;
-  if (DX = 0) and (DY = 0) then
-    Exit;
-  if Abs(DX) > Abs(DY) then
-    Steep := False
-  else
-  begin
-    Steep := True;
-    Temp := X1;
-    X1 := Y1;
-    Y1 := Temp;
-    Temp := X2;
-    X2 := Y2;
-    Y2 := Temp;
-    Temp := DX;
-    DX := DY;
-    DY := Temp;
-  end;
-  if X1 > X2 then
-  begin
-    Temp := X1;
-    X1 := X2;
-    X2 := Temp;
-    Temp := Y1;
-    Y1 := Y2;
-    Y2 := Temp;
-    DX := X2 - X1;
-    DY := Y2 - Y1;
-  end;
-  Slope := DY / DX;
-  EndX := Floor(X1 + 0.5);
-  EndY := Y1 + (EndX - X1) * Slope;
-  Gap := 1 - AnimatedLineFractionDX(X1 + 0.5);
-  FirstX := Floor(X1 + 0.5);
-  FirstY := Floor(EndY);
-  Coverage1 := (1 - AnimatedLineFractionDX(EndY)) * Gap;
-  Coverage2 := AnimatedLineFractionDX(EndY) * Gap;
-  if Steep then
-  begin
-    QueueDrawPoint(FirstY, FirstX, Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-    QueueDrawPoint(FirstY + 1, FirstX, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-  end
-  else
-  begin
-    QueueDrawPoint(FirstX, FirstY, Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-    QueueDrawPoint(FirstX, FirstY + 1, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-  end;
-  AdvanceLinePhase;
-  X := FirstX + 1;
-  InterY := EndY + Slope;
-  EndX := Floor(X2 + 0.5);
-  EndY := Y2 + (EndX - X2) * Slope;
-  Gap := 1 - AnimatedLineFractionDX(X2 - 0.5);
-  LastX := Floor(X2 + 0.5);
-  LastY := Floor(EndY);
-  while LastX - 1 >= X do
-  begin
-    Coverage1 := 1 - AnimatedLineFractionDX(InterY);
-    Coverage2 := AnimatedLineFractionDX(InterY);
-    if Steep then
-    begin
-      QueueDrawPoint(Floor(InterY), X, Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-      QueueDrawPoint(Floor(InterY) + 1, X, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-    end
-    else
-    begin
-      QueueDrawPoint(X, Floor(InterY), Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-      QueueDrawPoint(X, Floor(InterY) + 1, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-    end;
-    AdvanceLinePhase;
-    InterY := InterY + Slope;
-    Inc(X);
-  end;
-  Coverage1 := (1 - AnimatedLineFractionDX(EndY)) * Gap;
-  Coverage2 := AnimatedLineFractionDX(EndY) * Gap;
-  if Steep then
-  begin
-    QueueDrawPoint(LastY, LastX, Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-    QueueDrawPoint(LastY + 1, LastX, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-  end
-  else
-  begin
-    QueueDrawPoint(LastX, LastY, Color, Ceil(LineAlphaTable[Phase] * Coverage1));
-    QueueDrawPoint(LastX, LastY + 1, Color, Ceil(LineAlphaTable[Phase] * Coverage2));
-  end;
-  FlushDrawPoints(nil);
+  DrawSmoothLine(StartX, StartY, FinishX, FinishY, Color, Alpha, -1, ClipRect);
+end;
+
+procedure DrawAnimatedLineDX(StartX, StartY, FinishX, FinishY: Integer; Color: Cardinal; Phase: Integer; ClipRect: PRect);
+begin
+  DrawSmoothLine(StartX, StartY, FinishX, FinishY, Color, 0, Phase, ClipRect);
 end;
 
 procedure DrawColoredTriangle(
@@ -784,61 +398,30 @@ procedure DrawColoredTriangle(
     ClipRect: PRect
 );
 var
-  OldClip: TRect;
+  A, B, C: TScreenVertexGR;
 begin
-  DrawVertices[0].Color := Color1;
-  DrawVertices[0].X := X1;
-  DrawVertices[0].Y := Y1;
-  DrawVertices[1].Color := Color2;
-  DrawVertices[1].X := X2;
-  DrawVertices[1].Y := Y2;
-  DrawVertices[2].Color := Color3;
-  DrawVertices[2].X := X3;
-  DrawVertices[2].Y := Y3;
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
-  // Native $8510D3/$851102 set state 8 to 2/3: wireframe/solid fill.
-  if not Filled then
-    Direct3DDevice.SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
-  Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, @DrawVertices, SizeOf(TScreenVertexGR));
-  Direct3DDevice.SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
+  A := ScreenVertex(X1, Y1, Color1);
+  B := ScreenVertex(X2, Y2, Color2);
+  C := ScreenVertex(X3, Y3, Color3);
+  if Filled then
+    GameRenderer.Draw(gpTriangles, [A, B, C], ClipRect)
+  else
+    GameRenderer.Draw(gpLineStrip, [A, B, C, A], ClipRect);
 end;
 
 procedure DrawColoredRect(X, Y, Width, Height: Integer; Color: Cardinal; Alpha: Integer; Filled: Boolean; ClipRect: PRect);
 var
-  OldClip: TRect;
+  A, B, C, D: TScreenVertexGR;
 begin
-  DrawVertices[0].Color := ColorWithAlpha(Color, Alpha);
-  DrawVertices[0].X := X - 0.5;
-  DrawVertices[0].Y := Y - 0.5;
-  DrawVertices[1].Color := DrawVertices[0].Color;
-  DrawVertices[1].X := X + Width - 0.5;
-  DrawVertices[1].Y := Y - 0.5;
-  DrawVertices[2].Color := DrawVertices[0].Color;
-  DrawVertices[2].X := X + Width - 0.5;
-  DrawVertices[2].Y := Y + Height - 0.5;
-  DrawVertices[3].Color := DrawVertices[0].Color;
-  DrawVertices[3].X := X - 0.5;
-  DrawVertices[3].Y := Y + Height - 0.5;
-  DrawVertices[4].Color := DrawVertices[0].Color;
-  DrawVertices[4].X := X - 0.5;
-  DrawVertices[4].Y := Y - 0.5;
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
+  Color := ColorWithAlpha(Color, Alpha);
+  A := ScreenVertex(X - 0.5, Y - 0.5, Color);
+  B := ScreenVertex(X + Width - 0.5, Y - 0.5, Color);
+  C := ScreenVertex(X + Width - 0.5, Y + Height - 0.5, Color);
+  D := ScreenVertex(X - 0.5, Y + Height - 0.5, Color);
   if Filled then
-    Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 4, @DrawVertices, SizeOf(TScreenVertexGR))
+    GameRenderer.Draw(gpQuad, [A, B, C, D], ClipRect)
   else
-    Direct3DDevice.DrawPrimitiveUP(D3DPT_LINESTRIP, 4, @DrawVertices, SizeOf(TScreenVertexGR));
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
+    GameRenderer.Draw(gpLineStrip, [A, B, C, D, A], ClipRect);
 end;
 
 procedure DrawAntialiasedCircle(X, Y, Radius: Integer; Color: Cardinal; Alpha: Integer; ClipRect: PRect);
@@ -893,136 +476,75 @@ end;
 
 procedure DrawCircle(X, Y, Radius: Integer; Color: Cardinal; Alpha, Mode: Integer; ClipRect: PRect);
 var
-  Index: Integer;
-  Vertices: array[0..4] of TScreenVertexGR;
-  OldClip: TRect;
+  I, Base, CX, CY: Integer;
+  Triangles: array[0..360 * 3 - 1] of TScreenVertexGR;
 begin
-  Index := 0;
-  repeat
-    Vertices[Index].Color := ColorWithAlpha(Color, Alpha);
-    Vertices[Index].X := X;
-    Vertices[Index].Y := Y;
-    Vertices[Index].Z := 1;
-    Vertices[Index].RHW := 1;
-    Inc(Index);
-  until Index = 5;
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
   if Mode = 0 then
-    DrawAntialiasedCircle(X, Y, Radius, Color, Alpha, ClipRect)
-  else if Mode = 1 then
   begin
-    Index := 0;
-    repeat
-      Vertices[0].X := Radius * CircleCos[Index] + X;
-      Vertices[0].Y := Radius * CircleSin[Index] + Y;
-      Vertices[1].X := Radius * CircleCos[Index + 1] + X;
-      Vertices[1].Y := Radius * CircleSin[Index + 1] + Y;
-      Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, @Vertices, SizeOf(TScreenVertexGR));
-      Inc(Index);
-    until Index = 360;
-  end
-  else if Mode = 2 then
-  begin
-    Index := 0;
-    repeat
-      Vertices[1].X := X + Trunc(Radius * CircleCos[Index + 1]);
-      Vertices[1].Y := Y + Trunc(Radius * CircleSin[Index + 1]);
-      Vertices[2].X := X + Trunc(Radius * CircleCos[Index]);
-      Vertices[2].Y := Y + Trunc(Radius * CircleSin[Index]);
-      if Index < 90 then
-      begin
-        Vertices[0].X := X + Radius;
-        Vertices[0].Y := Y + Radius;
-      end
-      else if Index < 180 then
-      begin
-        Vertices[0].X := X - Radius;
-        Vertices[0].Y := Y + Radius;
-      end
-      else if Index < 270 then
-      begin
-        Vertices[0].X := X - Radius;
-        Vertices[0].Y := Y - Radius;
-      end
-      else
-      begin
-        Vertices[0].X := X + Radius;
-        Vertices[0].Y := Y - Radius;
-      end;
-      Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, @Vertices, SizeOf(TScreenVertexGR));
-      Inc(Index);
-    until Index = 360;
+    DrawAntialiasedCircle(X, Y, Radius, Color, Alpha, ClipRect);
+    Exit;
   end;
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
+  if not (Mode in [1, 2]) then
+    Exit;
+  Color := ColorWithAlpha(Color, Alpha);
+  for I := 0 to 359 do
+  begin
+    Base := I * 3;
+    if Mode = 1 then
+    begin
+      Triangles[Base] := ScreenVertex(X + Radius * CircleCos[I], Y + Radius * CircleSin[I], Color);
+      Triangles[Base + 1] := ScreenVertex(X + Radius * CircleCos[I + 1], Y + Radius * CircleSin[I + 1], Color);
+      Triangles[Base + 2] := ScreenVertex(X, Y, Color);
+    end
+    else
+    begin
+      // Outside fill fans out from the bounding square's four corners.
+      if (I < 90) or (I >= 270) then
+        CX := X + Radius
+      else
+        CX := X - Radius;
+      if I < 180 then
+        CY := Y + Radius
+      else
+        CY := Y - Radius;
+      Triangles[Base] := ScreenVertex(CX, CY, Color);
+      Triangles[Base + 1] := ScreenVertex(X + Trunc(Radius * CircleCos[I + 1]), Y + Trunc(Radius * CircleSin[I + 1]), Color);
+      Triangles[Base + 2] := ScreenVertex(X + Trunc(Radius * CircleCos[I]), Y + Trunc(Radius * CircleSin[I]), Color);
+    end;
+  end;
+  GameRenderer.Draw(gpTriangles, Triangles, ClipRect);
 end;
 
-procedure DrawTexture(
-    Texture: IDirect3DTexture9;
-    X, Y, Alpha: Integer;
-    Color: Cardinal;
-    ClipRect: PRect;
-    UsePreparedVertices, MirrorHorizontal: Boolean
-);
+procedure DrawTexture(Texture: IGameImage; X, Y, Alpha: Integer; Color: Cardinal; ClipRect: PRect; MirrorHorizontal: Boolean);
 begin
-  DrawTextureSized(Texture, X, Y, 0, 0, Alpha, Color, ClipRect, UsePreparedVertices, MirrorHorizontal);
+  DrawTextureSized(Texture, X, Y, 0, 0, Alpha, Color, ClipRect, MirrorHorizontal);
 end;
 
 procedure DrawTextureSized(
-    Texture: IDirect3DTexture9;
+    Texture: IGameImage;
     X, Y, Width, Height, Alpha: Integer;
     Color: Cardinal;
     ClipRect: PRect;
-    UsePreparedVertices, MirrorHorizontal: Boolean
+    MirrorHorizontal: Boolean
 );
 var
-  Desc: TD3DSurfaceDesc;
-  OldClip: TRect;
+  Quad: array[0..3] of TScreenVertexGR;
+  LeftU, RightU: Single;
 begin
   if Texture = nil then
     Exit;
-  if not UsePreparedVertices then
-  begin
-    Texture.GetLevelDesc(0, Desc);
-    if Width = 0 then
-      Width := Desc.Width;
-    if Height = 0 then
-      Height := Desc.Height;
-    DrawVertices[0].Color := ColorWithAlpha(Color, Alpha);
-    DrawVertices[0].X := X - 0.5;
-    DrawVertices[0].Y := Y - 0.5;
-    DrawVertices[0].U := Integer(MirrorHorizontal);
-    DrawVertices[0].V := 0;
-    DrawVertices[1].Color := DrawVertices[0].Color;
-    DrawVertices[1].X := X + Width - 0.5;
-    DrawVertices[1].Y := Y - 0.5;
-    DrawVertices[1].U := 1 - Integer(MirrorHorizontal);
-    DrawVertices[1].V := 0;
-    DrawVertices[2].Color := DrawVertices[0].Color;
-    DrawVertices[2].X := X + Width - 0.5;
-    DrawVertices[2].Y := Y + Height - 0.5;
-    DrawVertices[2].U := 1 - Integer(MirrorHorizontal);
-    DrawVertices[2].V := 1;
-    DrawVertices[3].Color := DrawVertices[0].Color;
-    DrawVertices[3].X := X - 0.5;
-    DrawVertices[3].Y := Y + Height - 0.5;
-    DrawVertices[3].U := Integer(MirrorHorizontal);
-    DrawVertices[3].V := 1;
-  end;
-  if ClipRect <> nil then
-  begin
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(ClipRect);
-  end;
-  Direct3DDevice.SetTexture(0, Texture);
-  Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @DrawVertices, SizeOf(TScreenVertexGR));
-  Direct3DDevice.SetTexture(0, nil);
-  if ClipRect <> nil then
-    Direct3DDevice.SetScissorRect(@OldClip);
+  if Width = 0 then
+    Width := Texture.Width;
+  if Height = 0 then
+    Height := Texture.Height;
+  Color := ColorWithAlpha(Color, Alpha);
+  LeftU := Ord(MirrorHorizontal);
+  RightU := 1 - LeftU;
+  Quad[0] := ScreenVertex(X - 0.5, Y - 0.5, Color, LeftU, 0);
+  Quad[1] := ScreenVertex(X + Width - 0.5, Y - 0.5, Color, RightU, 0);
+  Quad[2] := ScreenVertex(X + Width - 0.5, Y + Height - 0.5, Color, RightU, 1);
+  Quad[3] := ScreenVertex(X - 0.5, Y + Height - 0.5, Color, LeftU, 1);
+  GameRenderer.Draw(gpQuad, Quad, ClipRect, Texture);
 end;
 
 function Color565ToArgb(Color: Cardinal): Cardinal;
@@ -1035,41 +557,8 @@ begin
   Result := (Color and $FFFFFF) or ((Alpha and $FF) shl 24);
 end;
 
-function GetTextureByteSize(Texture: IDirect3DTexture9): Cardinal;
-var
-  ByteCount: Cardinal;
-  Desc: TD3DSurfaceDesc;
-begin
-  ByteCount := 0;
-  if Texture <> nil then
-  begin
-    Texture.GetLevelDesc(0, Desc);
-    if (Desc.Format = D3DFMT_A8R8G8B8) or (Desc.Format = D3DFMT_A8R8G8B8) then
-      ByteCount := 4
-    else if Desc.Format = D3DFMT_R8G8B8 then
-      ByteCount := 3
-    else if Desc.Format = D3DFMT_R5G6B5 then
-      ByteCount := 2
-    else if Desc.Format = D3DFMT_A8 then
-      ByteCount := 1;
-    ByteCount := Desc.Width * Desc.Height * ByteCount;
-  end;
-  Result := ByteCount;
-end;
-
-procedure AddResidentTextureBytes(ByteCount: Cardinal);
-begin
-  Inc(ResidentTextureBytes, ByteCount);
-end;
-
-procedure SubtractResidentTextureBytes(ByteCount: Cardinal);
-begin
-  if ResidentTextureBytes > ByteCount then
-  begin
-    Dec(ResidentTextureBytes, ByteCount);
-    Exit;
-  end;
-  ResidentTextureBytes := 0;
-end;
+finalization
+  TextureCaches.Free;
+  TextureCaches := nil;
 
 end.

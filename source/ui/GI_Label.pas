@@ -107,7 +107,7 @@ uses
   Math,
   SysUtils,
   GlobalsV,
-  Direct3D9;
+  GameGraphics;
 
 constructor TLabelGI.Create(Owner: TObjectGI);
 begin
@@ -746,7 +746,7 @@ var
   Y: Integer;
   Lines: TStringsEC;
   Color: Cardinal;
-  Texture: IDirect3DTexture9;
+  Texture: IGameImage;
   Bounds: TRect;
 
   procedure SwitchLabelDrawFont(FontName: WideString); { Nested Draw helper; caller removes the parent-frame argument. }
@@ -814,52 +814,15 @@ begin
               255,
               Color565ToArgb(TextShadowColor),
               @ClipRect,
-              False,
               False
           );
         if TextBorderWidth > 0 then
         begin
           Color := Color565ToArgb(TextBorderColor);
-          DrawTexture(
-              Texture,
-              AbsolutePosition.X - TextBorderWidth,
-              AbsolutePosition.Y - TextBorderWidth,
-              255,
-              Color,
-              @ClipRect,
-              False,
-              False
-          );
-          DrawTexture(
-              Texture,
-              AbsolutePosition.X + TextBorderWidth,
-              AbsolutePosition.Y - TextBorderWidth,
-              255,
-              Color,
-              @ClipRect,
-              False,
-              False
-          );
-          DrawTexture(
-              Texture,
-              AbsolutePosition.X - TextBorderWidth,
-              AbsolutePosition.Y + TextBorderWidth,
-              255,
-              Color,
-              @ClipRect,
-              False,
-              False
-          );
-          DrawTexture(
-              Texture,
-              AbsolutePosition.X + TextBorderWidth,
-              AbsolutePosition.Y + TextBorderWidth,
-              255,
-              Color,
-              @ClipRect,
-              False,
-              False
-          );
+          DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
+          DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
+          DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
+          DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
         end;
         Texture := TextTexture.GetSurface(0);
         if Texture = nil then
@@ -880,7 +843,7 @@ begin
           RemoveUnusedEmbeddedControls(Font);
           TextTexture.SetSurface(Texture, 0);
         end;
-        DrawTexture(Texture, AbsolutePosition.X, AbsolutePosition.Y, 255, RgbWhite, @ClipRect, False, False);
+        DrawTexture(Texture, AbsolutePosition.X, AbsolutePosition.Y, 255, RgbWhite, @ClipRect, False);
         if BorderEnabled then
         begin
           Color := Color565ToArgb(BorderLightColor);

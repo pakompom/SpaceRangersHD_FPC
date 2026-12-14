@@ -386,8 +386,6 @@ var
 
   MessageLoopStack: TList = nil;
 
-  IgnoreWarpMouseMove: Boolean = False;
-
   LastMousePosition: TPoint;
 
 procedure PushMessageLoop(Loop: TMessageLoopGI);
@@ -2391,36 +2389,14 @@ var
   MoveStep: Integer;
   BreakAfterDoubleClick: Boolean;
   Stage, Index: Integer;
-  NewOffset: TPoint;
   DX, DY, Scale: Double;
   TouchControl: TObjectGI;
 
-  procedure ConvertMousePointToViewport; { Nested ProcessWindowMessage helper; scales or offsets its captured mouse point. }
-  begin
-    if AlternateViewportEnabled then
-      if ScaleViewportToWindow then
-      begin
-        Point.X := Point.X * GameScreenWidth div PresentationWidth;
-        Point.Y := Point.Y * GameScreenHeight div PresentationHeight;
-      end
-      else
-      begin
-        Dec(Point.X, ViewportOffset.X);
-        Dec(Point.Y, ViewportOffset.Y);
-      end;
-  end;
-
   procedure GetViewportPan(out DX, DY: Double);
   begin
+    // GameWindow delivers points and deltas in the logical layout.
     DX := SmallInt(WParam) / 64;
     DY := SmallInt(WParam shr 16) / 64;
-    // SDL and GameTouch supply presentation pixels. Match the point conversion
-    // while keeping fractional movement; translation never changes a vector.
-    if AlternateViewportEnabled and ScaleViewportToWindow then
-    begin
-      DX := DX * GameScreenWidth / PresentationWidth;
-      DY := DY * GameScreenHeight / PresentationHeight;
-    end;
   end;
 
   procedure ProcessViewportPan(Anchor: TPoint);
@@ -2449,7 +2425,6 @@ begin
       TouchPressConsumed := False;
       TouchPinchAllowed := False;
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-      ConvertMousePointToViewport;
       TouchAnchor := Point;
       TouchPosition := Point;
       if WParam = MK_LBUTTON then
@@ -2472,7 +2447,6 @@ begin
       // GameTouch sends the threshold-crossing move before DRAG_BEGIN,
       // which carries the original contact point for hit testing.
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-      ConvertMousePointToViewport;
       TouchPosition := Point;
       if TouchPressControl <> nil then
       begin
@@ -2493,7 +2467,6 @@ begin
     else if Message = WM_GAME_TOUCH_DRAG_BEGIN then
     begin
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-      ConvertMousePointToViewport;
       TouchButton := WParam;
       TouchAnchor := Point;
       TouchScrollControl := nil;
@@ -2562,7 +2535,6 @@ begin
       if TouchDragKind = tdDeferred then
       begin
         Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-        ConvertMousePointToViewport;
         if not DeferTouchDrag(Point) then
         begin
           CancelPointerInput;
@@ -2591,14 +2563,12 @@ begin
       // Cancel the control, without discarding the recognizer's finger state.
       CancelPointerInput;
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-      ConvertMousePointToViewport;
       // Hover mode has no touch-down notification or button capture.
       TouchPinchAllowed := (GamePointerInputIsTouchHover or CanPanGesture(TouchAnchor)) and CanPanGesture(Point);
     end
     else if Message = WM_GAME_PAN then
     begin
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-      ConvertMousePointToViewport;
       ProcessViewportPan(Point);
     end
     else if Message = WM_GAME_PINCH then
@@ -2606,7 +2576,6 @@ begin
       if TouchPinchAllowed then
       begin
         Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
-        ConvertMousePointToViewport;
         ProcessPinchGesture(WParam / 65536.0, Point);
       end;
     end
@@ -2622,40 +2591,7 @@ begin
       Point.Y := SmallInt(LParam shr 16);
       LastMousePosition.X := Point.X;
       LastMousePosition.Y := Point.Y;
-      if IgnoreWarpMouseMove then
-      begin
-        IgnoreWarpMouseMove := False;
-        Exit;
-      end;
-      if not ScaleViewportToWindow then
-      begin
-        Stage := 1;
-        NewOffset.X := ViewportOffset.X + ((PresentationWidth shr 1) - Point.X);
-        NewOffset.Y := ViewportOffset.Y + ((PresentationHeight shr 1) - Point.Y);
-        if NewOffset.X > 0 then
-          NewOffset.X := 0;
-        if NewOffset.Y > 0 then
-          NewOffset.Y := 0;
-        if GameScreenWidth + NewOffset.X < PresentationWidth then
-          NewOffset.X := -(GameScreenWidth - PresentationWidth);
-        if GameScreenHeight + NewOffset.Y < PresentationHeight then
-          NewOffset.Y := -(GameScreenHeight - PresentationHeight);
-        if ViewportOffset.X <> NewOffset.X then
-          Point.X := PresentationWidth shr 1;
-        if ViewportOffset.Y <> NewOffset.Y then
-          Point.Y := PresentationHeight shr 1;
-        Stage := 2;
-        if (ViewportOffset.X <> NewOffset.X) or (ViewportOffset.Y <> NewOffset.Y) then
-        begin
-          IgnoreWarpMouseMove := True;
-
-          WarpGameMouse(Point.X, Point.Y);
-
-        end;
-        ViewportOffset := NewOffset;
-      end;
       Stage := 3;
-      ConvertMousePointToViewport;
       if CursorControl.Active = True then
         (CursorControl as TCursorGI).SetPosition(Point);
       Stage := 4;
@@ -2692,14 +2628,12 @@ begin
       Stage := 11;
       Point := Classes.Point(SmallInt(LParam), SmallInt(LParam shr 16));
 
-      ConvertMousePointToViewport;
       ProcessMouseWheel(Word(WParam), Point, SmallInt(WParam shr 16));
     end
     else if Message = WM_LBUTTONDOWN then
     begin
       Stage := 12;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if RootUiObject.ContainsPoint(Point) then
       begin
         Stage := 13;
@@ -2710,7 +2644,6 @@ begin
     begin
       Stage := 14;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if FocusedControl <> nil then
       begin
         Stage := 15;
@@ -2726,7 +2659,6 @@ begin
     begin
       Stage := 17;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if RootUiObject.ContainsPoint(Point) then
       begin
         Stage := 18;
@@ -2755,7 +2687,6 @@ begin
     begin
       Stage := 21;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if RootUiObject.ContainsPoint(Point) then
       begin
         Stage := 22;
@@ -2766,7 +2697,6 @@ begin
     begin
       Stage := 23;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if RootUiObject.ContainsPoint(Point) then
       begin
         Stage := 24;
@@ -2787,7 +2717,6 @@ begin
     begin
       Stage := 26;
       Point := Classes.Point(Word(LParam), Word(LParam shr 16));
-      ConvertMousePointToViewport;
       if RootUiObject.ContainsPoint(Point) then
       begin
         Stage := 27;

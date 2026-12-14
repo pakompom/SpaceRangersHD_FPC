@@ -537,7 +537,7 @@ begin
     begin
       Bitmap := AcquireOrCreateBitmap(BackgroundCache);
       if HardwareRenderingEnabled then
-        DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False)
+        DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False)
       else
         Ex_OKGR_Copy_XY_XY_WORD(
             ScreenRenderBuffer.GetPixels,
@@ -602,7 +602,7 @@ begin
               CharacterText,
               Classes.Rect(0, 0, Buffer.Width, Buffer.Height)
           );
-          DrawTexture(Buffer.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
+          DrawTexture(Buffer.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
         end
         else
           Font.DrawTaggedText16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, CharacterText, ClipRect);

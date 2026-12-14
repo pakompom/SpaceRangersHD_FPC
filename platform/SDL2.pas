@@ -291,7 +291,6 @@ function SDL_RenderGeometry(
     Indices: PInteger;
     IndexCount: Integer
 ): Integer; cdecl; external SDL2Library;
-function SDL_RenderDrawPointF(Renderer: PSDL_Renderer; X, Y: Single): Integer; cdecl; external SDL2Library;
 function SDL_RenderDrawLineF(Renderer: PSDL_Renderer; X1, Y1, X2, Y2: Single): Integer; cdecl; external SDL2Library;
 function SDL_RenderReadPixels(
     Renderer: PSDL_Renderer;
@@ -303,15 +302,6 @@ function SDL_RenderReadPixels(
 function SDL_GetRendererOutputSize(Renderer: PSDL_Renderer; out Width, Height: Integer): Integer; cdecl; external SDL2Library;
 function SDL_RenderFlush(Renderer: PSDL_Renderer): Integer; cdecl; external SDL2Library;
 procedure SDL_RenderPresent(Renderer: PSDL_Renderer); cdecl; external SDL2Library;
-function SDL_ConvertPixels(
-    W, H: Integer;
-    SourceFormat: Cardinal;
-    Source: Pointer;
-    SourcePitch: Integer;
-    DestFormat: Cardinal;
-    Dest: Pointer;
-    DestPitch: Integer
-): Integer; cdecl; external SDL2Library;
 function SDL_WaitEventTimeout(out Event: TSDL_Event; Timeout: Integer): Integer; cdecl; external SDL2Library;
 function SDL_PeepEvents(Events: PSDL_Event; Count, Action: Integer; Minimum, Maximum: Cardinal): Integer; cdecl; external SDL2Library;
 function SDL_PollEvent(out Event: TSDL_Event): Integer; cdecl; external SDL2Library;

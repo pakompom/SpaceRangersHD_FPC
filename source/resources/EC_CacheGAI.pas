@@ -11,7 +11,7 @@ uses
   GR_DX,
   GR_gi,
   Types,
-  Direct3D9;
+  GameGraphics;
 
 type
 
@@ -40,7 +40,9 @@ type
     function HasPlaybackFlags: Boolean;
     function GetBoundsRect: TRect;
     function GetCanvasSize: TPoint;
-    function GetOrCreateFrameSurface(FrameIndex: Integer): IDirect3DTexture9;
+    function GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
+    procedure DrawFrame(Index, X, Y: Integer; const Clip: TRect);
+    procedure DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
     function GetFrameOrigin(FrameIndex: Integer): TPoint;
     function LoadFrameGi(FrameIndex: Integer): TgiGR;
     function IsFrameCompressed(FrameIndex: Integer): Boolean;
@@ -59,6 +61,8 @@ implementation
 
 uses
   GameDiagnostics,
+  GlobalsV,
+  EC_CacheGI,
   EC_Mem,
   EC_Str,
   EC_Struct,
@@ -149,47 +153,59 @@ begin
   Result := SubtractPoints(Header.Bounds.BottomRight, Header.Bounds.TopLeft);
 end;
 
-function TCGaiEC.GetOrCreateFrameSurface(FrameIndex: Integer): IDirect3DTexture9;
+function TCGaiEC.GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
 var
-  Texture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
-  FrameSize, Origin: TPoint;
+  FrameSize: TPoint;
   Frame: TgiGR;
 begin
   if FrameSurfaceCache = nil then
     FrameSurfaceCache := CreateTextureCache;
-  Texture := FrameSurfaceCache.GetSurface(FrameIndex);
-  if Texture = nil then
+  Result := FrameSurfaceCache.GetSurface(FrameIndex);
+  if Result <> nil then
+    Exit;
+  Frame := LoadFrameGi(FrameIndex);
+  if Frame = nil then
+    Exit;
+  FrameSize := Frame.GetContentSize;
+  Result := CreateGiTexture(Frame, 0, 0, FrameSize.X, FrameSize.Y);
+  CachedFrameOrigins[FrameIndex] := SubtractPoints(Frame.GetTopLeft, Header.Bounds.TopLeft);
+  FrameSurfaceCache.SetSurface(Result, FrameIndex);
+end;
+
+procedure TCGaiEC.DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
+begin
+  DrawFrame(GetSequenceFrameIndex(0, FrameInSequence), X - Header.Bounds.Left, Y - Header.Bounds.Top, Clip);
+end;
+
+procedure TCGaiEC.DrawFrame(Index, X, Y: Integer; const Clip: TRect);
+var
+  Texture: IGameImage;
+  Frame: TgiGR;
+  Origin: TPoint;
+  Bounds, Visible: TRect;
+begin
+  if HardwareRenderingEnabled then
   begin
-    Frame := LoadFrameGi(FrameIndex);
-    if Frame <> nil then
-    begin
-      FrameSize := Frame.GetContentSize;
-      if (FrameSize.X = 0) or (FrameSize.Y = 0) then
-      begin
-        Result := nil;
-        Exit;
-      end;
-      if (Frame.Header.Format = 0) and (Frame.Header.AlphaMask = 0) then
-        Texture := GR_CreateTexture(FrameSize.X, FrameSize.Y, D3DFMT_R5G6B5, D3DPOOL_MANAGED)
-      else
-        Texture := GR_CreateTexture(FrameSize.X, FrameSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-      if Texture <> nil then
-      begin
-        Texture.LockRect(0, Locked, nil, 0);
-        if Locked.Bits <> nil then
-        begin
-          Frame.DecodeToPixels(Locked.Bits, Locked.Pitch, FrameSize.X, FrameSize.Y, True);
-          Texture.UnlockRect(0);
-        end;
-      end;
-      Origin := Frame.GetTopLeft;
-      CachedFrameOrigins[FrameIndex].X := Origin.X - Header.Bounds.Left;
-      CachedFrameOrigins[FrameIndex].Y := Origin.Y - Header.Bounds.Top;
-      FrameSurfaceCache.SetSurface(Texture, FrameIndex);
-    end;
+    // Loading a GI just for its bounds can decompress it on every draw.
+    Texture := GetOrCreateFrameSurface(Index);
+    if Texture = nil then
+      Exit;
+    Origin := CachedFrameOrigins[Index];
+    Inc(X, Origin.X + Header.Bounds.Left);
+    Inc(Y, Origin.Y + Header.Bounds.Top);
+    if (X < Clip.Right) and (Y < Clip.Bottom) and (X + Texture.Width > Clip.Left) and (Y + Texture.Height > Clip.Top) then
+      DrawTexture(Texture, X, Y, 255, RgbWhite, @Clip, False);
+  end
+  else
+  begin
+    Frame := LoadFrameGi(Index);
+    if Frame = nil then
+      Exit;
+    Bounds := Frame.GetBoundsRect;
+    OffsetRect(Bounds, X, Y);
+    if IntersectRects(Visible, Clip, Bounds) then
+      Frame.DrawToGraphBuf(ScreenRenderBuffer, Bounds.Left, Bounds.Top, Visible, 0, 255);
   end;
-  Result := Texture;
 end;
 
 function TCGaiEC.GetFrameOrigin(FrameIndex: Integer): TPoint;

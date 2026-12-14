@@ -253,13 +253,15 @@ begin
     Exit;
   // Native display drivers assume C's masked floating-point exceptions. Apply
   // the game's mask before SDL can initialize a driver (Metal may overflow
-  // internal sampler calculations), rather than waiting for GR_DXInit.
+  // internal sampler calculations).
   ClearExceptions(False);
   SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
   SDL_SetMainReady;
   InstallGameSDLDiagnostics;
   SDL_GetVersion(Version);
   LogGameVideo(SysUtils.Format('SDL version=%d.%d.%d', [Version.Major, Version.Minor, Version.Patch]));
+  // SDL2 otherwise disables batching when a driver is selected explicitly.
+  SDL_SetHint('SDL_RENDER_BATCHING', '1');
   // Handle native fingers ourselves; synthesized mouse presses commit game
   // actions before the user can distinguish a tap from a drag.
   SDL_SetHint('SDL_TOUCH_MOUSE_EVENTS', '0');

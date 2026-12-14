@@ -29,6 +29,9 @@ type
   PTailSegmentGI = PointerToTTailSegmentGI;
 
   TTailGI = class(TObjectGI)
+  private
+    procedure DrawSegments(const ClipRect: TRect; UseUpdateRects: Boolean);
+  public
     ImageCache: TCGaiControlEC;
     FrameCount: Integer;
     SegmentCapacity: Integer;
@@ -71,10 +74,7 @@ uses
   aMyFunction,
   GR_Main,
   EC_Cache,
-  GR_gi,
-  GR_DX,
-  GR_Rect,
-  Direct3D9;
+  GR_Rect;
 
 constructor TTailGI.Create(Owner: TObjectGI);
 begin
@@ -347,136 +347,55 @@ begin
 end;
 
 procedure TTailGI.Draw(ClipRect: TRect);
-var
-  Data: TCGaiEC;
-  Segment: PTailSegmentGI;
-  I: Integer;
-  Gi: TgiGR;
-  Origin: TPoint;
-  Bounds, Intersection: TRect;
 begin
-  if Emitting then
-    if FrameTimer = nil then
-    begin
-      Emitting := False;
-      SetEmitting(True);
-    end;
-  Data := nil;
-  try
-    Data := AcquireCachedGai(ImageCache);
-    for I := 0 to SegmentCapacity - 1 do
-    begin
-      Segment := @Segments[I];
-      if Segment.Active then
-      begin
-        Bounds.Left := AbsolutePosition.X + Segment.PixelPosition.X - (ImageSize.X shr 1);
-        Bounds.Top := AbsolutePosition.Y + Segment.PixelPosition.Y - (ImageSize.Y shr 1);
-        Bounds.Right := ImageSize.X + Bounds.Left;
-        Bounds.Bottom := ImageSize.Y + Bounds.Top;
-        if IntersectRects(Intersection, Bounds, ClipRect) then
-        begin
-          if HardwareRenderingEnabled then
-          begin
-            Origin := Data.GetFrameOrigin(Data.GetSequenceFrameIndex(0, Segment.FrameIndex));
-            DrawTexture(
-                Data.GetOrCreateFrameSurface(Data.GetSequenceFrameIndex(0, Segment.FrameIndex)),
-                Origin.X + Bounds.Left,
-                Origin.Y + Bounds.Top,
-                255,
-                RgbWhite,
-                @ClipRect,
-                False,
-                False
-            );
-          end
-          else
-          begin
-            Gi := Data.LoadFrameGi(Data.GetSequenceFrameIndex(0, Segment.FrameIndex));
-            Gi.DrawToGraphBuf(
-                ScreenRenderBuffer,
-                Gi.GetBoundsRect.Left + Bounds.Left - Data.GetBoundsRect.Left,
-                Gi.GetBoundsRect.Top + Bounds.Top - Data.GetBoundsRect.Top,
-                ClipRect,
-                0,
-                255
-            );
-          end;
-        end;
-      end;
-    end;
-  finally
-    if Data <> nil then
-      ImageCache.Release;
-  end;
+  DrawSegments(ClipRect, False);
 end;
 
 procedure TTailGI.DrawUpdateRects(ClipRect: TRect);
+begin
+  DrawSegments(ClipRect, True);
+end;
+
+procedure TTailGI.DrawSegments(const ClipRect: TRect; UseUpdateRects: Boolean);
 var
   Data: TCGaiEC;
   Segment: PTailSegmentGI;
   I: Integer;
-  Gi: TgiGR;
   RectNode: TRectGR;
-  Origin: TPoint;
   Bounds, Intersection: TRect;
 begin
-  if Emitting then
-    if FrameTimer = nil then
-    begin
-      Emitting := False;
-      SetEmitting(True);
-    end;
-  Data := nil;
+  if Emitting and (FrameTimer = nil) then
+  begin
+    Emitting := False;
+    SetEmitting(True);
+  end;
+  Data := AcquireCachedGai(ImageCache);
   try
-    Data := AcquireCachedGai(ImageCache);
     for I := 0 to SegmentCapacity - 1 do
     begin
       Segment := @Segments[I];
-      if Segment.Active then
+      if not Segment.Active then
+        Continue;
+      Bounds.Left := AbsolutePosition.X + Segment.PixelPosition.X - (ImageSize.X shr 1);
+      Bounds.Top := AbsolutePosition.Y + Segment.PixelPosition.Y - (ImageSize.Y shr 1);
+      Bounds.Right := ImageSize.X + Bounds.Left;
+      Bounds.Bottom := ImageSize.Y + Bounds.Top;
+      if not UseUpdateRects then
       begin
-        Bounds.Left := AbsolutePosition.X + Segment.PixelPosition.X - (ImageSize.X shr 1);
-        Bounds.Top := AbsolutePosition.Y + Segment.PixelPosition.Y - (ImageSize.Y shr 1);
-        Bounds.Right := ImageSize.X + Bounds.Left;
-        Bounds.Bottom := ImageSize.Y + Bounds.Top;
-        RectNode := MessageLoop.UpdateRects.FirstRect;
-        while RectNode <> nil do
-        begin
-          if IntersectRects(Intersection, RectNode.Bounds, Bounds) then
-          begin
-            if HardwareRenderingEnabled then
-            begin
-              Origin := Data.GetFrameOrigin(Data.GetSequenceFrameIndex(0, Segment.FrameIndex));
-              DrawTexture(
-                  Data.GetOrCreateFrameSurface(Data.GetSequenceFrameIndex(0, Segment.FrameIndex)),
-                  Origin.X + Bounds.Left,
-                  Origin.Y + Bounds.Top,
-                  255,
-                  RgbWhite,
-                  @Intersection,
-                  False,
-                  False
-              );
-            end
-            else
-            begin
-              Gi := Data.LoadFrameGi(Data.GetSequenceFrameIndex(0, Segment.FrameIndex));
-              Gi.DrawToGraphBuf(
-                  ScreenRenderBuffer,
-                  Gi.GetBoundsRect.Left + Bounds.Left - Data.GetBoundsRect.Left,
-                  Gi.GetBoundsRect.Top + Bounds.Top - Data.GetBoundsRect.Top,
-                  Intersection,
-                  0,
-                  255
-              );
-            end;
-          end;
-          RectNode := RectNode.Next;
-        end;
+        if IntersectRects(Intersection, Bounds, ClipRect) then
+          Data.DrawSequenceFrame(Segment.FrameIndex, Bounds.Left, Bounds.Top, ClipRect);
+        Continue;
+      end;
+      RectNode := MessageLoop.UpdateRects.FirstRect;
+      while RectNode <> nil do
+      begin
+        if IntersectRects(Intersection, RectNode.Bounds, Bounds) then
+          Data.DrawSequenceFrame(Segment.FrameIndex, Bounds.Left, Bounds.Top, Intersection);
+        RectNode := RectNode.Next;
       end;
     end;
   finally
-    if Data <> nil then
-      ImageCache.Release;
+    ImageCache.Release;
   end;
 end;
 

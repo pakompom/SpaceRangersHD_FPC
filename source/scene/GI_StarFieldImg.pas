@@ -75,9 +75,6 @@ uses
   EC_CacheGAI,
   GlobalsV,
   GR_Main,
-  GR_gi,
-  GR_DX,
-  Direct3D9,
   aMyFunction,
   Math;
 
@@ -406,15 +403,9 @@ var
   Star: PStarFieldImageGI;
   I: Integer;
   Data: TCGaiEC;
-  Frame: TgiGR;
-  Origin: TPoint;
   Bounds, Intersection: TRect;
 begin
-  for I := 0 to High(StarFieldImageTemplates) do
-    StarFieldImageTemplates[I].CachedData := nil;
   try
-    for I := 0 to High(StarFieldImageTemplates) do
-      StarFieldImageTemplates[I].CachedData := AcquireCachedGai(TCGaiControlEC(StarFieldImageTemplates[I].CacheControl));
     Star := Stars;
     for I := 0 to StarCount - 1 do
     begin
@@ -425,38 +416,18 @@ begin
       if IntersectRects(Intersection, Bounds, ClipRect) then
       begin
         Data := TCGaiEC(StarFieldImageTemplates[Star.TemplateIndex].CachedData);
-        if HardwareRenderingEnabled then
+        if Data = nil then
         begin
-          Origin := Data.GetFrameOrigin(Data.GetSequenceFrameIndex(0, Star.FrameIndex));
-          DrawTexture(
-              Data.GetOrCreateFrameSurface(Data.GetSequenceFrameIndex(0, Star.FrameIndex)),
-              Origin.X + Bounds.Left,
-              Origin.Y + Bounds.Top,
-              255,
-              RgbWhite,
-              @ClipRect,
-              False,
-              False
-          );
-        end
-        else
-        begin
-          Frame := Data.LoadFrameGi(Data.GetSequenceFrameIndex(0, Star.FrameIndex));
-          Frame.DrawToGraphBuf(
-              ScreenRenderBuffer,
-              Bounds.Left + Frame.GetBoundsRect.Left - Data.GetBoundsRect.Left,
-              Bounds.Top + Frame.GetBoundsRect.Top - Data.GetBoundsRect.Top,
-              ClipRect,
-              0,
-              255
-          );
+          Data := AcquireCachedGai(TCGaiControlEC(StarFieldImageTemplates[Star.TemplateIndex].CacheControl));
+          StarFieldImageTemplates[Star.TemplateIndex].CachedData := Data;
         end;
+        Data.DrawSequenceFrame(Star.FrameIndex, Bounds.Left, Bounds.Top, ClipRect);
       end;
       Star := AddPointerOffset(Star, SizeOf(TStarFieldImageGI));
     end;
   finally
     for I := 0 to High(StarFieldImageTemplates) do
-      if TCGaiEC(StarFieldImageTemplates[I].CachedData) <> nil then
+      if StarFieldImageTemplates[I].CachedData <> nil then
       begin
         TCGaiControlEC(StarFieldImageTemplates[I].CacheControl).Release;
         StarFieldImageTemplates[I].CachedData := nil;

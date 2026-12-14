@@ -53,8 +53,7 @@ type
     MapWidth: Integer;
     MapHeight: Integer;
     TextureCache: TTextureGR;
-    TextureSize: TPoint;
-    AtmosphereTextureSize: TPoint;
+    LightingChanged: Boolean;
     procedure Clear; override;
     procedure QueueImageLoad(PendingLoads: TList); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
@@ -89,7 +88,7 @@ uses
   GR_Main,
   GI_Main,
   GlobalsV,
-  Direct3D9;
+  GameGraphics;
 
 constructor TPlanetGI.Create(Owner: TObjectGI);
 begin
@@ -121,11 +120,6 @@ begin
   GlobalCache.ResetControl(AtmosphereImageCache);
   AtmosphereMaskCache := TCBitmapControlEC.Create;
   GlobalCache.ResetControl(AtmosphereMaskCache);
-  RenderedMapOffsets[0] := $FFFFFF;
-  RenderedMapOffsets[1] := RenderedMapOffsets[0];
-  RenderedMapOffsets[2] := RenderedMapOffsets[0];
-  RenderedMapOffsets[3] := RenderedMapOffsets[0];
-  TextureCache := nil;
 end;
 
 destructor TPlanetGI.Destroy;
@@ -281,6 +275,8 @@ procedure TPlanetGI.SetCloud1Image(const Path: WideString);
 var
   Image: TCPalBitmapEC;
 begin
+  if TextureCache <> nil then
+    TextureCache.SetSurface(nil, 1);
   Cloud1ImageCache.SetCacheKey(Path);
   Cloud1PaletteCache.SetCacheKey(Path);
   Image := AcquireOrCreatePalBitmap(Cloud1ImageCache);
@@ -296,6 +292,8 @@ procedure TPlanetGI.SetCloud2Image(const Path: WideString);
 var
   Image: TCPalBitmapEC;
 begin
+  if TextureCache <> nil then
+    TextureCache.SetSurface(nil, 2);
   Cloud2ImageCache.SetCacheKey(Path);
   Cloud2PaletteCache.SetCacheKey(Path);
   Image := AcquireOrCreatePalBitmap(Cloud2ImageCache);
@@ -311,6 +309,8 @@ procedure TPlanetGI.SetCloud3Image(const Path: WideString);
 var
   Image: TCPalBitmapEC;
 begin
+  if TextureCache <> nil then
+    TextureCache.SetSurface(nil, 3);
   Cloud3ImageCache.SetCacheKey(Path);
   Cloud3PaletteCache.SetCacheKey(Path);
   Image := AcquireOrCreatePalBitmap(Cloud3ImageCache);
@@ -425,6 +425,7 @@ begin
     SurfaceImageCache.SetCacheKey(ImagePath);
     SurfacePaletteCache.SetCacheKey(ImagePath);
   end;
+  LightingChanged := True;
   TemplateCache.SetCacheKey(TemplateKey);
   SetSize(Classes.Point(Radius * 2, Radius * 2));
   if SourceLightBuffer = nil then
@@ -668,6 +669,7 @@ begin
     finally
       LightRotationCache.Release;
     end;
+    LightingChanged := True;
     AtmosphereDirty := True;
     Invalidate;
   end;
@@ -684,7 +686,8 @@ begin
   if Block.CountParams('SmeMap') > 0 then
     SurfaceMapOffset := StrToInt(Block.GetParam('SmeMap'));
   if Block.CountParams('AngleLight') > 0 then
-    LightAngle := StrToInt(Block.GetParam('AngleLight'));
+    if SourceLightBuffer <> nil then
+      SetLightAngle(StrToInt(Block.GetParam('AngleLight')));
 end;
 
 procedure TPlanetGI.LoadFromBlock(Block: TBlockParEC);
@@ -694,332 +697,200 @@ begin
   if Block.CountParams('SmeMap') > 0 then
     SurfaceMapOffset := StrToInt(Block.GetParam('SmeMap'));
   if Block.CountParams('AngleLight') > 0 then
-    LightAngle := StrToInt(Block.GetParam('AngleLight'));
+    if SourceLightBuffer <> nil then
+      SetLightAngle(StrToInt(Block.GetParam('AngleLight')));
 end;
 
 procedure TPlanetGI.Draw(ClipRect: TRect);
+type
+  TDraw32 =
+      procedure(
+          Dest: Pointer;
+          Pitch: Integer;
+          Template, Pixels: Pointer;
+          SourcePitch, Mask, Offset: Integer;
+          Light, Palette: Pointer;
+          X, Y: Integer
+      );
+  TDraw16 =
+      procedure(
+          Dest: Pointer;
+          Pitch: Integer;
+          Template, Pixels: Pointer;
+          SourcePitch, Mask, Offset: Integer;
+          Light, Palette: Pointer;
+          X, Y: Integer;
+          const Clip: TRect
+      );
 var
-  Image, Cloud1, Cloud2, Cloud3: TCPalBitmapEC;
-  Palette, CloudPalette1, CloudPalette2, CloudPalette3: TCLightPalEC;
   Template: TCPlanetTemplEC;
-  HasCloud1, HasCloud2, HasCloud3: Boolean;
-  Locked: TD3DLockedRect;
-  Index: Integer;
-  Texture: IDirect3DTexture9;
-begin
-  HasCloud1 := Cloud1ImageCache.CacheKey <> '';
-  HasCloud2 := Cloud2ImageCache.CacheKey <> '';
-  HasCloud3 := Cloud3ImageCache.CacheKey <> '';
-  Image := nil;
-  Palette := nil;
-  Template := nil;
-  Cloud1 := nil;
-  CloudPalette1 := nil;
-  Cloud2 := nil;
-  CloudPalette2 := nil;
-  Cloud3 := nil;
-  CloudPalette3 := nil;
-  try
-    Template := AcquireOrCreatePlanetTemplate(TemplateCache);
-    Image := AcquireOrCreatePalBitmap(SurfaceImageCache);
-    Palette := AcquireOrCreateLightPalette(SurfacePaletteCache);
-    if HasCloud1 then
-    begin
-      Cloud1 := AcquireOrCreatePalBitmap(Cloud1ImageCache);
-      CloudPalette1 := AcquireOrCreateLightPalette(Cloud1PaletteCache);
-    end;
-    if HasCloud2 then
-    begin
-      Cloud2 := AcquireOrCreatePalBitmap(Cloud2ImageCache);
-      CloudPalette2 := AcquireOrCreateLightPalette(Cloud2PaletteCache);
-    end;
-    if HasCloud3 then
-    begin
-      Cloud3 := AcquireOrCreatePalBitmap(Cloud3ImageCache);
-      CloudPalette3 := AcquireOrCreateLightPalette(Cloud3PaletteCache);
-    end;
+  W, H, X, Y: Integer;
+
+  procedure DrawLayer(Index, Offset: Integer; ImageCache: TCPalBitmapControlEC; PaletteCache: TCLightPalControlEC);
+  var
+    Image: TCPalBitmapEC;
+    Palette: TCLightPalEC;
+    Texture: IGameImage;
+    Locked: TGamePixels;
+    Draw32: TDraw32;
+    Draw16: TDraw16;
+  begin
+    if (Index <> 0) and ImageCache.HasEmptyCacheKey then
+      Exit;
     if HardwareRenderingEnabled then
     begin
-      if TextureCache = nil then
-        TextureCache := CreateTextureCache;
-      if ((HitTestBounds.Right - HitTestBounds.Left) <> TextureSize.X) or ((HitTestBounds.Bottom - HitTestBounds.Top) <> TextureSize.Y) then
+      Texture := TextureCache.GetSurface(Index);
+      if (Texture <> nil) and ((Texture.Width <> W) or (Texture.Height <> H)) then
+        Texture := nil;
+      // Most frames reuse this layer. Avoid acquiring its source maps and lighting tables.
+      if (Texture <> nil) and not LightingChanged and (RenderedMapOffsets[Index] = Offset) then
       begin
-        RenderedMapOffsets[0] := $FFFFFF;
-        RenderedMapOffsets[1] := RenderedMapOffsets[0];
-        RenderedMapOffsets[2] := RenderedMapOffsets[0];
-        RenderedMapOffsets[3] := RenderedMapOffsets[0];
-        for Index := 0 to 3 do
-          TextureCache.SetSurface(nil, Index);
+        DrawTexture(Texture, X, Y, 255, RgbWhite, @ClipRect, False);
+        Exit;
       end;
-      TextureSize := Classes.Point(HitTestBounds.Right - HitTestBounds.Left, HitTestBounds.Bottom - HitTestBounds.Top);
-      Texture := TextureCache.GetSurface(0);
-      if (SurfaceMapOffset <> RenderedMapOffsets[0]) or (Texture = nil) then
-      begin
-        RenderedMapOffsets[0] := SurfaceMapOffset;
-        if Texture = nil then
-          Texture := GR_CreateTexture(TextureSize.X, TextureSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-        Texture.LockRect(0, Locked, nil, 0);
-        if Locked.Bits <> nil then
+    end;
+    if Template = nil then
+      Template := AcquireOrCreatePlanetTemplate(TemplateCache);
+    Image := AcquireOrCreatePalBitmap(ImageCache);
+    try
+      Palette := AcquireOrCreateLightPalette(PaletteCache);
+      try
+        if HardwareRenderingEnabled then
         begin
-          if Image.Bitmap.BytesPerPixel = 2 then
-            Ex_OKGR_Planet3_DrawAndLight_32(
-                Locked.Bits,
-                Locked.Pitch,
-                Template.TemplateData,
-                Image.Bitmap.Pixels,
-                Image.Bitmap.PitchBytes,
-                MapWidthMask,
-                SurfaceMapOffset,
-                RotatedLightBuffer,
-                Palette.PaletteData,
-                TextureSize.X div 2,
-                TextureSize.Y div 2
-            )
+          if Index <> 0 then
+            Draw32 := Ex_OKGR_Planet4_DrawAndLight_32
+          else if Image.Bitmap.BytesPerPixel = 2 then
+            Draw32 := Ex_OKGR_Planet3_DrawAndLight_32
           else
-            Ex_OKGR_Planet2_DrawAndLight_32(
+            Draw32 := Ex_OKGR_Planet2_DrawAndLight_32;
+          if Texture = nil then
+            Texture := GR_CreateTexture(W, H, pfARGB8888);
+          Texture.Lock(Locked);
+          try
+            Draw32(
                 Locked.Bits,
                 Locked.Pitch,
                 Template.TemplateData,
                 Image.Bitmap.Pixels,
                 Image.Bitmap.PitchBytes,
                 MapWidthMask,
-                SurfaceMapOffset,
+                Offset,
                 RotatedLightBuffer,
                 Palette.PaletteData,
-                TextureSize.X div 2,
-                TextureSize.Y div 2
+                W div 2,
+                H div 2
             );
-          Texture.UnlockRect(0);
-          TextureCache.SetSurface(Texture, 0);
+          finally
+            Texture.Unlock;
+          end;
+          TextureCache.SetSurface(Texture, Index);
+          RenderedMapOffsets[Index] := Offset;
+          DrawTexture(Texture, X, Y, 255, RgbWhite, @ClipRect, False);
+        end
+        else
+        begin
+          if Index <> 0 then
+            Draw16 := Ex_OKGR_Planet4_DrawAndLightClip_16
+          else if Image.Bitmap.BytesPerPixel = 2 then
+            Draw16 := Ex_OKGR_Planet3_DrawAndLightClip_16
+          else
+            Draw16 := Ex_OKGR_Planet2_DrawAndLightClip_16;
+          Draw16(
+              ScreenRenderBuffer.GetPixels,
+              ScreenRenderBuffer.PitchBytes,
+              Template.TemplateData,
+              Image.Bitmap.Pixels,
+              Image.Bitmap.PitchBytes,
+              MapWidthMask,
+              Offset,
+              RotatedLightBuffer,
+              Palette.PaletteData,
+              X + W div 2,
+              Y + H div 2,
+              ClipRect
+          );
         end;
+      finally
+        PaletteCache.Release;
       end;
-      DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
-      if HasCloud1 then
-      begin
-        Texture := TextureCache.GetSurface(1);
-        if Cloud1MapOffset <> RenderedMapOffsets[1] then
-        begin
-          RenderedMapOffsets[1] := Cloud1MapOffset;
-          if Texture = nil then
-            Texture := GR_CreateTexture(TextureSize.X, TextureSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-          Texture.LockRect(0, Locked, nil, 0);
-          if Locked.Bits <> nil then
-            Ex_OKGR_Planet4_DrawAndLight_32(
-                Locked.Bits,
-                Locked.Pitch,
-                Template.TemplateData,
-                Cloud1.Bitmap.Pixels,
-                Cloud1.Bitmap.PitchBytes,
-                MapWidthMask,
-                Cloud1MapOffset,
-                RotatedLightBuffer,
-                CloudPalette1.PaletteData,
-                TextureSize.X div 2,
-                TextureSize.Y div 2
-            );
-          Texture.UnlockRect(0);
-          TextureCache.SetSurface(Texture, 1);
-        end;
-        DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
-      end
-      else
-        TextureCache.SetSurface(nil, 1);
-      if HasCloud2 then
-      begin
-        Texture := TextureCache.GetSurface(2);
-        if Cloud2MapOffset <> RenderedMapOffsets[2] then
-        begin
-          RenderedMapOffsets[2] := Cloud2MapOffset;
-          if Texture = nil then
-            Texture := GR_CreateTexture(TextureSize.X, TextureSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-          Texture.LockRect(0, Locked, nil, 0);
-          if Locked.Bits <> nil then
-            Ex_OKGR_Planet4_DrawAndLight_32(
-                Locked.Bits,
-                Locked.Pitch,
-                Template.TemplateData,
-                Cloud2.Bitmap.Pixels,
-                Cloud2.Bitmap.PitchBytes,
-                MapWidthMask,
-                Cloud2MapOffset,
-                RotatedLightBuffer,
-                CloudPalette2.PaletteData,
-                TextureSize.X div 2,
-                TextureSize.Y div 2
-            );
-          Texture.UnlockRect(0);
-          TextureCache.SetSurface(Texture, 2);
-        end;
-        DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
-      end
-      else
-        TextureCache.SetSurface(nil, 2);
-      if HasCloud3 then
-      begin
-        Texture := TextureCache.GetSurface(3);
-        if Cloud3MapOffset <> RenderedMapOffsets[3] then
-        begin
-          RenderedMapOffsets[3] := Cloud3MapOffset;
-          if Texture = nil then
-            Texture := GR_CreateTexture(TextureSize.X, TextureSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-          Texture.LockRect(0, Locked, nil, 0);
-          if Locked.Bits <> nil then
-            Ex_OKGR_Planet4_DrawAndLight_32(
-                Locked.Bits,
-                Locked.Pitch,
-                Template.TemplateData,
-                Cloud3.Bitmap.Pixels,
-                Cloud3.Bitmap.PitchBytes,
-                MapWidthMask,
-                Cloud3MapOffset,
-                RotatedLightBuffer,
-                CloudPalette3.PaletteData,
-                TextureSize.X div 2,
-                TextureSize.Y div 2
-            );
-          Texture.UnlockRect(0);
-          TextureCache.SetSurface(Texture, 3);
-        end;
-        DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
-      end
-      else
-        TextureCache.SetSurface(nil, 3);
-      if not AtmosphereImageCache.HasEmptyCacheKey and AtmosphereDirty and (AtmosphereColor <> 0) then
-      begin
-        AtmosphereDirty := False;
-        RebuildAtmosphereImage;
-        AtmosphereTextureSize := Classes.Point(AtmosphereBuffer.Width, AtmosphereBuffer.Height);
-        Texture := GR_CreateTexture(AtmosphereTextureSize.X, AtmosphereTextureSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-        if Texture <> nil then
-        begin
-          Texture.LockRect(0, Locked, nil, 0);
-          if Locked.Bits <> nil then
-            ExpandPaletteToBgra(
-                Locked.Bits,
-                Locked.Pitch,
-                AtmosphereTextureSize.X,
-                AtmosphereTextureSize.Y,
-                AtmosphereBuffer.Pixels,
-                AtmosphereBuffer.PitchBytes,
-                AtmosphereBuffer.Palette
-            );
-          Texture.UnlockRect(0);
-          TextureCache.SetSurface(Texture, 4);
-        end;
-      end;
+    finally
+      ImageCache.Release;
+    end;
+  end;
+
+  procedure DrawAtmosphere;
+  var
+    Texture: IGameImage;
+    Locked: TGamePixels;
+  begin
+    if AtmosphereImageCache.HasEmptyCacheKey or (AtmosphereColor = 0) then
+      Exit;
+    if AtmosphereDirty then
+    begin
+      RebuildAtmosphereImage;
+      if TextureCache <> nil then
+        TextureCache.SetSurface(nil, 4);
+      AtmosphereDirty := False;
+    end;
+    if AtmosphereBuffer.Pixels = nil then
+      Exit;
+    if HardwareRenderingEnabled then
+    begin
       Texture := TextureCache.GetSurface(4);
-      if not AtmosphereImageCache.HasEmptyCacheKey and (Texture <> nil) and (AtmosphereColor <> 0) then
-        DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False, False);
+      if Texture = nil then
+      begin
+        Texture := GR_CreateTexture(AtmosphereBuffer.Width, AtmosphereBuffer.Height, pfARGB8888);
+        Texture.Lock(Locked);
+        try
+          ExpandPaletteToBgra(
+              Locked.Bits,
+              Locked.Pitch,
+              AtmosphereBuffer.Width,
+              AtmosphereBuffer.Height,
+              AtmosphereBuffer.Pixels,
+              AtmosphereBuffer.PitchBytes,
+              AtmosphereBuffer.Palette
+          );
+        finally
+          Texture.Unlock;
+        end;
+        TextureCache.SetSurface(Texture, 4);
+      end;
+      DrawTexture(Texture, X, Y, 255, RgbWhite, @ClipRect, False);
     end
     else
-    begin
-      if Image.Bitmap.BytesPerPixel = 2 then
-        Ex_OKGR_Planet3_DrawAndLightClip_16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Template.TemplateData,
-            Image.Bitmap.Pixels,
-            Image.Bitmap.PitchBytes,
-            MapWidthMask,
-            SurfaceMapOffset,
-            RotatedLightBuffer,
-            Palette.PaletteData,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2,
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2,
-            ClipRect
-        )
-      else
-        Ex_OKGR_Planet2_DrawAndLightClip_16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Template.TemplateData,
-            Image.Bitmap.Pixels,
-            Image.Bitmap.PitchBytes,
-            MapWidthMask,
-            SurfaceMapOffset,
-            RotatedLightBuffer,
-            Palette.PaletteData,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2,
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2,
-            ClipRect
-        );
-      if HasCloud1 then
-        Ex_OKGR_Planet4_DrawAndLightClip_16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Template.TemplateData,
-            Cloud1.Bitmap.Pixels,
-            Cloud1.Bitmap.PitchBytes,
-            MapWidthMask,
-            Cloud1MapOffset,
-            RotatedLightBuffer,
-            CloudPalette1.PaletteData,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2,
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2,
-            ClipRect
-        );
-      if HasCloud2 then
-        Ex_OKGR_Planet4_DrawAndLightClip_16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Template.TemplateData,
-            Cloud2.Bitmap.Pixels,
-            Cloud2.Bitmap.PitchBytes,
-            MapWidthMask,
-            Cloud2MapOffset,
-            RotatedLightBuffer,
-            CloudPalette2.PaletteData,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2,
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2,
-            ClipRect
-        );
-      if HasCloud3 then
-        Ex_OKGR_Planet4_DrawAndLightClip_16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Template.TemplateData,
-            Cloud3.Bitmap.Pixels,
-            Cloud3.Bitmap.PitchBytes,
-            MapWidthMask,
-            Cloud3MapOffset,
-            RotatedLightBuffer,
-            CloudPalette3.PaletteData,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2,
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2,
-            ClipRect
-        );
-      if not AtmosphereImageCache.HasEmptyCacheKey and AtmosphereDirty and (AtmosphereColor <> 0) then
-      begin
-        AtmosphereDirty := False;
-        RebuildAtmosphereImage;
-      end;
-      if not AtmosphereImageCache.HasEmptyCacheKey and (AtmosphereBuffer.Pixels <> nil) and (AtmosphereColor <> 0) then
-        BlendPaletteBuffer16Clipped(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2 - (AtmosphereBuffer.Width shr 1),
-            HitTestBounds.Top + (HitTestBounds.Bottom - HitTestBounds.Top) div 2 - (AtmosphereBuffer.Height shr 1),
-            AtmosphereBuffer,
-            ClipRect
-        );
-    end;
+      BlendPaletteBuffer16Clipped(
+          ScreenRenderBuffer.GetPixels,
+          ScreenRenderBuffer.PitchBytes,
+          X + W div 2 - (AtmosphereBuffer.Width shr 1),
+          Y + H div 2 - (AtmosphereBuffer.Height shr 1),
+          AtmosphereBuffer,
+          ClipRect
+      );
+  end;
+
+begin
+  X := HitTestBounds.Left;
+  Y := HitTestBounds.Top;
+  W := HitTestBounds.Right - X;
+  H := HitTestBounds.Bottom - Y;
+  if (W <= 0) or (H <= 0) then
+    Exit;
+  if HardwareRenderingEnabled and (TextureCache = nil) then
+    TextureCache := CreateTextureCache;
+  Template := nil;
+  try
+    DrawLayer(0, SurfaceMapOffset, SurfaceImageCache, SurfacePaletteCache);
+    DrawLayer(1, Cloud1MapOffset, Cloud1ImageCache, Cloud1PaletteCache);
+    DrawLayer(2, Cloud2MapOffset, Cloud2ImageCache, Cloud2PaletteCache);
+    DrawLayer(3, Cloud3MapOffset, Cloud3ImageCache, Cloud3PaletteCache);
+    if HardwareRenderingEnabled then
+      LightingChanged := False;
   finally
     if Template <> nil then
       TemplateCache.Release;
-    if Image <> nil then
-      SurfaceImageCache.Release;
-    if Palette <> nil then
-      SurfacePaletteCache.Release;
-    if Cloud1 <> nil then
-      Cloud1ImageCache.Release;
-    if CloudPalette1 <> nil then
-      Cloud1PaletteCache.Release;
-    if Cloud2 <> nil then
-      Cloud2ImageCache.Release;
-    if CloudPalette2 <> nil then
-      Cloud2PaletteCache.Release;
-    { Native code omits the third cloud layer's two releases. }
   end;
+  DrawAtmosphere;
 end;
 
 procedure TPlanetGI.RenderSurfaceToBuffer(Buffer: TGraphBufGR);

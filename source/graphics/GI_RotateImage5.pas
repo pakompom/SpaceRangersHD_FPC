@@ -12,12 +12,12 @@ uses
   GI_MessageLoop,
   GR_GraphBufPal,
   Types,
-  Direct3D9,
+  GameGraphics,
   GR_DX;
 
 type
 
-  TRotateImage5GI = class;
+  TSpriteQuadGI = array[0..3] of TScreenVertexGR;
 
   TRotateImage5GI = class(TObjectGI)
     ImageCache: TCHSAIControlEC;
@@ -30,8 +30,8 @@ type
     Alpha: Byte;
     ImageDirty: Boolean;
     Unknown13C: TObject;
-    Vertices: array[0..3] of TScreenVertexGR;
-    FrameTexture: IDirect3DTexture9;
+    RenderedAlpha: Byte;
+    FrameTexture: IGameImage;
     TopLeftX: array[0..256] of Single;
     TopLeftY: array[0..256] of Single;
     TopRightX: array[0..256] of Single;
@@ -50,6 +50,7 @@ type
     procedure SetFrameIndex(Value: Cardinal);
     procedure SetAlpha(Value: Byte);
     procedure SetImage(Path: WideString; ImageSize: TPoint; Pivot: TPoint);
+    procedure BuildQuad(out Vertices: TSpriteQuadGI);
     function HitTestPixel(Point: TPoint): Boolean;
     procedure LoadImageProperties(Block: TBlockParEC);
     function GetFrameCount: Cardinal;
@@ -246,72 +247,90 @@ begin
   Invalidate;
 end;
 
+procedure TRotateImage5GI.BuildQuad(out Vertices: TSpriteQuadGI);
+var
+  Color: Cardinal;
+begin
+  Color := ColorWithAlpha(RgbWhite, RenderedAlpha);
+  Vertices[0] := ScreenVertex(HitTestBounds.Left + TopLeftX[RenderedAngle], HitTestBounds.Top + TopLeftY[RenderedAngle], Color, 0, 0);
+  Vertices[1] := ScreenVertex(HitTestBounds.Left + TopRightX[RenderedAngle], HitTestBounds.Top + TopRightY[RenderedAngle], Color, 1, 0);
+  Vertices[2] :=
+      ScreenVertex(HitTestBounds.Left + BottomRightX[RenderedAngle], HitTestBounds.Top + BottomRightY[RenderedAngle], Color, 1, 1);
+  Vertices[3] := ScreenVertex(HitTestBounds.Left + BottomLeftX[RenderedAngle], HitTestBounds.Top + BottomLeftY[RenderedAngle], Color, 0, 1);
+end;
+
 function TRotateImage5GI.HitTestPixel(Point: TPoint): Boolean;
 var
-  Surface, OldSurface: IDirect3DSurface9;
-  Texture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
-  Buffer: TGraphBufGR;
-  Quad: array[0..3] of TScreenVertexGR;
-begin
-  Result := False;
-  if inherited ContainsPoint(Point) then
+  Vertices: TSpriteQuadGI;
+  Pixels: TGamePixels;
+  X, Y, Width, Height: Integer;
+  U, V, Top, Bottom: Single;
+
+  function Covers(Edge, DX, DY: Single): Boolean; inline;
   begin
-    Point := ScreenToLogicalPoint(Point);
-    if HardwareRenderingEnabled then
+    // A pixel centered exactly on a shared edge belongs to the top or left face.
+    Result := (Edge > 0) or ((Edge = 0) and ((DY < 0) or ((DY = 0) and (DX > 0))));
+  end;
+
+  function InTriangle(const A, B, C: TScreenVertexGR): Boolean;
+  var
+    BX, BY, CX, CY, DX, DY, Det, S, T: Single;
+  begin
+    BX := B.X - A.X;
+    BY := B.Y - A.Y;
+    CX := C.X - A.X;
+    CY := C.Y - A.Y;
+    DX := Point.X - A.X;
+    DY := Point.Y - A.Y;
+    Det := BX * CY - BY * CX;
+    S := DX * CY - DY * CX;
+    T := BX * DY - BY * DX;
+    Result := (Det > 0) and Covers(S, -CX, -CY) and Covers(T, BX, BY) and Covers(Det - S - T, CX - BX, CY - BY);
+    if Result then
     begin
-      if FrameTexture <> nil then
-      begin
-        Quad[0] := Vertices[0];
-        Quad[1] := Vertices[1];
-        Quad[2] := Vertices[2];
-        Quad[3] := Vertices[3];
-        Quad[0].X := TopLeftX[RenderedAngle];
-        Quad[0].Y := TopLeftY[RenderedAngle];
-        Quad[1].X := TopRightX[RenderedAngle];
-        Quad[1].Y := TopRightY[RenderedAngle];
-        Quad[2].X := BottomRightX[RenderedAngle];
-        Quad[2].Y := BottomRightY[RenderedAngle];
-        Quad[3].X := BottomLeftX[RenderedAngle];
-        Quad[3].Y := BottomLeftY[RenderedAngle];
-        Direct3DDevice.CreateRenderTarget(ClientSize.X, ClientSize.Y, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, False, Surface, nil);
-        Direct3DDevice.CreateTexture(ClientSize.X, ClientSize.Y, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, Texture, nil);
-        if Surface <> nil then
-        begin
-          if Texture = nil then
-            Surface := nil
-          else
-          begin
-            Direct3DDevice.GetRenderTarget(0, OldSurface);
-            Direct3DDevice.SetRenderTarget(0, Surface);
-            Direct3DDevice.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-            Direct3DDevice.SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-            Direct3DDevice.SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-            Direct3DDevice.Clear(0, nil, D3DCLEAR_TARGET, 0, 1.0, 0);
-            Direct3DDevice.SetTexture(0, FrameTexture);
-            Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @Quad, SizeOf(TScreenVertexGR));
-            Direct3DDevice.SetTexture(0, nil);
-            Direct3DDevice.SetRenderTarget(0, OldSurface);
-            Texture.GetSurfaceLevel(0, OldSurface);
-            if Direct3DDevice.GetRenderTargetData(Surface, OldSurface) <> 0 then
-              LogGameMessage(gllWarning, 'renderer', 'Reading rotated image pixels failed');
-            OldSurface := nil;
-            Surface := nil;
-            Texture.LockRect(0, Locked, nil, 0);
-            if Locked.Bits <> nil then
-            begin
-              Buffer := TGraphBufGR.Create(False);
-              Buffer.AttachPixels(ClientSize.X, ClientSize.Y, Locked.Pitch, Locked.Bits);
-              Result := Buffer.GetPixel32(Point.X - HitTestBounds.Left, Point.Y - HitTestBounds.Top) > $FFFFFF;
-              Buffer.Free;
-            end;
-            Texture := nil;
-          end;
-        end;
-      end;
-    end
-    else
-      Result := RotatedImage.GetPaletteColor(RotatedImage.GetPixelIndex(Point.X - HitTestBounds.Left, Point.Y - HitTestBounds.Top)).A > 8;
+      U := (S * B.U + T * C.U) / Det;
+      V := (S * B.V + T * C.V) / Det;
+    end;
+  end;
+
+  function Sample(Col, Row: Integer): Byte;
+  begin
+    Result := PCardinal(PByte(Pixels.Bits) + Row * Pixels.Pitch + Col * 4)^ shr 24;
+  end;
+
+begin
+  if not inherited ContainsPoint(Point) then
+    Exit(False);
+  Point := ScreenToLogicalPoint(Point);
+  if not HardwareRenderingEnabled then
+    Exit(RotatedImage.GetPaletteColor(RotatedImage.GetPixelIndex(Point.X - HitTestBounds.Left, Point.Y - HitTestBounds.Top)).A > 8);
+
+  if (FrameTexture = nil) or (RenderedAlpha = 0) then
+    Exit(False);
+  // Keep the displayed frame and angle but follow the current control position.
+  // Each rounded corner can change the mapping of its triangle.
+  BuildQuad(Vertices);
+  if not (InTriangle(Vertices[0], Vertices[1], Vertices[2]) or InTriangle(Vertices[0], Vertices[2], Vertices[3])) then
+    Exit(False);
+  // HSAI frames already retain their ARGB pixels. Sample alpha with the same
+  // linear filtering and edge clamping as the rotated sprite.
+  Width := FrameTexture.Width;
+  Height := FrameTexture.Height;
+  U := EnsureRange(U * Width - 0.5, 0, Width - 1);
+  V := EnsureRange(V * Height - 0.5, 0, Height - 1);
+  X := Trunc(U);
+  Y := Trunc(V);
+  U := U - X;
+  V := V - Y;
+  FrameTexture.Lock(Pixels, True);
+  try
+    Top := Sample(X, Y) * (1 - U) + Sample(Min(X + 1, Width - 1), Y) * U;
+    Y := Min(Y + 1, Height - 1);
+    Bottom := Sample(X, Y) * (1 - U) + Sample(Min(X + 1, Width - 1), Y) * U;
+    // Alpha modulated by the sprite opacity must round to at least one byte unit.
+    Result := ((1 - V) * Top + V * Bottom) * RenderedAlpha >= 127.5;
+  finally
+    FrameTexture.Unlock;
   end;
 end;
 
@@ -347,7 +366,7 @@ procedure TRotateImage5GI.Draw(ClipRect: TRect);
 var
   Data: TCHSAIEC;
   Rotation: TCRotateBufEC;
-  OldClip: TRect;
+  Vertices: TSpriteQuadGI;
 begin
   // Bounds and the incoming clip are in the same scaled control coordinates.
   // Comparing against screen pixels would discard visible ships when zoomed out.
@@ -372,40 +391,10 @@ begin
           ImageCache.Release;
       end;
     end;
-    Vertices[0].Color := (Cardinal(Alpha) shl 24) or RgbWhite;
-    Vertices[1].Color := Vertices[0].Color;
-    Vertices[2].Color := Vertices[0].Color;
-    Vertices[3].Color := Vertices[0].Color;
-    Vertices[0].Z := 1.0;
-    Vertices[1].Z := 1.0;
-    Vertices[2].Z := 1.0;
-    Vertices[3].Z := 1.0;
-    Vertices[0].Rhw := 1.0;
-    Vertices[1].Rhw := 1.0;
-    Vertices[2].Rhw := 1.0;
-    Vertices[3].Rhw := 1.0;
-    Vertices[0].U := 0.0;
-    Vertices[0].V := 0.0;
-    Vertices[1].U := 1.0;
-    Vertices[1].V := 0.0;
-    Vertices[2].U := 1.0;
-    Vertices[2].V := 1.0;
-    Vertices[3].U := 0.0;
-    Vertices[3].V := 1.0;
-    Vertices[0].X := HitTestBounds.Left + TopLeftX[Angle];
-    Vertices[0].Y := HitTestBounds.Top + TopLeftY[Angle];
-    Vertices[1].X := HitTestBounds.Left + TopRightX[Angle];
-    Vertices[1].Y := HitTestBounds.Top + TopRightY[Angle];
-    Vertices[2].X := HitTestBounds.Left + BottomRightX[Angle];
-    Vertices[2].Y := HitTestBounds.Top + BottomRightY[Angle];
-    Vertices[3].X := HitTestBounds.Left + BottomLeftX[Angle];
-    Vertices[3].Y := HitTestBounds.Top + BottomLeftY[Angle];
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(@ClipRect);
-    Direct3DDevice.SetTexture(0, FrameTexture);
-    Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @Vertices, SizeOf(TScreenVertexGR));
-    Direct3DDevice.SetTexture(0, nil);
-    Direct3DDevice.SetScissorRect(@OldClip);
+    RenderedAlpha := Alpha;
+    BuildQuad(Vertices);
+    if FrameTexture <> nil then
+      GameRenderer.Draw(gpQuad, Vertices, @ClipRect, FrameTexture);
   end
   else
   begin

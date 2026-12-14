@@ -11,7 +11,7 @@ uses
   EC_Cache,
   GR_DX,
   GR_GraphBuf,
-  Direct3D9;
+  GameGraphics;
 
 type
 
@@ -36,7 +36,7 @@ type
     destructor Destroy; override;
     procedure Draw16(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Clip: TRect);
     procedure DecodeToGraphBuf(Buffer: TGraphBufGR);
-    function GetTexture: IDirect3DTexture9;
+    function GetTexture: IGameImage;
   end;
 
 function AcquireOrCreateAlphaBitmap(Control: TCacheControlEC): TCAlphaBitmapEC;
@@ -166,10 +166,10 @@ begin
   Ex_OKGR_TransBuf_Draw_RGBA(Buffer.GetPixels, Buffer.PitchBytes, TransBuf16);
 end;
 
-function TCAlphaBitmapEC.GetTexture: IDirect3DTexture9;
+function TCAlphaBitmapEC.GetTexture: IGameImage;
 var
   Buffer: TGraphBufGR;
-  Texture: IDirect3DTexture9;
+  Texture: IGameImage;
 begin
   if SurfaceCache = nil then
     SurfaceCache := CreateTextureCache;
@@ -178,7 +178,7 @@ begin
   begin
     Buffer := TGraphBufGR.Create(False);
     DecodeToGraphBuf(Buffer);
-    Texture := CreateTextureFromPixels(Buffer.Width, Buffer.Height, 21, Buffer.GetPixels, Buffer.PitchBytes, 1);
+    Texture := CreateTextureFromPixels(Buffer.Width, Buffer.Height, pfARGB8888, Buffer.GetPixels, Buffer.PitchBytes);
     Buffer.Free;
     SurfaceCache.SetSurface(Texture, 0);
   end;

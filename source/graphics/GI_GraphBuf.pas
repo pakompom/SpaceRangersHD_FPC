@@ -628,7 +628,6 @@ begin
             255 - (Ord(HalfAlpha) shl 7),
             RgbWhite,
             @ClipRect,
-            False,
             False
         );
         Inc(X, Width);

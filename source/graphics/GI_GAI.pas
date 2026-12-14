@@ -104,7 +104,7 @@ uses
   GameDiagnostics,
   GR_Sound,
   EC_Struct,
-  Direct3D9,
+  GameGraphics,
   GR_DX,
   GR_gi,
   GR_Main,
@@ -977,9 +977,9 @@ procedure TgaiGI.Draw(ClipRect: TRect);
 var
   Image: TCGaiEC;
   First: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y, FrameIndex, FrameCount: Integer;
+  Width, Height, Left, Right, X, Top, Bottom, Y, FrameIndex, FirstIndex, SourceIndex: Integer;
   Frame: TgiGR;
-  Texture: IDirect3DTexture9;
+  Texture: IGameImage;
   FrameOrigin: TPoint;
   Bounds, FirstBounds: TRect;
 begin
@@ -1027,6 +1027,8 @@ begin
       Width := 0;
       Height := 0;
     end;
+    if (Width <= 0) or (Height <= 0) then
+      Exit;
     if ImageKindX = ikxLeftFill then
     begin
       Left := HitTestBounds.Left;
@@ -1093,94 +1095,41 @@ begin
       Bounds := Image.GetBoundsRect
     else if First <> nil then
       Bounds := First.Image.GetBoundsRect;
-    if (Image <> nil) and (not Image.HasPlaybackFlags) then
+    if (Image <> nil) and (not Image.HasPlaybackFlags or not UsesPlaybackBuffer) then
     begin
-      if HardwareRenderingEnabled then
-      begin
-        Texture := Image.GetOrCreateFrameSurface(GetSequenceFrameSourceIndex(SequenceFrame));
-        FrameOrigin := Image.GetFrameOrigin(GetSequenceFrameSourceIndex(SequenceFrame));
-        if Texture <> nil then
-        begin
-          Y := Top;
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, False, HardwareMirrorHorizontal);
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
-        end;
-      end
+      // Replay deltas in sequence order through the current frame, just as
+      // when updating the persistent playback buffer.
+      if Image.HasPlaybackFlags then
+        FirstIndex := 0
       else
+        FirstIndex := SequenceFrame;
+      for FrameIndex := FirstIndex to SequenceFrame do
       begin
-        Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(SequenceFrame));
+        SourceIndex := GetSequenceFrameSourceIndex(FrameIndex);
+        if HardwareRenderingEnabled then
+        begin
+          Texture := Image.GetOrCreateFrameSurface(SourceIndex);
+          if Texture = nil then
+            Continue;
+          FrameOrigin := Image.GetFrameOrigin(SourceIndex);
+        end
+        else
+        begin
+          Frame := Image.LoadFrameGi(SourceIndex);
+          if Frame = nil then
+            Continue;
+          FrameOrigin := SubtractPoints(Frame.GetTopLeft, Bounds.TopLeft);
+        end;
         Y := Top;
         while Y < Bottom do
         begin
           X := Left;
           while X < Right do
           begin
-            if Frame <> nil then
-              Frame.DrawToGraphBuf(
-                  ScreenRenderBuffer,
-                  X + Frame.GetBoundsRect.Left - Bounds.Left,
-                  Y + Frame.GetBoundsRect.Top - Bounds.Top,
-                  ClipRect,
-                  0,
-                  Alpha
-              );
-            Inc(X, Width);
-          end;
-          Inc(Y, Height);
-        end;
-      end;
-    end
-    else if (Image <> nil) and (not UsesPlaybackBuffer) then
-    begin
-      Y := Top;
-      if HardwareRenderingEnabled then
-      begin
-        while Y < Bottom do
-        begin
-          X := Left;
-          while X < Right do
-          begin
-            FrameCount := GetSequenceFrameSourceIndex(SequenceFrame);
-            for FrameIndex := 0 to FrameCount - 1 do
-            begin
-              Texture := Image.GetOrCreateFrameSurface(GetSequenceFrameSourceIndex(SequenceFrame));
-              FrameOrigin := Image.GetFrameOrigin(GetSequenceFrameSourceIndex(SequenceFrame));
-              DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, False, HardwareMirrorHorizontal);
-            end;
-            Inc(X, Width);
-          end;
-          Inc(Y, Height);
-        end;
-      end
-      else
-      begin
-        while Y < Bottom do
-        begin
-          X := Left;
-          while X < Right do
-          begin
-            FrameCount := GetSequenceFrameSourceIndex(SequenceFrame);
-            for FrameIndex := 0 to FrameCount - 1 do
-            begin
-              Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(FrameIndex));
-              if Frame <> nil then
-                Frame.DrawToGraphBuf(
-                    ScreenRenderBuffer,
-                    X + Frame.GetBoundsRect.Left - Bounds.Left,
-                    Y + Frame.GetBoundsRect.Top - Bounds.Top,
-                    ClipRect,
-                    0,
-                    Alpha
-                );
-            end;
+            if HardwareRenderingEnabled then
+              DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
+            else
+              Frame.DrawToGraphBuf(ScreenRenderBuffer, X + FrameOrigin.X, Y + FrameOrigin.Y, ClipRect, 0, Alpha);
             Inc(X, Width);
           end;
           Inc(Y, Height);
@@ -1228,41 +1177,6 @@ begin
           end;
           LastCachedFrameIndex := SequenceFrame;
         end;
-        Y := Top;
-        if HardwareRenderingEnabled then
-        begin
-          Texture := CachedPlaybackGraphBuf.GetTexture;
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, False, HardwareMirrorHorizontal);
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
-        end
-        else
-        begin
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              DrawAlphaGraphBuffer16Clipped(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  X,
-                  Y,
-                  CachedPlaybackGraphBuf,
-                  ClipRect
-              );
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
-        end;
       end
       else if Image <> nil then
       begin
@@ -1281,8 +1195,13 @@ begin
           FrameIndex := LastCachedFrameIndex + 1;
           if FrameIndex > SequenceFrame then
             FrameIndex := 0;
-          if (FrameIndex = 0) and (not HardwareRenderingEnabled) then
-            CachedPlaybackGraphBuf.FillPixels16(TransparentColor);
+          if FrameIndex = 0 then
+          begin
+            if HardwareRenderingEnabled then
+              CachedPlaybackGraphBuf.ClearPixels
+            else
+              CachedPlaybackGraphBuf.FillPixels16(TransparentColor);
+          end;
           while FrameIndex <= SequenceFrame do
           begin
             Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(FrameIndex));
@@ -1296,8 +1215,6 @@ begin
                             + (Frame.GetBoundsRect.Left - Bounds.Left) * 4
                     ),
                     CachedPlaybackGraphBuf.PitchBytes,
-                    CachedPlaybackGraphBuf.Width,
-                    CachedPlaybackGraphBuf.Height,
                     False
                 )
               else
@@ -1314,42 +1231,39 @@ begin
           end;
           LastCachedFrameIndex := SequenceFrame;
         end;
-        Y := Top;
-        if HardwareRenderingEnabled then
+      end;
+      if HardwareRenderingEnabled then
+        Texture := CachedPlaybackGraphBuf.GetTexture;
+      Y := Top;
+      while Y < Bottom do
+      begin
+        X := Left;
+        while X < Right do
         begin
-          Texture := CachedPlaybackGraphBuf.GetTexture;
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, False, HardwareMirrorHorizontal);
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
-        end
-        else
-        begin
-          while Y < Bottom do
-          begin
-            X := Left;
-            while X < Right do
-            begin
-              CopyTransparentGraphBuffer16Clipped(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  X,
-                  Y,
-                  CachedPlaybackGraphBuf,
-                  ClipRect,
-                  TransparentColor
-              );
-              Inc(X, Width);
-            end;
-            Inc(Y, Height);
-          end;
+          if HardwareRenderingEnabled then
+            DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
+          else if FirstFrameImageCache <> nil then
+            DrawAlphaGraphBuffer16Clipped(
+                ScreenRenderBuffer.GetPixels,
+                ScreenRenderBuffer.PitchBytes,
+                X,
+                Y,
+                CachedPlaybackGraphBuf,
+                ClipRect
+            )
+          else
+            CopyTransparentGraphBuffer16Clipped(
+                ScreenRenderBuffer.GetPixels,
+                ScreenRenderBuffer.PitchBytes,
+                X,
+                Y,
+                CachedPlaybackGraphBuf,
+                ClipRect,
+                TransparentColor
+            );
+          Inc(X, Width);
         end;
+        Inc(Y, Height);
       end;
     end;
   finally

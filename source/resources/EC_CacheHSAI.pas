@@ -10,7 +10,7 @@ uses
   EC_Cache,
   GR_DX,
   GR_GraphBuf,
-  Direct3D9;
+  GameGraphics;
 
 type
 
@@ -56,7 +56,7 @@ type
     function GetFrameCount: Cardinal;
     function GetFrameIndexPlane(FrameIndex: Cardinal): Pointer;
     function GetFramePalette(FrameIndex: Cardinal): PColorRGBA;
-    function GetOrCreateFrameSurface(FrameIndex: Cardinal): IDirect3DTexture9;
+    function GetOrCreateFrameSurface(FrameIndex: Cardinal): IGameImage;
     function GetSourcePitchBytes: Integer;
   end;
 
@@ -148,24 +148,32 @@ begin
     Result := AddPointerOffset(BlobData, SizeOf(THSAIHeaderEC) + FrameIndex * Header.FrameStride + Header.PitchBytes * Header.Height);
 end;
 
-function TCHSAIEC.GetOrCreateFrameSurface(FrameIndex: Cardinal): IDirect3DTexture9;
+function TCHSAIEC.GetOrCreateFrameSurface(FrameIndex: Cardinal): IGameImage;
 var
-  Texture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  Texture: IGameImage;
+  Locked: TGamePixels;
 begin
   if FrameSurfaceCache = nil then
     FrameSurfaceCache := CreateTextureCache;
   Texture := FrameSurfaceCache.GetSurface(FrameIndex);
   if Texture = nil then
   begin
-    Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
+    Texture := GR_CreateTexture(Width, Height, pfARGB8888);
     if Texture <> nil then
     begin
-      Texture.LockRect(0, Locked, nil, 0);
-      if Locked.Bits <> nil then
-      begin
-        ExpandPaletteToBgra(Locked.Bits, Locked.Pitch, Width, Height, GetFrameIndexPlane(FrameIndex), Width, GetFramePalette(FrameIndex));
-        Texture.UnlockRect(0);
+      Texture.Lock(Locked);
+      try
+        ExpandPaletteToBgra(
+            Locked.Bits,
+            Locked.Pitch,
+            Width,
+            Height,
+            GetFrameIndexPlane(FrameIndex),
+            GetSourcePitchBytes,
+            GetFramePalette(FrameIndex)
+        );
+      finally
+        Texture.Unlock;
       end;
     end;
     FrameSurfaceCache.SetSurface(Texture, FrameIndex);

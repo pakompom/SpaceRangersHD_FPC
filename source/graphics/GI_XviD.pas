@@ -103,7 +103,7 @@ uses
   GameDiagnostics,
   Types,
   SysUtils,
-  Direct3D9,
+  GameGraphics,
   GR_DX,
   GR_Main,
   EC_Str,
@@ -128,7 +128,7 @@ end;
 
 function TxvidGI.ImageOpen(const FileName: WideString; FillViewport: Boolean): Boolean;
 var
-  ErrorCode, Status: Integer;
+  Status: Integer;
   GlobalInit: TXvidGlobalInit;
   DecoderCreate: TXvidDecoderCreate;
 begin
@@ -170,11 +170,9 @@ begin
     ColorSpace := $40;
     VideoWidth := AviFile.Width;
     VideoHeight := AviFile.Height;
-    if Direct3DDevice = nil then
-      raise Exception.Create('TxvidGI.ImageOpen(..)::GR_D3DDevice = nil');
-    ErrorCode := Direct3DDevice.CreateTexture(VideoWidth, VideoHeight, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, OffscreenTexture, nil);
-    if ErrorCode <> 0 then
-      raise Exception.Create(Direct3DErrorText(ErrorCode));
+    if GameRenderer = nil then
+      raise Exception.Create('Video playback requires a renderer');
+    OffscreenTexture := GameRenderer.CreateTexture(VideoWidth, VideoHeight, pfXRGB8888);
     SetFramePosition(1);
     OffscreenFillViewport := Self.FillViewport;
   except
@@ -236,10 +234,10 @@ end;
 
 function TxvidGI.DecodeNextFrame: Boolean;
 var
-  BytesUsed, ErrorCode: Integer;
+  BytesUsed: Integer;
   BytesRead: Cardinal;
   Data: Pointer;
-  LockedRect: TD3DLockedRect;
+  LockedRect: TGamePixels;
   Frame: TXvidDecoderFrame;
 begin
   if DecodedFrameCount >= FrameCount then
@@ -249,27 +247,28 @@ begin
   end;
   BytesRead := AviFile.ReadFrame(DecodedFrameCount, CompressedFrame.Data, CompressedFrame.DataSize);
   Data := CompressedFrame.Data;
-  ErrorCode := OffscreenTexture.LockRect(0, LockedRect, nil, 0);
-  if ErrorCode <> 0 then
-    raise Exception.Create('GR_lpTexAVI.LockRect error');
-  while BytesRead > 1 do
-  begin
-    FillChar(Frame, SizeOf(Frame), 0);
-    Frame.Version := $10100;
-    Frame.General := 1;
-    Frame.Bitstream := Data;
-    Frame.Length := BytesRead;
-    Frame.Output.ColorSpace := ColorSpace;
-    Frame.Output.Planes[0] := LockedRect.Bits;
-    Frame.Output.Strides[0] := LockedRect.Pitch;
-    // Statistics are optional and unused; avoid allocating a versioned C union.
-    BytesUsed := XvidDecore(DecoderHandle, 2, @Frame, nil);
-    if (BytesUsed <= 0) or (Cardinal(BytesUsed) > BytesRead) then
-      RaiseWideMessage('AVI decode');
-    Data := Pointer(PAnsiChar(Data) + BytesUsed);
-    Dec(BytesRead, BytesUsed);
+  OffscreenTexture.Lock(LockedRect);
+  try
+    while BytesRead > 1 do
+    begin
+      FillChar(Frame, SizeOf(Frame), 0);
+      Frame.Version := $10100;
+      Frame.General := 1;
+      Frame.Bitstream := Data;
+      Frame.Length := BytesRead;
+      Frame.Output.ColorSpace := ColorSpace;
+      Frame.Output.Planes[0] := LockedRect.Bits;
+      Frame.Output.Strides[0] := LockedRect.Pitch;
+      // Statistics are optional and unused; avoid allocating a versioned C union.
+      BytesUsed := XvidDecore(DecoderHandle, 2, @Frame, nil);
+      if (BytesUsed <= 0) or (Cardinal(BytesUsed) > BytesRead) then
+        RaiseWideMessage('AVI decode');
+      Data := Pointer(PAnsiChar(Data) + BytesUsed);
+      Dec(BytesRead, BytesUsed);
+    end;
+  finally
+    OffscreenTexture.Unlock;
   end;
-  OffscreenTexture.UnlockRect(0);
   Inc(DecodedFrameCount);
   OffscreenFillViewport := FillViewport;
   OffscreenFrameUpdated := True;

@@ -8,7 +8,7 @@ interface
 uses
   EC_Buf,
   EC_Struct,
-  Direct3D9,
+  GameGraphics,
   Types;
 
 type
@@ -91,6 +91,11 @@ type
   PPixelWordsGR = PointerToTPixelWordsGR;
 
   TGraphBufGR = class(TObjectEx)
+  private
+    procedure AllocatePixels(W, H, Pitch: Integer; Format: TGamePixelFormat);
+    function NewPixelsFor(W, H, PixelSize: Integer; out Image: IGameImage; out Pitch: Integer): Pointer;
+    procedure ReplacePixels(Data: Pointer; W, H, Pitch, PixelSize: Integer; const Image: IGameImage = nil);
+  public
     Width: Integer;
     Height: Integer;
     // Logical display extent; Width/Height remain the captured raster dimensions.
@@ -102,8 +107,7 @@ type
     BytesPerPixel: Integer;
     UseTexture: Boolean;
     UsesTextureStorage: Boolean;
-    KeepTextureUntilReplacement: Boolean;
-    Texture: IDirect3DTexture9;
+    Texture: IGameImage;
     TextureLocked: Boolean;
     TextureLockedReadOnly: Boolean;
     constructor Create(AUseTexture: Boolean);
@@ -205,7 +209,7 @@ type
     procedure Crop(Rect: TRect);
     procedure AdjustBrightness(Percent: Integer);
     procedure ConvertToGrayscale;
-    function GetTexture: IDirect3DTexture9;
+    function GetTexture: IGameImage;
     procedure LoadFromScreen(UnusedOption: Byte; NativeResolution: Boolean = False);
     procedure LockTexture(ReadOnly: Boolean);
     procedure UnlockTexture;
@@ -229,7 +233,6 @@ uses
   Classes,
   FPImage,
   FPWriteJPEG,
-  GameGraphics,
   GameSystem;
 
 procedure TPixelFormatGR.RebuildChannelMetrics;
@@ -369,19 +372,7 @@ end;
 constructor TGraphBufGR.Create(AUseTexture: Boolean);
 begin
   inherited Create;
-  Width := 0;
-  Height := 0;
-  ScreenSnapshotSize := Classes.Point(0, 0);
-  PitchBytes := 0;
-  StorageKind := 0;
-  BitsPerPixel := 0;
-  BytesPerPixel := 0;
   UseTexture := AUseTexture;
-  UsesTextureStorage := False;
-  KeepTextureUntilReplacement := False;
-  Texture := nil;
-  TextureLocked := False;
-  TextureLockedReadOnly := False;
 end;
 
 destructor TGraphBufGR.Destroy;
@@ -393,15 +384,11 @@ end;
 procedure TGraphBufGR.Clear;
 begin
   UnlockTexture;
-  if StorageKind = 0 then
-  begin
-    if not UsesTextureStorage and (Pixels <> nil) then
-      FreeEC(Pixels);
-    Pixels := nil;
-  end;
+  if (StorageKind = 0) and not UsesTextureStorage and (Pixels <> nil) then
+    FreeEC(Pixels);
+  Pixels := nil;
   Texture := nil;
   UsesTextureStorage := False;
-  KeepTextureUntilReplacement := False;
   Width := 0;
   Height := 0;
   ScreenSnapshotSize := Classes.Point(0, 0);
@@ -423,61 +410,80 @@ begin
 end;
 
 procedure TGraphBufGR.AllocateNative(Width, Height: Integer);
-var
-  Locked: TD3DLockedRect;
 begin
-  Clear;
-  Self.Width := Width;
-  Self.Height := Height;
-  BitsPerPixel := 16;
-  BytesPerPixel := SizeOf(Word);
-  if UseTexture then
-  begin
-    Texture := GR_CreateTexture(Width, Height, D3DFMT_R5G6B5, D3DPOOL_MANAGED);
-    if Texture <> nil then
-    begin
-      Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-      Self.PitchBytes := Locked.Pitch;
-      Texture.UnlockRect(0);
-      UsesTextureStorage := True;
-    end;
-  end
-  else
-  begin
-    Self.PitchBytes := CurrentPixelFormat.BytesPerPixel * Width;
-    if Self.PitchBytes and 3 <> 0 then
-      Self.PitchBytes := Self.PitchBytes + 4 - (Self.PitchBytes and 3);
-    Pixels := AllocEC(Self.PitchBytes * Self.Height);
-    if (Self.PitchBytes and 3 <> 0) or (PtrUInt(Pixels) and 3 <> 0) then
-      raise Exception.Create('TGraphBufGR.CreateN');
-  end;
+  AllocateNativePitch(Width, Height, (CurrentPixelFormat.BytesPerPixel * Width + 3) and not 3);
 end;
 
 procedure TGraphBufGR.AllocateNativePitch(Width, Height, PitchBytes: Integer);
-var
-  Locked: TD3DLockedRect;
+begin
+  AllocatePixels(Width, Height, PitchBytes, pfRGB565);
+end;
+
+procedure TGraphBufGR.AllocatePixels(W, H, Pitch: Integer; Format: TGamePixelFormat);
 begin
   Clear;
-  Self.Width := Width;
-  Self.Height := Height;
-  BitsPerPixel := 16;
-  BytesPerPixel := SizeOf(Word);
+  Width := W;
+  Height := H;
+  if Format = pfRGB565 then
+    BytesPerPixel := SizeOf(Word)
+  else
+    BytesPerPixel := SizeOf(TColorRGBA);
+  BitsPerPixel := BytesPerPixel * 8;
   if UseTexture then
   begin
-    Texture := GR_CreateTexture(Width, Height, D3DFMT_R5G6B5, D3DPOOL_MANAGED);
-    if Texture <> nil then
-    begin
-      Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-      Self.PitchBytes := Locked.Pitch;
-      Texture.UnlockRect(0);
-      UsesTextureStorage := True;
-    end;
+    Texture := GR_CreateTexture(W, H, Format);
+    UsesTextureStorage := Texture <> nil;
+    if UsesTextureStorage then
+      PitchBytes := Texture.Pitch;
   end
   else
   begin
-    Self.PitchBytes := PitchBytes;
-    Pixels := AllocEC(Self.PitchBytes * Self.Height);
+    PitchBytes := Pitch;
+    Pixels := AllocEC(H * Pitch);
   end;
+end;
+
+// Conversions and crops read the old buffer while filling the replacement.
+// Only 16- and 32-bit pixels have a native texture representation.
+function TGraphBufGR.NewPixelsFor(W, H, PixelSize: Integer; out Image: IGameImage; out Pitch: Integer): Pointer;
+var
+  Data: TGamePixels;
+begin
+  Image := nil;
+  if UseTexture then
+    case PixelSize of
+      2: Image := GR_CreateTexture(W, H, pfRGB565);
+      4: Image := GR_CreateTexture(W, H, pfARGB8888);
+    end;
+  if Image <> nil then
+  begin
+    Image.Lock(Data);
+    Pitch := Data.Pitch;
+    Result := Data.Bits;
+  end
+  else
+  begin
+    Pitch := W * PixelSize;
+    Result := AllocEC(H * Pitch);
+  end;
+end;
+
+procedure TGraphBufGR.ReplacePixels(Data: Pointer; W, H, Pitch, PixelSize: Integer; const Image: IGameImage);
+begin
+  Clear;
+  Width := W;
+  Height := H;
+  PitchBytes := Pitch;
+  BytesPerPixel := PixelSize;
+  BitsPerPixel := PixelSize * 8;
+  UsesTextureStorage := Image <> nil;
+  if UsesTextureStorage then
+  begin
+    Image.Unlock;
+    Texture := Image;
+  end
+  else
+    Pixels := Data;
 end;
 
 procedure TGraphBufGR.AttachPixels(Width, Height, PitchBytes: Integer; Data: Pointer);
@@ -493,57 +499,13 @@ begin
 end;
 
 procedure TGraphBufGR.AllocateRgbaTight(Width, Height: Integer);
-var
-  Locked: TD3DLockedRect;
 begin
-  Clear;
-  Self.Width := Width;
-  Self.Height := Height;
-  BitsPerPixel := 32;
-  BytesPerPixel := SizeOf(TColorRGBA);
-  if UseTexture then
-  begin
-    Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-    if Texture <> nil then
-    begin
-      Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-      Self.PitchBytes := Locked.Pitch;
-      Texture.UnlockRect(0);
-      UsesTextureStorage := True;
-    end;
-  end
-  else
-  begin
-    Self.PitchBytes := Width * SizeOf(TColorRGBA);
-    Pixels := AllocEC(Self.PitchBytes * Self.Height);
-  end;
+  AllocatePixels(Width, Height, Width * SizeOf(TColorRGBA), pfARGB8888);
 end;
 
 procedure TGraphBufGR.AllocateRgba(Width, Height, PitchBytes: Integer);
-var
-  Locked: TD3DLockedRect;
 begin
-  Clear;
-  Self.Width := Width;
-  Self.Height := Height;
-  BitsPerPixel := 32;
-  BytesPerPixel := SizeOf(TColorRGBA);
-  if UseTexture then
-  begin
-    Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-    if Texture <> nil then
-    begin
-      Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-      Self.PitchBytes := Locked.Pitch;
-      Texture.UnlockRect(0);
-      UsesTextureStorage := True;
-    end;
-  end
-  else
-  begin
-    Self.PitchBytes := PitchBytes;
-    Pixels := AllocEC(Self.PitchBytes * Self.Height);
-  end;
+  AllocatePixels(Width, Height, PitchBytes, pfARGB8888);
 end;
 
 procedure TGraphBufGR.AllocateRgbTight(Width, Height: Integer);
@@ -1092,6 +1054,7 @@ begin
   NewHeight := Width;
   NewPitch := NewWidth * SizeOf(Word);
   NewPixels := AllocEC(NewHeight * NewPitch);
+  LockTexture(True);
   Source := Pixels;
   Y := Height;
   DestRows := NewHeight;
@@ -1115,12 +1078,7 @@ begin
     Source := AddPointerOffset(Source, PitchBytes - Width * SizeOf(Word));
     Dec(Y);
   end;
-  FreeEC(Pixels);
-  Pixels := NewPixels;
-  Width := NewWidth;
-  Height := NewHeight;
-  ScreenSnapshotSize := Classes.Point(0, 0);
-  PitchBytes := NewPitch;
+  ReplacePixels(NewPixels, NewWidth, NewHeight, NewPitch, SizeOf(Word));
 end;
 
 procedure TGraphBufGR.Stretch16(Width, Height: Cardinal);
@@ -1152,50 +1110,21 @@ begin
     FreeEC(Data);
     raise;
   end;
-  Clear;
-  Pixels := Data;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := Width * SizeOf(Word);
-  ScreenSnapshotSize := Classes.Point(0, 0);
-  BitsPerPixel := 16;
-  BytesPerPixel := SizeOf(Word);
+  ReplacePixels(Data, Width, Height, Width * SizeOf(Word), SizeOf(Word));
 end;
 
 procedure TGraphBufGR.ConvertRgbTo565;
 var
   Data: Pointer;
   NewPitch: Integer;
-  NewTexture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  NewTexture: IGameImage;
 begin
-  if (Cardinal(Width) < 1) or (Cardinal(Height) < 1) then
+  if (Width <= 0) or (Height <= 0) then
     Exit;
-  if UseTexture then
-  begin
-    NewTexture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-    NewTexture.LockRect(0, Locked, nil, 0);
-    NewPitch := Locked.Pitch;
-    Data := Locked.Bits;
-  end
-  else
-  begin
-    NewPitch := Width * SizeOf(Word);
-    Data := AllocEC(Height * NewPitch);
-  end;
+  Data := NewPixelsFor(Width, Height, SizeOf(Word), NewTexture, NewPitch);
+  LockTexture(True);
   Ex_OKGF_ConvertRGBto565(Pixels, Data, NewPitch, Width, Height);
-  if (StorageKind = 0) and (Pixels <> nil) then
-    FreeEC(Pixels);
-  if UseTexture then
-  begin
-    NewTexture.UnlockRect(0);
-    Texture := NewTexture;
-  end
-  else
-    Pixels := Data;
-  PitchBytes := NewPitch;
-  BitsPerPixel := 16;
-  BytesPerPixel := SizeOf(Word);
+  ReplacePixels(Data, Width, Height, NewPitch, SizeOf(Word), NewTexture);
 end;
 
 procedure TGraphBufGR.Convert565ToRgb;
@@ -1209,18 +1138,7 @@ begin
   NewPitch := Width * 3;
   Data := AllocEC(Height * NewPitch);
   Ex_OKGF_Convert565toRGB(Pixels, PitchBytes, Data, NewPitch, Width, Height);
-  UnlockTexture;
-  if UsesTextureStorage then
-  begin
-    Texture := nil;
-    UsesTextureStorage := False;
-  end
-  else if (StorageKind = 0) and (Pixels <> nil) then
-    FreeEC(Pixels);
-  Pixels := Data;
-  PitchBytes := NewPitch;
-  BitsPerPixel := 24;
-  BytesPerPixel := 3;
+  ReplacePixels(Data, Width, Height, NewPitch, 3);
 end;
 
 procedure TGraphBufGR.ShiftLight16(Shift: Integer; Rect: TRect);
@@ -1300,16 +1218,10 @@ begin
     Exit;
   if (Self.Width = Width) and (Self.Height = Height) then
     Exit;
+  LockTexture(True);
   Data := AllocEC(Width * 3 * Height);
   Ex_OKGF_Rescale(Data, Width, Height, Width * 3, Pixels, Self.Width, Self.Height, PitchBytes, 3, 5);
-  if StorageKind = 0 then
-    FreeEC(Pixels);
-  StorageKind := 0;
-  Pixels := Data;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := Width * 3;
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Data, Width, Height, Width * 3, 3);
 end;
 
 procedure TGraphBufGR.RescaleRgba(Width, Height, Filter: Integer);
@@ -1320,16 +1232,10 @@ begin
     Exit;
   if (Self.Width = Width) and (Self.Height = Height) then
     Exit;
+  LockTexture(True);
   Data := AllocEC(Width * SizeOf(TColorRGBA) * Height);
   Ex_OKGF_Rescale(Data, Width, Height, Width * SizeOf(TColorRGBA), Pixels, Self.Width, Self.Height, PitchBytes, 4, Filter);
-  if StorageKind = 0 then
-    FreeEC(Pixels);
-  StorageKind := 0;
-  Pixels := Data;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := Width * SizeOf(TColorRGBA);
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Data, Width, Height, Width * 4, 4);
 end;
 
 procedure TGraphBufGR.RescaleBilinearRgba(Width, Height: Integer);
@@ -1344,6 +1250,7 @@ begin
     Exit;
   if (Self.Width = Width) and (Self.Height = Height) then
     Exit;
+  LockTexture(True);
   Data := AllocEC(Width * SizeOf(TColorRGBA) * Height);
   YPosition := 0;
   XStep := ((Self.Width - 1) shl 16) div Width;
@@ -1396,14 +1303,7 @@ begin
     end;
     Inc(YPosition, YStep);
   end;
-  if StorageKind = 0 then
-    FreeEC(Pixels);
-  StorageKind := 0;
-  Pixels := Data;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := Width * SizeOf(TColorRGBA);
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Data, Width, Height, Width * 4, 4);
 end;
 
 procedure TGraphBufGR.FillPolygon32(Points: array of TPoint; Color: Cardinal);
@@ -1766,8 +1666,8 @@ var
   Left, Top, CropWidth, CropHeight: Cardinal;
   Source, Dest: Pointer;
   SourcePitch, DestPitch: Integer;
-  NewTexture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  NewTexture: IGameImage;
+
 begin
   if (Width = Cardinal(Self.Width)) and (Height = Cardinal(Self.Height)) then
     Exit;
@@ -1806,29 +1706,10 @@ begin
     CropWidth := Self.Width;
     CropHeight := Self.Height;
   end;
-  if UseTexture and (BitsPerPixel = 32) then
-  begin
-    NewTexture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-    NewTexture.LockRect(0, Locked, nil, 0);
-    Dest := Locked.Bits;
-    DestPitch := Locked.Pitch;
-  end
-  else
-  begin
-    DestPitch := Width * BytesPerPixel;
-    Dest := AllocEC(Height * DestPitch);
-  end;
-  if UsesTextureStorage and (Texture <> nil) then
-  begin
-    Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-    Source := Locked.Bits;
-    SourcePitch := Locked.Pitch;
-  end
-  else
-  begin
-    Source := Pixels;
-    SourcePitch := PitchBytes;
-  end;
+  Dest := NewPixelsFor(Width, Height, BytesPerPixel, NewTexture, DestPitch);
+  LockTexture(True);
+  Source := Pixels;
+  SourcePitch := PitchBytes;
   Ex_OKGF_Rescale(
       Dest,
       Width,
@@ -1841,28 +1722,7 @@ begin
       BytesPerPixel,
       Filter
   );
-  if UseTexture and (BitsPerPixel = 32) then
-  begin
-    if not KeepTextureUntilReplacement then
-      Texture := nil;
-    NewTexture.UnlockRect(0);
-    Texture := NewTexture;
-    TextureLocked := False;
-    UsesTextureStorage := True;
-    Pixels := nil;
-  end
-  else
-  begin
-    if StorageKind = 0 then
-      FreeEC(Pixels);
-    StorageKind := 0;
-    Pixels := Dest;
-    Texture := nil;
-  end;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := DestPitch;
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Dest, Width, Height, DestPitch, BytesPerPixel, NewTexture);
 end;
 
 procedure TGraphBufGR.RescaleRgbaLinear(Width, Height: Cardinal; CropToAspect: Boolean; HorizontalAlign, VerticalAlign: Integer);
@@ -1879,8 +1739,7 @@ var
   TopRow, BottomRow, DestPixel: PByte;
   TopValue, BottomValue: Cardinal;
   Dest: Pointer;
-  NewTexture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  NewTexture: IGameImage;
 
   function SampleAt(Index, SourceSize, DestSize: Integer): TLinearSample;
   var
@@ -1935,18 +1794,7 @@ begin
     try
       // Cache loaders run off the render thread. Work only on CPU pixels; the
       // platform texture storage uploads them when the main thread draws.
-      if UseTexture then
-      begin
-        NewTexture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-        NewTexture.LockRect(0, Locked, nil, 0);
-        Dest := Locked.Bits;
-        DestPitch := Locked.Pitch;
-      end
-      else
-      begin
-        DestPitch := Width * SizeOf(TColorRGBA);
-        Dest := AllocEC(DestPitch * Height);
-      end;
+      Dest := NewPixelsFor(Width, Height, 4, NewTexture, DestPitch);
       for Y := 0 to Integer(Height) - 1 do
       begin
         Row := SampleAt(Y, CropHeight, Height);
@@ -1970,8 +1818,6 @@ begin
           Inc(DestPixel, 4);
         end;
       end;
-      if NewTexture <> nil then
-        NewTexture.UnlockRect(0);
     except
       if NewTexture = nil then
         FreeEC(Dest);
@@ -1980,19 +1826,7 @@ begin
   finally
     UnlockTexture;
   end;
-  if not UsesTextureStorage and (StorageKind = 0) then
-    FreeEC(Pixels);
-  Texture := NewTexture;
-  UsesTextureStorage := UseTexture;
-  if UseTexture then
-    Pixels := nil
-  else
-    Pixels := Dest;
-  StorageKind := 0;
-  Self.Width := Width;
-  Self.Height := Height;
-  PitchBytes := DestPitch;
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Dest, Width, Height, DestPitch, 4, NewTexture);
 end;
 
 procedure TGraphBufGR.Crop(Rect: TRect);
@@ -2000,8 +1834,8 @@ var
   Y, NewWidth, NewHeight: Integer;
   Source, Dest: Pointer;
   NewPitch: Integer;
-  NewTexture: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  NewTexture: IGameImage;
+
 begin
   NewWidth := Rect.Right - Rect.Left;
   NewHeight := Rect.Bottom - Rect.Top;
@@ -2014,48 +1848,12 @@ begin
       or (Rect.Top >= Height)
       or (Rect.Bottom > Height) then
     Exit;
-  if UseTexture then
-  begin
-    if BitsPerPixel = 16 then
-      NewTexture := GR_CreateTexture(NewWidth, NewHeight, D3DFMT_R5G6B5, D3DPOOL_MANAGED)
-    else if BitsPerPixel = 32 then
-      NewTexture := GR_CreateTexture(NewWidth, NewHeight, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-    NewTexture.LockRect(0, Locked, nil, 0);
-    Dest := Locked.Bits;
-    NewPitch := Locked.Pitch;
-  end
-  else
-  begin
-    NewPitch := NewWidth * BytesPerPixel;
-    Dest := AllocEC(NewHeight * NewPitch);
-  end;
+  Dest := NewPixelsFor(NewWidth, NewHeight, BytesPerPixel, NewTexture, NewPitch);
   LockTexture(True);
   Source := AddPointerOffset(Pixels, Rect.Top * PitchBytes + Rect.Left * BytesPerPixel);
-  Y := 0;
-  while Y < NewHeight do
-  begin
+  for Y := 0 to NewHeight - 1 do
     System.Move(AddPointerOffset(Source, Y * PitchBytes)^, AddPointerOffset(Dest, Y * NewPitch)^, NewWidth * BytesPerPixel);
-    Inc(Y);
-  end;
-  UnlockTexture;
-  if UseTexture then
-  begin
-    NewTexture.UnlockRect(0);
-    if not KeepTextureUntilReplacement then
-      Texture := nil;
-    Texture := NewTexture;
-  end
-  else
-  begin
-    if StorageKind = 0 then
-      FreeEC(Pixels);
-    StorageKind := 0;
-    Pixels := Dest;
-  end;
-  Width := NewWidth;
-  Height := NewHeight;
-  PitchBytes := NewPitch;
-  ScreenSnapshotSize := Classes.Point(0, 0);
+  ReplacePixels(Dest, NewWidth, NewHeight, NewPitch, BytesPerPixel, NewTexture);
 end;
 
 procedure TGraphBufGR.AdjustBrightness(Percent: Integer);
@@ -2154,11 +1952,9 @@ begin
   end;
 end;
 
-function TGraphBufGR.GetTexture: IDirect3DTexture9;
+function TGraphBufGR.GetTexture: IGameImage;
 var
-  Locked: TD3DLockedRect;
-  Y: Cardinal;
-  RowBytes: Integer;
+  Locked: TGamePixels;
 
   procedure CopyRgbToOpaqueRgba(Dest: Pointer; DestPitch: Integer; Source: Pointer; SourcePitch, Width, Height: Integer);
   var
@@ -2181,152 +1977,57 @@ var
   end;
 
 begin
-  if not UsesTextureStorage and (Texture = nil) then
-  begin
-    if BitsPerPixel = 24 then
-    begin
-      Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-      Texture.LockRect(0, Locked, nil, 0);
-      CopyRgbToOpaqueRgba(Locked.Bits, Locked.Pitch, Pixels, PitchBytes, Width, Height);
-      Texture.UnlockRect(0);
-    end
-    else
-    begin
-      if BitsPerPixel = 16 then
-        Texture := GR_CreateTexture(Width, Height, D3DFMT_R5G6B5, D3DPOOL_MANAGED)
-      else if BitsPerPixel = 32 then
-        Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-      Texture.LockRect(0, Locked, nil, 0);
-      RowBytes := Width * BytesPerPixel;
-      Y := 0;
-      while Y < Cardinal(Height) do
+  if Texture = nil then
+    case BitsPerPixel of
+      16: Texture := CreateTextureFromPixels(Width, Height, pfRGB565, Pixels, PitchBytes);
+      32: Texture := CreateTextureFromPixels(Width, Height, pfARGB8888, Pixels, PitchBytes);
+      24:
       begin
-        System.Move(AddPointerOffset(Pixels, PitchBytes * Y)^, AddPointerOffset(Locked.Bits, Locked.Pitch * Y)^, RowBytes);
-        Inc(Y);
+        Texture := GR_CreateTexture(Width, Height, pfARGB8888);
+        Texture.Lock(Locked);
+        try
+          CopyRgbToOpaqueRgba(Locked.Bits, Locked.Pitch, Pixels, PitchBytes, Width, Height);
+        finally
+          Texture.Unlock;
+        end;
       end;
-      Texture.UnlockRect(0);
     end;
-  end;
   UnlockTexture;
   Result := Texture;
 end;
 
 procedure TGraphBufGR.LoadFromScreen(UnusedOption: Byte; NativeResolution: Boolean);
 var
-  Offscreen, RenderTarget: IDirect3DSurface9;
-  Snapshot: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
-  Y: Cardinal;
-  ErrorCode: Integer;
-  Desc, SnapshotDesc: TD3DSurfaceDesc;
-
-  procedure SetRowAlpha(Pixels: Pointer; Count, Alpha: Integer);
-  var
-    X: Integer;
-  begin
-    Alpha := Alpha and $FF;
-    for X := 0 to Count - 1 do
-      PColorRGBA(AddPointerOffset(Pixels, X * SizeOf(TColorRGBA))).A := Alpha;
-  end;
-
+  Snapshot: IGameImage;
+  Data: TGamePixels;
 begin
   try
     if HardwareRenderingEnabled then
     begin
-      ErrorCode := Direct3DDevice.GetRenderTarget(0, RenderTarget);
-      if ErrorCode = 0 then
+      Snapshot := GameRenderer.CaptureScreen(NativeResolution);
+      if UseTexture then
       begin
-        ErrorCode := RenderTarget.GetDesc(Desc);
-        if ErrorCode = 0 then
-        begin
-          if NativeResolution then
-          begin
-            Snapshot := CaptureGameGraphicsSurface(RenderTarget);
-            if Snapshot <> nil then
-            begin
-              Clear;
-              Snapshot.GetLevelDesc(0, SnapshotDesc);
-              if UseTexture then
-              begin
-                Width := SnapshotDesc.Width;
-                Height := SnapshotDesc.Height;
-                BitsPerPixel := 32;
-                BytesPerPixel := SizeOf(TColorRGBA);
-                Texture := Snapshot;
-                UsesTextureStorage := True;
-                LockTexture(True);
-                UnlockTexture;
-              end
-              else
-              begin
-                AllocateRgbaTight(SnapshotDesc.Width, SnapshotDesc.Height);
-                Snapshot.LockRect(0, Locked, nil, D3DLOCK_READONLY);
-                try
-                  for Y := 0 to Cardinal(Height) - 1 do
-                    System.Move(
-                        AddPointerOffset(Locked.Bits, Locked.Pitch * Y)^,
-                        AddPointerOffset(Pixels, PitchBytes * Y)^,
-                        Width * SizeOf(TColorRGBA)
-                    );
-                finally
-                  Snapshot.UnlockRect(0);
-                end;
-              end;
-              ScreenSnapshotSize := Classes.Point(Desc.Width, Desc.Height);
-              Exit;
-            end;
-          end;
-          ErrorCode := Direct3DDevice.CreateOffscreenPlainSurface(Desc.Width, Desc.Height, Desc.Format, D3DPOOL_SYSTEMMEM, Offscreen, nil);
-          if ErrorCode = 0 then
-          begin
-            ErrorCode := Direct3DDevice.GetRenderTargetData(RenderTarget, Offscreen);
-            if ErrorCode = 0 then
-            begin
-              Clear;
-              Width := Desc.Width;
-              Height := Desc.Height;
-              BitsPerPixel := 32;
-              BytesPerPixel := SizeOf(TColorRGBA);
-              if UseTexture then
-              begin
-                Texture := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-                UsesTextureStorage := True;
-                LockTexture(False);
-              end
-              else
-              begin
-                PitchBytes := Width * SizeOf(TColorRGBA);
-                Pixels := AllocEC(Height * PitchBytes);
-              end;
-              if Pixels <> nil then
-              begin
-                Offscreen.LockRect(Locked, nil, 0);
-                for Y := 0 to Cardinal(Height) - 1 do
-                begin
-                  System.Move(
-                      AddPointerOffset(Locked.Bits, Locked.Pitch * Y)^,
-                      AddPointerOffset(Pixels, PitchBytes * Y)^,
-                      Width * SizeOf(TColorRGBA)
-                  );
-                  SetRowAlpha(AddPointerOffset(Pixels, PitchBytes * Y), Width, 255);
-                end;
-                Offscreen.UnlockRect;
-              end;
-              UnlockTexture;
-            end
-            else
-              raise Exception.Create('TGraphBufGR.LoadFromScreen()::GetRenderTargetData fail (' + IntToStr(ErrorCode) + ')');
-            Offscreen := nil;
-          end
-          else
-            raise Exception.Create('TGraphBufGR.LoadFromScreen()::CreateOffscreenPlainSurface fail (' + IntToStr(ErrorCode) + ')');
-        end
-        else
-          raise Exception.Create('TGraphBufGR.LoadFromScreen()::GetDesc fail (' + IntToStr(ErrorCode) + ')');
-        RenderTarget := nil;
+        Clear;
+        Width := Snapshot.Width;
+        Height := Snapshot.Height;
+        BitsPerPixel := 32;
+        BytesPerPixel := SizeOf(TColorRGBA);
+        Texture := Snapshot;
+        UsesTextureStorage := True;
+        PitchBytes := Snapshot.Pitch;
       end
       else
-        raise Exception.Create('TGraphBufGR.LoadFromScreen()::GetRenderTarget fail (' + IntToStr(ErrorCode) + ')');
+      begin
+        AllocateRgbaTight(Snapshot.Width, Snapshot.Height);
+        Snapshot.Lock(Data, True);
+        try
+          Move(Data.Bits^, Pixels^, SizeUInt(PitchBytes) * Height);
+        finally
+          Snapshot.Unlock;
+        end;
+      end;
+      if (Width <> GameRenderer.Width) or (Height <> GameRenderer.Height) then
+        ScreenSnapshotSize := Classes.Point(GameRenderer.Width, GameRenderer.Height);
     end
     else
     begin
@@ -2361,7 +2062,7 @@ end;
 
 procedure TGraphBufGR.LockTexture(ReadOnly: Boolean);
 var
-  Locked: TD3DLockedRect;
+  Locked: TGamePixels;
 begin
   if TextureLockedReadOnly and not ReadOnly then
     UnlockTexture;
@@ -2372,10 +2073,7 @@ begin
       TextureLocked := False;
       Exit;
     end;
-    if ReadOnly then
-      Texture.LockRect(0, Locked, nil, D3DLOCK_READONLY)
-    else
-      Texture.LockRect(0, Locked, nil, 0);
+    Texture.Lock(Locked, ReadOnly);
     Pixels := Locked.Bits;
     PitchBytes := Locked.Pitch;
     TextureLockedReadOnly := ReadOnly;
@@ -2392,7 +2090,7 @@ begin
     if UsesTextureStorage and (Texture <> nil) then
     begin
       Pixels := nil;
-      Texture.UnlockRect(0);
+      Texture.Unlock;
     end;
   end;
 end;
@@ -2427,21 +2125,7 @@ begin
     Source := AddPointerOffset(Source, PitchBytes);
     Inc(Y);
   end;
-  UnlockTexture;
-  if UsesTextureStorage then
-  begin
-    Texture := nil;
-    UsesTextureStorage := False;
-  end
-  else if StorageKind = 0 then
-  begin
-    if Pixels <> nil then
-      FreeEC(Pixels);
-  end;
-  Pixels := NewPixels;
-  PitchBytes := NewPitch;
-  BitsPerPixel := 24;
-  BytesPerPixel := 3;
+  ReplacePixels(NewPixels, Width, Height, NewPitch, 3);
 end;
 
 procedure TGraphBufGR.DrawAntialiasedCircle16(Center: TPoint; Radius: Integer; Color: Cardinal; Clip: TRect);

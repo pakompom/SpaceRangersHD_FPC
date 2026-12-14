@@ -396,8 +396,7 @@ end;
 procedure TgiGI.Draw(ClipRect: TRect);
 var
   Image: TCGiEC;
-  Width, Height, Left, Right, X, Top, Bottom, Y, TileIndex: Integer;
-  TileOrigin: TPoint;
+  Width, Height, Left, Right, X, Top, Bottom, Y: Integer;
 begin
   Image := AcquireCachedGi(ImageCache);
   try
@@ -465,64 +464,19 @@ begin
     begin
       Exit;
     end;
-    if HardwareRenderingEnabled then
+    Y := Top;
+    while Y < Bottom do
     begin
-      Y := Top;
-      if Image.UsesTiledSurfaces then
+      X := Left;
+      while X < Right do
       begin
-        while Y < Bottom do
-        begin
-          X := Left;
-          while X < Right do
-          begin
-            TileIndex := 0;
-            while TileIndex < Image.TileCount do
-            begin
-              TileOrigin := Image.GetTileOrigin(TileIndex);
-              DrawTexture(
-                  Image.GetOrCreateSurface(TileIndex),
-                  X + TileOrigin.X,
-                  Y + TileOrigin.Y,
-                  Alpha,
-                  RgbWhite,
-                  @ClipRect,
-                  False,
-                  HardwareMirrorHorizontal
-              );
-              Inc(TileIndex);
-            end;
-            Inc(X, Width);
-          end;
-          Inc(Y, Height);
-        end;
-      end
-      else
-      begin
-        while Y < Bottom do
-        begin
-          X := Left;
-          while X < Right do
-          begin
-            DrawTexture(Image.GetOrCreateSurface(0), X, Y, Alpha, RgbWhite, @ClipRect, False, HardwareMirrorHorizontal);
-            Inc(X, Width);
-          end;
-          Inc(Y, Height);
-        end;
-      end;
-    end
-    else
-    begin
-      Y := Top;
-      while Y < Bottom do
-      begin
-        X := Left;
-        while X < Right do
-        begin
+        if HardwareRenderingEnabled then
+          Image.Draw(X, Y, Alpha, ClipRect, HardwareMirrorHorizontal)
+        else
           Image.Image.DrawToGraphBuf(ScreenRenderBuffer, X, Y, ClipRect, 0, Alpha);
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
+        Inc(X, Width);
       end;
+      Inc(Y, Height);
     end;
   finally
     ImageCache.Release;

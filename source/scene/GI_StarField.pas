@@ -95,7 +95,6 @@ uses
   EC_Cache,
   GR_Main,
   GR_DX,
-  GR_gi,
   GR_GraphBuf,
   GlobalsV,
   Classes,
@@ -347,134 +346,42 @@ end;
 
 procedure TStarFieldGI.DrawBackground(ClipRect: TRect);
 var
-  I, X, Y, Width, Height: Integer;
+  I: Integer;
   Data: TCGaiEC;
-  Frame: TgiGR;
-  Intersection, Bounds: TRect;
-begin
-  if (not BGImage)
-      or (BackgroundCache.CacheKey = '')
-      or (BackgroundBounds.Top >= ClipRect.Bottom)
-      or (BackgroundBounds.Bottom <= ClipRect.Top)
-      or (BackgroundBounds.Left >= ClipRect.Right)
-      or (BackgroundBounds.Right <= ClipRect.Left) then
+  Visible: TRect;
+
+  procedure FillBlack(X, Y, Right, Bottom: Integer);
   begin
-    X := ClipRect.Left;
-    Y := ClipRect.Top;
-    Width := ClipRect.Right - X;
-    Height := ClipRect.Bottom - Y;
+    if (X >= Right) or (Y >= Bottom) then
+      Exit;
     if HardwareRenderingEnabled then
-      DrawColoredRect(X, Y, Width, Height, 0, 255, True, @ClipRect)
+      DrawColoredRect(X, Y, Right - X, Bottom - Y, 0, 255, True, @ClipRect)
     else
       Ex_OKGR_Fill_WORD(
           AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * Y + X * 2),
           ScreenRenderBuffer.PitchBytes,
-          Width,
-          Height,
+          Right - X,
+          Bottom - Y,
           0
       );
-  end
-  else
+  end;
+
+begin
+  if not BGImage or (BackgroundCache.CacheKey = '') or not IntersectRects(Visible, ClipRect, BackgroundBounds) then
   begin
-    if BackgroundBounds.Top > ClipRect.Top then
-    begin
-      X := ClipRect.Left;
-      Y := ClipRect.Top;
-      Width := ClipRect.Right - ClipRect.Left;
-      Height := BackgroundBounds.Top - ClipRect.Top;
-      if HardwareRenderingEnabled then
-        DrawColoredRect(X, Y, Width, Height, 0, 255, True, @ClipRect)
-      else
-        Ex_OKGR_Fill_WORD(
-            AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * Y + X * 2),
-            ScreenRenderBuffer.PitchBytes,
-            Width,
-            Height,
-            0
-        );
-    end;
-    if BackgroundBounds.Bottom < ClipRect.Bottom then
-    begin
-      X := ClipRect.Left;
-      Y := BackgroundBounds.Bottom;
-      Width := ClipRect.Right - ClipRect.Left;
-      Height := ClipRect.Bottom - BackgroundBounds.Bottom;
-      if HardwareRenderingEnabled then
-        DrawColoredRect(X, Y, Width, Height, 0, 255, True, @ClipRect)
-      else
-        Ex_OKGR_Fill_WORD(
-            AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * Y + X * 2),
-            ScreenRenderBuffer.PitchBytes,
-            Width,
-            Height,
-            0
-        );
-    end;
-    if BackgroundBounds.Left > ClipRect.Left then
-    begin
-      X := ClipRect.Left;
-      Y := BackgroundBounds.Top;
-      if Y < ClipRect.Top then
-        Y := ClipRect.Top;
-      Width := BackgroundBounds.Left - ClipRect.Left;
-      Height := BackgroundBounds.Bottom;
-      if Height > ClipRect.Bottom then
-        Height := ClipRect.Bottom;
-      Height := Height - Y;
-      if HardwareRenderingEnabled then
-        DrawColoredRect(X, Y, Width, Height, 0, 255, True, @ClipRect)
-      else
-        Ex_OKGR_Fill_WORD(
-            AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * Y + X * 2),
-            ScreenRenderBuffer.PitchBytes,
-            Width,
-            Height,
-            0
-        );
-    end;
-    if BackgroundBounds.Right < ClipRect.Right then
-    begin
-      X := BackgroundBounds.Right;
-      Y := BackgroundBounds.Top;
-      if Y < ClipRect.Top then
-        Y := ClipRect.Top;
-      Width := ClipRect.Right - BackgroundBounds.Right;
-      Height := BackgroundBounds.Bottom;
-      if Height > ClipRect.Bottom then
-        Height := ClipRect.Bottom;
-      Height := Height - Y;
-      if HardwareRenderingEnabled then
-        DrawColoredRect(X, Y, Width, Height, 0, 255, True, @ClipRect)
-      else
-        Ex_OKGR_Fill_WORD(
-            AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * Y + X * 2),
-            ScreenRenderBuffer.PitchBytes,
-            Width,
-            Height,
-            0
-        );
-    end;
-    Data := AcquireCachedGai(BackgroundCache);
-    try
-      for I := 0 to Data.GetFrameCount - 1 do
-      begin
-        Frame := Data.LoadFrameGi(I);
-        Bounds := Frame.GetBoundsRect;
-        Inc(Bounds.Left, BackgroundBounds.Left);
-        Inc(Bounds.Top, BackgroundBounds.Top);
-        Inc(Bounds.Right, BackgroundBounds.Left);
-        Inc(Bounds.Bottom, BackgroundBounds.Top);
-        if IntersectRects(Intersection, ClipRect, Bounds) then
-        begin
-          if HardwareRenderingEnabled then
-            DrawTexture(Data.GetOrCreateFrameSurface(I), Bounds.Left, Bounds.Top, 255, RgbWhite, @Intersection, False, False)
-          else
-            Frame.DrawToGraphBuf(ScreenRenderBuffer, Bounds.Left, Bounds.Top, Intersection, 0, 255);
-        end;
-      end;
-    finally
-      BackgroundCache.Release;
-    end;
+    FillBlack(ClipRect.Left, ClipRect.Top, ClipRect.Right, ClipRect.Bottom);
+    Exit;
+  end;
+  FillBlack(ClipRect.Left, ClipRect.Top, ClipRect.Right, Visible.Top);
+  FillBlack(ClipRect.Left, Visible.Bottom, ClipRect.Right, ClipRect.Bottom);
+  FillBlack(ClipRect.Left, Visible.Top, Visible.Left, Visible.Bottom);
+  FillBlack(Visible.Right, Visible.Top, ClipRect.Right, Visible.Bottom);
+  Data := AcquireCachedGai(BackgroundCache);
+  try
+    for I := 0 to Data.GetFrameCount - 1 do
+      Data.DrawFrame(I, BackgroundBounds.Left, BackgroundBounds.Top, Visible);
+  finally
+    BackgroundCache.Release;
   end;
 end;
 

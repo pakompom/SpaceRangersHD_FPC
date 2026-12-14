@@ -12,7 +12,7 @@ uses
   GR_GraphBuf,
   GR_gi,
   Types,
-  Direct3D9;
+  GameGraphics;
 
 type
 
@@ -29,18 +29,15 @@ type
   TCGiEC = class(TCacheDataEC)
     Image: TgiGR;
     SurfaceCache: TTextureGR;
-    UsesTiledSurfaces: Boolean;
-    TileOrigins: array of TPoint;
-    TileCount: Integer;
     procedure LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString); override;
     constructor Create;
     destructor Destroy; override;
-    function GetTileOrigin(TileIndex: Integer): TPoint;
-    function GetOrCreateSurface(SurfaceIndex: Integer): IDirect3DTexture9;
+    procedure Draw(X, Y, Alpha: Integer; const ClipRect: TRect; MirrorHorizontal: Boolean = False);
     procedure ApplyWideScreenLayoutFixups(SourceBuffer: TBufEC; const ResourceKey: WideString);
   end;
 
 function AcquireCachedGi(Control: TCacheControlEC): TCGiEC;
+function CreateGiTexture(Image: TgiGR; Left, Top, W, H: Integer): IGameImage;
 
 implementation
 
@@ -91,121 +88,87 @@ constructor TCGiEC.Create;
 begin
   inherited Create;
   Image := TgiGR.Create;
-  SurfaceCache := nil;
-  UsesTiledSurfaces := False;
-  TileCount := 0;
 end;
 
 destructor TCGiEC.Destroy;
 begin
   Image.Free;
-  if SurfaceCache <> nil then
-  begin
-    FreeTextureCache(SurfaceCache);
-    SurfaceCache := nil;
-    UsesTiledSurfaces := False;
-    SetLength(TileOrigins, 0);
-    TileCount := 0;
-  end;
+  FreeTextureCache(SurfaceCache);
   inherited Destroy;
 end;
 
-function TCGiEC.GetTileOrigin(TileIndex: Integer): TPoint;
+function CreateGiTexture(Image: TgiGR; Left, Top, W, H: Integer): IGameImage;
+var
+  Data: TGamePixels;
 begin
-  Result := TileOrigins[TileIndex];
+  if (W <= 0) or (H <= 0) then
+    Exit(nil);
+  if (Image.Header.Format = 0) and (Image.Header.AlphaMask = 0) then
+    Result := GR_CreateTexture(W, H, pfRGB565)
+  else
+    Result := GR_CreateTexture(W, H, pfARGB8888);
+  Result.Lock(Data);
+  try
+    if Image.Header.Format = 0 then
+      Image.DecodeRawRegion(Data.Bits, Data.Pitch, Left, Top, W, H, True)
+    else
+      Image.DecodeToPixels(Data.Bits, Data.Pitch, True);
+  finally
+    Result.Unlock;
+  end;
 end;
 
-function TCGiEC.GetOrCreateSurface(SurfaceIndex: Integer): IDirect3DTexture9;
+procedure TCGiEC.Draw(X, Y, Alpha: Integer; const ClipRect: TRect; MirrorHorizontal: Boolean);
 var
-  Texture: IDirect3DTexture9;
-  ImageSize: TPoint;
-  Locked: TD3DLockedRect;
-  TileIndex, Columns, Rows, TileWidth, TileHeight, Column, Row: Integer;
-  Origin: TPoint;
+  Size: TPoint;
+  Left, Top, W, H, Index, DestX: Integer;
+  Texture: IGameImage;
+  Decoded: array of Cardinal;
 
-  function GiTileDivideRoundUp(Value, Divisor: Integer): Integer;
+  function CreateTile: IGameImage;
   begin
-    Result := (Divisor - 1 + Value) div Divisor;
+    if (Image.Header.Format = 0) or ((W = Size.X) and (H = Size.Y)) then
+      Exit(CreateGiTexture(Image, Left, Top, W, H));
+    // Encoded planes can span tile boundaries. Decode once, including transparent gaps.
+    if Decoded = nil then
+    begin
+      SetLength(Decoded, SizeInt(Size.X) * Size.Y);
+      Image.DecodeToPixels(@Decoded[0], Size.X * 4, False);
+    end;
+    Result := CreateTextureFromPixels(W, H, pfARGB8888, @Decoded[Top * Size.X + Left], Size.X * 4);
   end;
+
 begin
+  Size := Image.GetContentSize;
+  if (Size.X <= 0) or (Size.Y <= 0) then
+    Exit;
   if SurfaceCache = nil then
     SurfaceCache := CreateTextureCache;
-  Texture := SurfaceCache.GetSurface(SurfaceIndex);
-  if (Texture = nil) and (Image <> nil) and not UsesTiledSurfaces then
+  Top := 0;
+  Index := 0;
+  while Top < Size.Y do
   begin
-    ImageSize := Image.GetContentSize;
-    if (ImageSize.X = 0) or (ImageSize.Y = 0) then
+    H := Min(Size.Y - Top, MaxTextureSize.Y);
+    Left := 0;
+    while Left < Size.X do
     begin
-      Result := nil;
-      Exit;
-    end;
-    if (MaxTextureSize.X < ImageSize.X) or (MaxTextureSize.Y < ImageSize.Y) then
-    begin
-      UsesTiledSurfaces := True;
-      Columns := GiTileDivideRoundUp(ImageSize.X, MaxTextureSize.X);
-      Rows := GiTileDivideRoundUp(ImageSize.Y, MaxTextureSize.Y);
-      TileCount := Columns * Rows;
-      SetLength(TileOrigins, TileCount);
-      Row := 0;
-      while Row < Rows do
+      W := Min(Size.X - Left, MaxTextureSize.X);
+      Texture := SurfaceCache.GetSurface(Index);
+      if Texture = nil then
       begin
-        Column := 0;
-        if MaxTextureSize.Y >= ImageSize.Y then
-          TileHeight := ImageSize.Y
-        else if (Row + 1) * MaxTextureSize.Y > ImageSize.Y then
-          TileHeight := ImageSize.Y - MaxTextureSize.Y * Row
-        else
-          TileHeight := MaxTextureSize.Y;
-        while Column < Columns do
-        begin
-          TileIndex := Row * Columns + Column;
-          if MaxTextureSize.X >= ImageSize.X then
-            TileWidth := ImageSize.X
-          else if (Column + 1) * MaxTextureSize.X > ImageSize.X then
-            TileWidth := ImageSize.X - MaxTextureSize.X * Column
-          else
-            TileWidth := MaxTextureSize.X;
-          if (Image.Header.Format = 0) and (Image.Header.AlphaMask = 0) then
-            Texture := GR_CreateTexture(TileWidth, TileHeight, D3DFMT_R5G6B5, D3DPOOL_MANAGED)
-          else
-            Texture := GR_CreateTexture(TileWidth, TileHeight, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-          Origin := Classes.Point(MaxTextureSize.X * Column, MaxTextureSize.Y * Row);
-          if Texture <> nil then
-          begin
-            Texture.LockRect(0, Locked, nil, 0);
-            if Locked.Bits <> nil then
-            begin
-              Image.DecodeRawRegion(Locked.Bits, Locked.Pitch, Origin.X, Origin.Y, TileWidth, TileHeight, True);
-              Texture.UnlockRect(0);
-            end;
-          end;
-          SurfaceCache.SetSurface(Texture, TileIndex);
-          TileOrigins[TileIndex] := Origin;
-          Inc(Column);
-        end;
-        Inc(Row);
+        Texture := CreateTile;
+        SurfaceCache.SetSurface(Texture, Index);
       end;
-      Texture := SurfaceCache.GetSurface(SurfaceIndex);
-    end
-    else
-    begin
-      if (Image.Header.Format = 0) and (Image.Header.AlphaMask = 0) then
-        Texture := GR_CreateTexture(ImageSize.X, ImageSize.Y, D3DFMT_R5G6B5, D3DPOOL_MANAGED)
+      if MirrorHorizontal then
+        DestX := X + Size.X - Left - W
       else
-        Texture := GR_CreateTexture(ImageSize.X, ImageSize.Y, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
-      if Texture <> nil then
-      begin
-        Texture.LockRect(0, Locked, nil, 0);
-        if Locked.Bits <> nil then
-        begin
-          Image.DecodeToPixels(Locked.Bits, Locked.Pitch, ImageSize.X, ImageSize.Y, True);
-          Texture.UnlockRect(0);
-        end;
-      end;
+        DestX := X + Left;
+      DrawTexture(Texture, DestX, Y + Top, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
+      Inc(Index);
+      Inc(Left, W);
     end;
-    SurfaceCache.SetSurface(Texture, 0);
+    Inc(Top, H);
   end;
-  Result := Texture;
 end;
 
 procedure TCGiEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);

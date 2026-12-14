@@ -12,7 +12,7 @@ uses
   GI_MessageLoop,
   GR_GraphBufPal,
   Types,
-  Direct3D9,
+  GameGraphics,
   GR_DX;
 
 type
@@ -34,8 +34,7 @@ type
     FrameDelayTable: PInteger;
     AnimationIndex: Integer;
     ImageSize: TPoint;
-    Vertices: array[0..3] of TScreenVertexGR;
-    FrameTexture: IDirect3DTexture9;
+    FrameTexture: IGameImage;
     procedure Clear; override;
     procedure QueueImageLoad(PendingLoads: TList); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
@@ -266,7 +265,14 @@ var
   FrameGi: TgiGR;
   IndexPlane, PalettePlane: PgiPlaneGR;
   Degrees, C, S, LeftX, RightX, TopY, BottomY, CenterX, CenterY: Single;
-  OldClip: TRect;
+  Color: Cardinal;
+  Vertices: array[0..3] of TScreenVertexGR;
+
+  function Corner(X, Y, U, V: Single): TScreenVertexGR;
+  begin
+    Result := ScreenVertex(X * C - Y * S + CenterX + HitTestBounds.Left, X * S + Y * C + CenterY + HitTestBounds.Top, Color, U, V);
+  end;
+
 begin
   if (HitTestBounds.Right <= ClipRect.Left)
       or (HitTestBounds.Left >= ClipRect.Right)
@@ -289,26 +295,7 @@ begin
           ImageCache.Release;
       end;
     end;
-    Vertices[0].Color := (Cardinal(Alpha) shl 24) or RgbWhite;
-    Vertices[1].Color := Vertices[0].Color;
-    Vertices[2].Color := Vertices[0].Color;
-    Vertices[3].Color := Vertices[0].Color;
-    Vertices[0].Z := 1.0;
-    Vertices[1].Z := 1.0;
-    Vertices[2].Z := 1.0;
-    Vertices[3].Z := 1.0;
-    Vertices[0].Rhw := 1.0;
-    Vertices[1].Rhw := 1.0;
-    Vertices[2].Rhw := 1.0;
-    Vertices[3].Rhw := 1.0;
-    Vertices[0].U := 0.0;
-    Vertices[0].V := 0.0;
-    Vertices[1].U := 1.0;
-    Vertices[1].V := 0.0;
-    Vertices[2].U := 1.0;
-    Vertices[2].V := 1.0;
-    Vertices[3].U := 0.0;
-    Vertices[3].V := 1.0;
+    Color := ColorWithAlpha(RgbWhite, Alpha);
     LeftX := -ImageSize.X / 2;
     TopY := -ImageSize.Y / 2;
     RightX := ImageSize.X / 2;
@@ -318,20 +305,12 @@ begin
     Degrees := Angle / 256 * 360;
     C := Cos((GamePi / 180) * Degrees);
     S := Sin((GamePi / 180) * Degrees);
-    Vertices[0].X := LeftX * C - TopY * S + CenterX + HitTestBounds.Left;
-    Vertices[0].Y := LeftX * S + TopY * C + CenterY + HitTestBounds.Top;
-    Vertices[1].X := RightX * C - TopY * S + CenterX + HitTestBounds.Left;
-    Vertices[1].Y := RightX * S + TopY * C + CenterY + HitTestBounds.Top;
-    Vertices[2].X := RightX * C - BottomY * S + CenterX + HitTestBounds.Left;
-    Vertices[2].Y := RightX * S + BottomY * C + CenterY + HitTestBounds.Top;
-    Vertices[3].X := LeftX * C - BottomY * S + CenterX + HitTestBounds.Left;
-    Vertices[3].Y := LeftX * S + BottomY * C + CenterY + HitTestBounds.Top;
-    Direct3DDevice.GetScissorRect(OldClip);
-    Direct3DDevice.SetScissorRect(@ClipRect);
-    Direct3DDevice.SetTexture(0, FrameTexture);
-    Direct3DDevice.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @Vertices, SizeOf(TScreenVertexGR));
-    Direct3DDevice.SetTexture(0, nil);
-    Direct3DDevice.SetScissorRect(@OldClip);
+    Vertices[0] := Corner(LeftX, TopY, 0, 0);
+    Vertices[1] := Corner(RightX, TopY, 1, 0);
+    Vertices[2] := Corner(RightX, BottomY, 1, 1);
+    Vertices[3] := Corner(LeftX, BottomY, 0, 1);
+    if FrameTexture <> nil then
+      GameRenderer.Draw(gpQuad, Vertices, @ClipRect, FrameTexture);
   end
   else
   begin

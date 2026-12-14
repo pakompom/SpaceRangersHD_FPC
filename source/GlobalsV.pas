@@ -121,8 +121,6 @@ var
 
   RunningUnderWine: Boolean;
 
-  ScaleViewportToWindow: Boolean;
-
   UseTablesForGov: Boolean;
 
   RangerFontName: WideString;

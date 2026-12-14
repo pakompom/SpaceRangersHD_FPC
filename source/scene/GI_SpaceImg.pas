@@ -71,9 +71,6 @@ uses
   EC_CacheGAI,
   GlobalsV,
   GR_Main,
-  GR_gi,
-  GR_DX,
-  Direct3D9,
   aMyFunction,
   Math;
 
@@ -337,15 +334,9 @@ var
   Image: PSpaceImageGI;
   I: Integer;
   Data: TCGaiEC;
-  Frame: TgiGR;
-  Origin: TPoint;
   Bounds, Intersection: TRect;
 begin
-  for I := 0 to High(SpaceImageTemplates) do
-    SpaceImageTemplates[I].CachedData := nil;
   try
-    for I := 0 to High(SpaceImageTemplates) do
-      SpaceImageTemplates[I].CachedData := AcquireCachedGai(TCGaiControlEC(SpaceImageTemplates[I].CacheControl));
     Image := Images;
     for I := 0 to ImageCount - 1 do
     begin
@@ -356,37 +347,18 @@ begin
       if IntersectRects(Intersection, Bounds, ClipRect) then
       begin
         Data := TCGaiEC(SpaceImageTemplates[Image.TemplateIndex].CachedData);
-        Frame := Data.LoadFrameGi(Data.GetSequenceFrameIndex(0, Image.FrameIndex));
-        if HardwareRenderingEnabled then
+        if Data = nil then
         begin
-          Data.GetOrCreateFrameSurface(Data.GetSequenceFrameIndex(0, Image.FrameIndex));
-          Origin := Data.GetFrameOrigin(Data.GetSequenceFrameIndex(0, Image.FrameIndex));
-          DrawTexture(
-              Data.GetOrCreateFrameSurface(Data.GetSequenceFrameIndex(0, Image.FrameIndex)),
-              Bounds.Left + Origin.X,
-              Bounds.Top + Origin.Y,
-              255,
-              RgbWhite,
-              @ClipRect,
-              False,
-              False
-          );
-        end
-        else
-          Frame.DrawToGraphBuf(
-              ScreenRenderBuffer,
-              Bounds.Left + Frame.GetBoundsRect.Left - Data.GetBoundsRect.Left,
-              Bounds.Top + Frame.GetBoundsRect.Top - Data.GetBoundsRect.Top,
-              ClipRect,
-              0,
-              255
-          );
+          Data := AcquireCachedGai(TCGaiControlEC(SpaceImageTemplates[Image.TemplateIndex].CacheControl));
+          SpaceImageTemplates[Image.TemplateIndex].CachedData := Data;
+        end;
+        Data.DrawSequenceFrame(Image.FrameIndex, Bounds.Left, Bounds.Top, ClipRect);
       end;
       Image := AddPointerOffset(Image, SizeOf(TSpaceImageGI));
     end;
   finally
     for I := 0 to High(SpaceImageTemplates) do
-      if TCGaiEC(SpaceImageTemplates[I].CachedData) <> nil then
+      if SpaceImageTemplates[I].CachedData <> nil then
       begin
         TCGaiControlEC(SpaceImageTemplates[I].CacheControl).Release;
         SpaceImageTemplates[I].CachedData := nil;

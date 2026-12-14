@@ -161,7 +161,6 @@ begin
         255,
         RgbWhite,
         @ClipRect,
-        False,
         False
     );
 end;

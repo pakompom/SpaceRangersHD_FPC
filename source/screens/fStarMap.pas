@@ -2576,6 +2576,16 @@ end;
 
 procedure TfStarMap.RedrawMap;
 begin
+  // Space queues damage both before and after drawing. A queued full frame
+  // already covers every object, the cursor and the transient overlay.
+  if HardwareRenderingEnabled
+      and (UpdateRects.FirstRect <> nil)
+      and (UpdateRects.FirstRect = UpdateRects.LastRect)
+      and CompareMem(@UpdateRects.FirstRect.Bounds, @GameScreenRect, SizeOf(TRect)) then
+  begin
+    UpdateRectsEnabled := False;
+    Exit;
+  end;
   UpdateRectsEnabled := True;
   MapControls.InvalidateChildren(False);
   CursorControl.Invalidate;

@@ -137,7 +137,7 @@ type
         Height: Integer;
         Keep16BitPixels: Boolean
     );
-    procedure DecodeToPixels(Destination: Pointer; PitchBytes: Integer; Width: Integer; Height: Integer; Keep16BitPixels: Boolean);
+    procedure DecodeToPixels(Destination: Pointer; PitchBytes: Integer; Keep16BitPixels: Boolean);
     procedure CreateFromGraphBuf(GraphBuf: TGraphBufGR; StorageMode: Integer);
     procedure CreateFormat2FromGraphBuf(GraphBuf: TGraphBufGR; TopLeft: TPoint);
   end;
@@ -689,32 +689,15 @@ begin
     LogGameMessage(gllWarning, 'renderer', 'Unsupported GI image format=' + IntToWideString(Header.Format));
 end;
 
-procedure TgiGR.DecodeToPixels(Destination: Pointer; PitchBytes, Width, Height: Integer; Keep16BitPixels: Boolean);
+procedure TgiGR.DecodeToPixels(Destination: Pointer; PitchBytes: Integer; Keep16BitPixels: Boolean);
 var
   Plane, PalettePlane: PgiPlaneGR;
-  Y: Integer;
+  Size: TPoint;
 begin
+  // A delta frame can occupy only part of the destination canvas.
+  Size := GetContentSize;
   if Header.Format = 0 then
-  begin
-    Plane := GetPlane(0);
-    if Plane.DataOffset <> 0 then
-    begin
-      if Header.AlphaMask = 0 then
-      begin
-        if Keep16BitPixels then
-          for Y := 0 to Height - 1 do
-            System.Move(
-                AddPointerOffset(Data, Y * Width * SizeOf(Word) + Plane.DataOffset)^,
-                AddPointerOffset(Destination, PitchBytes * Y)^,
-                Width * SizeOf(Word)
-            )
-        else
-          Ex_OKGF_Convert565toBGRA(AddPointerOffset(Data, Plane.DataOffset), Width * SizeOf(Word), Destination, PitchBytes, Width, Height);
-      end
-      else
-        System.Move(AddPointerOffset(Data, Plane.DataOffset)^, Destination^, PitchBytes * Height);
-    end;
-  end
+    DecodeRawRegion(Destination, PitchBytes, 0, 0, Size.X, Size.Y, Keep16BitPixels)
   else if Header.Format = 1 then
   begin
     Plane := GetPlane(0);
@@ -791,10 +774,10 @@ begin
     ExpandPaletteToBgra(
         Destination,
         PitchBytes,
-        Width,
-        Height,
+        Size.X,
+        Size.Y,
         AddPointerOffset(Data, Plane.DataOffset),
-        Width,
+        Size.X,
         AddPointerOffset(Data, PalettePlane.DataOffset)
     );
   end
@@ -835,7 +818,7 @@ var
 begin
   ClearData;
   ByteCount := GraphBuf.Width * GraphBuf.Height;
-  if StorageMode = 2 then
+  if StorageMode = 0 then
     ByteCount := ByteCount * SizeOf(TColorRGBA)
   else
     ByteCount := ByteCount * SizeOf(Word);

@@ -92,6 +92,7 @@ type
   PRobotCallbacks = PointerToTRobotCallbacks;
 
   TRobotDisplaySettingsPrefix = record
+    // Preserve the external engine layout. SDL never supplies these COM handles.
     Direct3D: Pointer;
     Device: Pointer;
     ShowStencilShadows: Boolean;
@@ -153,8 +154,6 @@ var
 
   RobotBattleStatistics: TPlanetBattleStatistics;
 
-  SupportedMultiSamples: array of Integer;
-
   RobotSettings: TRobotDisplaySettingsPrefix = (
       Direct3D: nil;
       Device: nil;
@@ -190,13 +189,7 @@ var
 
   RobotMaxDistance: Integer = 0;
 
-  SupportedMultiSampleCount: Integer = 0;
-
-  MaximumAnisotropy: Cardinal = 0;
-
   RobotModule: TLibHandle = 0;
-
-function GetRobotMultiSampleIndex: Integer;
 
 procedure InitializeRobotRuntime;
 
@@ -276,19 +269,6 @@ uses
   GI_MessageLoop,
   EC_HsFile,
   aGalaxy;
-
-function GetRobotMultiSampleIndex: Integer;
-var
-  I: Integer;
-begin
-  for I := 0 to SupportedMultiSampleCount - 1 do
-    if SupportedMultiSamples[I] = RobotFSAASamples then
-    begin
-      Result := I;
-      Exit;
-    end;
-  Result := 0;
-end;
 
 procedure InitializeRobotRuntime;
 begin
@@ -650,7 +630,7 @@ procedure RobotSetProgress(Fraction: Single); stdcall;
 var
   Panel: TfPanelLoad;
 begin
-  if Direct3DDevice <> nil then
+  if GameRenderer <> nil then
     if ActiveLoadPanel <> nil then
     begin
       Panel := ActiveLoadPanel;
@@ -745,42 +725,20 @@ begin
       RobotSettings.Brightness := RobotBrightness / 2 + 0.5;
       RobotSettings.Contrast := RobotContrast / 2 + 0.5;
       RobotSettings.ColorDepth := 32;
-      if Direct3DPresentParameters.Windowed then
+      if WindowedModeRequested or (RobotDisplayModes[SelectedRobotDisplayMode].Width = 0) then
       begin
-        if AlternateViewportEnabled then
-        begin
-          RobotSettings.ScreenWidth := PresentationWidth;
-          RobotSettings.ScreenHeight := PresentationHeight;
-        end
+        RobotSettings.ScreenWidth := GameScreenWidth;
+        RobotSettings.ScreenHeight := GameScreenHeight;
+        if WindowedModeRequested then
+          RobotSettings.RefreshRate := 0
         else
-        begin
-          RobotSettings.ScreenWidth := GameScreenWidth;
-          RobotSettings.ScreenHeight := GameScreenHeight;
-        end;
-        RobotSettings.RefreshRate := 0;
+          RobotSettings.RefreshRate := GameDisplayModes[SelectedGameDisplayMode].RefreshRate;
       end
       else
       begin
-        if RobotDisplayModes[SelectedRobotDisplayMode].Width = 0 then
-        begin
-          if AlternateViewportEnabled then
-          begin
-            RobotSettings.ScreenWidth := PresentationWidth;
-            RobotSettings.ScreenHeight := PresentationHeight;
-          end
-          else
-          begin
-            RobotSettings.ScreenWidth := GameScreenWidth;
-            RobotSettings.ScreenHeight := GameScreenHeight;
-          end;
-          RobotSettings.RefreshRate := GameDisplayModes[SelectedGameDisplayMode].RefreshRate;
-        end
-        else
-        begin
-          RobotSettings.ScreenWidth := RobotDisplayModes[SelectedRobotDisplayMode].Width;
-          RobotSettings.ScreenHeight := RobotDisplayModes[SelectedRobotDisplayMode].Height;
-          RobotSettings.RefreshRate := RobotDisplayModes[SelectedRobotDisplayMode].RefreshRate;
-        end;
+        RobotSettings.ScreenWidth := RobotDisplayModes[SelectedRobotDisplayMode].Width;
+        RobotSettings.ScreenHeight := RobotDisplayModes[SelectedRobotDisplayMode].Height;
+        RobotSettings.RefreshRate := RobotDisplayModes[SelectedRobotDisplayMode].RefreshRate;
       end;
       RobotSettings.VSync := RobotVSync;
       RobotSettings.FSAASamples := RobotFSAASamples;
@@ -792,8 +750,6 @@ begin
       RobotBattleStatistics.TurretsBuilt := 0;
       RobotBattleStatistics.TurretsDestroyed := 0;
       RobotBattleStatistics.BuildingsDestroyed := 0;
-      RobotSettings.Direct3D := Pointer(Direct3D);
-      RobotSettings.Device := Pointer(Direct3DDevice);
       LogGameMessage(gllInfo, 'robots', 'Starting planetary battle');
       RobotBattleActive := True;
       Failed := False;
@@ -847,7 +803,7 @@ begin
       end;
       RobotBattleActive := False;
       LogGameMessage(gllInfo, 'robots', 'Planetary battle finished with result ' + IntToStr(Result));
-      GR_DXReset;
+      ResetGameRenderer;
       SetGameWindowTitle('Rangers');
       ApplyGammaRamp(DisplayBrightness, DisplayContrast);
       SoundVolume := SavedSoundVolume;

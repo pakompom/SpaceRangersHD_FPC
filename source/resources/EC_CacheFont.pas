@@ -6,7 +6,7 @@ interface
 
 uses
   Classes,
-  Direct3D9,
+  GameGraphics,
   EC_Buf,
   EC_Cache,
   EC_Str,
@@ -155,7 +155,7 @@ type
         AlignY: Integer;
         WordWrap: Boolean;
         ActualSize: PPoint;
-        var Texture: IDirect3DTexture9
+        var Texture: IGameImage
     );
   end;
 
@@ -1882,7 +1882,7 @@ procedure TCFontEC.RenderTaggedTextToTexture(
     Width, Height, AlignX, AlignY: Integer;
     WordWrap: Boolean;
     ActualSize: PPoint;
-    var Texture: IDirect3DTexture9
+    var Texture: IGameImage
 );
 var
   TopAdjustment, CurrentY: Integer;
@@ -1892,8 +1892,8 @@ var
   DrawX, DrawY: Integer;
   SavedColorTags, CenteredTabs: Boolean;
   ImageSize: TPoint;
-  Image: IDirect3DTexture9;
-  Locked: TD3DLockedRect;
+  Image: IGameImage;
+  Locked: TGamePixels;
   Clip: TRect;
 
   procedure ExtendGlyphColors;
@@ -2034,10 +2034,10 @@ begin
       Height := ImageSize.Y + 4;
     end;
     Clip := Classes.Rect(0, 0, Width, Height);
-    Image := GR_CreateTexture(Width, Height, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED);
+    Image := GR_CreateTexture(Width, Height, pfARGB8888);
     if Image = nil then
       RaiseWideMessage('draw text to texture 2');
-    Image.LockRect(0, Locked, nil, 0);
+    Image.Lock(Locked);
     ColorTagsEnabled := SavedColorTags;
     if not WordWrap then
     begin
@@ -2094,7 +2094,7 @@ begin
     end;
     if GameWindowUsesNativeRaster then
       ExtendGlyphColors;
-    Image.UnlockRect(0);
+    Image.Unlock;
   finally
     if Lines <> nil then
       Lines.Free;
