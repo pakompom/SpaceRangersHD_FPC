@@ -87,6 +87,10 @@ type
     function GetDC(out DC: Cardinal): LongInt; stdcall;
     function ReleaseDC(DC: Cardinal): LongInt; stdcall;
   end;
+  TGammaPass = record
+    Mode: Integer;
+    Value, Alpha: Byte;
+  end;
   TSDLDevice = class(TSDLDeviceBase)
     CurrentTexture: IDirect3DBaseTexture9;
     CurrentTarget: IDirect3DSurface9;
@@ -94,7 +98,8 @@ type
     LinearFilter, Wireframe: Boolean;
     ScreenSurface: IDirect3DSurface9;
     Gamma: TD3DGammaRamp;
-    GammaEnabled: Boolean;
+    GammaPasses: array of TGammaPass;
+    SoftwareGamma: Boolean;
     GammaPixels: array of Cardinal;
     GammaTexture: PSDL_Texture;
     TargetGeneration: LongInt;
@@ -831,13 +836,88 @@ begin
 end;
 procedure TSDLDevice.SetGammaRamp(SwapChain, Flags: Cardinal; const Ramp);
 var
-  Index: Integer;
+  First, Last, Index, LowValue, HighValue, Offset, Operation: Integer;
+  Gain: Double;
+
+  procedure AddPass(Src, Dst, Op, Value: Integer; Alpha: Integer = 255);
+  var
+    Pass: TGammaPass;
+  begin
+    // Desktop GL requires matching color and alpha equations.
+    if Op = SDL_BLENDOPERATION_SUBTRACT then
+      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ZERO, Op)
+    else
+      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, Op);
+    Pass.Value := Value;
+    Pass.Alpha := Alpha;
+    SetLength(GammaPasses, Length(GammaPasses) + 1);
+    GammaPasses[High(GammaPasses)] := Pass;
+  end;
+
 begin
   Move(Ramp, Gamma, SizeOf(Gamma));
-  GammaEnabled := False;
+  GammaPasses := nil;
+  // Keep the full lookup table for renderers without custom blends and
+  // for ramps other than the game's shared, piecewise-linear RGB curve.
+  SoftwareGamma := True;
   for Index := 0 to 255 do
-    if (Gamma.Red[Index] <> Index * 257) or (Gamma.Green[Index] <> Index * 257) or (Gamma.Blue[Index] <> Index * 257) then
-      GammaEnabled := True;
+    if (Gamma.Red[Index] <> Gamma.Green[Index]) or (Gamma.Red[Index] <> Gamma.Blue[Index]) then
+      Exit;
+
+  // Find the ends of the linear segment in GR_Main.ApplyGammaRamp. Match
+  // its high bytes, including settings that round to an identity transform.
+  First := 0;
+  Last := 255;
+  while (First < Last) and (Gamma.Red[First + 1] = Gamma.Red[0]) do
+    Inc(First);
+  while (Last > First) and (Gamma.Red[Last - 1] = Gamma.Red[255]) do
+    Dec(Last);
+  LowValue := Gamma.Red[0] shr 8;
+  HighValue := Gamma.Red[255] shr 8;
+  if (HighValue <= LowValue) or ((LowValue > 0) and (HighValue < 255) and (First > 0) and (Last < 255)) then
+    Exit;
+  Gain := (HighValue - LowValue) / (Last - First);
+  for Index := First to Last do
+    if Abs((Gamma.Red[Index] shr 8) - (LowValue + Gain * (Index - First))) > 1 then
+      Exit;
+
+  if (Last < 255) and (HighValue < 255) then
+  begin
+    // Darkening with a white plateau: high - gain * max(last - x, 0).
+    AddPass(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_SUBTRACT, Last);
+    Operation := SDL_BLENDOPERATION_SUBTRACT;
+    Offset := HighValue;
+  end
+  else
+  begin
+    // low + gain * max(x - first, 0).
+    if First > 0 then
+      AddPass(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT, First);
+    Operation := SDL_BLENDOPERATION_ADD;
+    Offset := LowValue;
+  end;
+  // DST_COLOR + ONE multiplies by 1 + value/255. Double first so rounding
+  // the fractional multiplier never gets amplified by a later pass.
+  while Gain > 1 do
+  begin
+    AddPass(SDL_BLENDFACTOR_DST_COLOR, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD, Round(Min(1.0, Gain - 1) * 255));
+    Gain := Max(1.0, Gain / 2);
+  end;
+  if (Offset <> 0) or (Gain < 1) then
+    AddPass(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_SRC_ALPHA, Operation, Offset, Round(Gain * 255));
+
+  SoftwareGamma := False;
+  if Length(GammaPasses) = 0 then
+    Exit;
+  // Probe once per adjustment, before any of the passes can be drawn.
+  for Index := 0 to High(GammaPasses) do
+    if SDL_SetRenderDrawBlendMode(GameSDLRenderer, GammaPasses[Index].Mode) < 0 then
+    begin
+      GammaPasses := nil;
+      SoftwareGamma := True;
+      Break;
+    end;
+  CheckGameSDL(SDL_SetRenderDrawBlendMode(GameSDLRenderer, SDL_BLENDMODE_NONE), 'SDL_SetRenderDrawBlendMode');
 end;
 
 function TSDLDevice.GetAvailableTextureMem: Cardinal;
@@ -957,12 +1037,13 @@ var
   Viewport: TRect;
   Destination: TSDL_Rect;
   DestinationPtr: PSDL_Rect;
+  Pass: TGammaPass;
 begin
   TestCooperativeLevel;
   Screen := ImageOf(ScreenSurface);
   Screen.Upload;
   Texture := Screen.Handle;
-  if GammaEnabled then
+  if SoftwareGamma then
   begin
     SetLength(GammaPixels, SizeUInt(Screen.RasterWidth) * Screen.RasterHeight);
     Screen.ReadRasterPixels(@GammaPixels[0], Screen.RasterWidth * 4, D3DFMT_A8R8G8B8);
@@ -1027,6 +1108,12 @@ begin
   end;
   SetTextureSampling(Texture, Filter);
   CheckGameSDL(SDL_RenderCopy(GameSDLRenderer, Texture, nil, DestinationPtr), 'SDL_RenderCopy');
+  for Pass in GammaPasses do
+  begin
+    CheckGameSDL(SDL_SetRenderDrawBlendMode(GameSDLRenderer, Pass.Mode), 'SDL_SetRenderDrawBlendMode(gamma)');
+    CheckGameSDL(SDL_SetRenderDrawColor(GameSDLRenderer, Pass.Value, Pass.Value, Pass.Value, Pass.Alpha), 'SDL_SetRenderDrawColor(gamma)');
+    CheckGameSDL(SDL_RenderFillRect(GameSDLRenderer, DestinationPtr), 'SDL_RenderFillRect(gamma)');
+  end;
 {$IFDEF FPC_WASM_EMSCRIPTEN}
   // Submit drawing before waiting; the browser presents the completed buffer
   // at its own refresh cadence, which need not be 60 Hz.

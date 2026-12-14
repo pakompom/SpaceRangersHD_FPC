@@ -41,6 +41,13 @@ const
   SDL_PIXELFORMAT_XRGB8888 = $16161804;
   SDL_BLENDMODE_NONE = 0;
   SDL_BLENDMODE_BLEND = 1;
+  SDL_BLENDOPERATION_ADD = 1;
+  SDL_BLENDOPERATION_SUBTRACT = 2;
+  SDL_BLENDOPERATION_REV_SUBTRACT = 3;
+  SDL_BLENDFACTOR_ZERO = 1;
+  SDL_BLENDFACTOR_ONE = 2;
+  SDL_BLENDFACTOR_SRC_ALPHA = 5;
+  SDL_BLENDFACTOR_DST_COLOR = 7;
   SDL_ScaleModeNearest = 0;
   SDL_ScaleModeLinear = 1;
   SDL_QUIT_EVENT = $100;
@@ -264,6 +271,14 @@ function SDL_SetRenderTarget(Renderer: PSDL_Renderer; Texture: PSDL_Texture): In
 function SDL_GetRenderTarget(Renderer: PSDL_Renderer): PSDL_Texture; cdecl; external SDL2Library;
 function SDL_RenderSetClipRect(Renderer: PSDL_Renderer; Rect: PSDL_Rect): Integer; cdecl; external SDL2Library;
 function SDL_SetRenderDrawColor(Renderer: PSDL_Renderer; R, G, B, A: Byte): Integer; cdecl; external SDL2Library;
+function SDL_ComposeCustomBlendMode(
+    SrcColorFactor,
+    DstColorFactor,
+    ColorOperation,
+    SrcAlphaFactor,
+    DstAlphaFactor,
+    AlphaOperation: Integer
+): Integer; cdecl; external SDL2Library;
 function SDL_SetRenderDrawBlendMode(Renderer: PSDL_Renderer; Mode: Integer): Integer; cdecl; external SDL2Library;
 function SDL_RenderClear(Renderer: PSDL_Renderer): Integer; cdecl; external SDL2Library;
 function SDL_RenderFillRect(Renderer: PSDL_Renderer; Rect: PSDL_Rect): Integer; cdecl; external SDL2Library;
