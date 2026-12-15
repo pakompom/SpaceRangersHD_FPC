@@ -25,6 +25,7 @@ uses
   aAsteroid,
   aEFilm,
   aGalaxy,
+  aGalaxyStruct,
   aItem,
   aShip,
   fPanelLoad,
@@ -77,7 +78,8 @@ type
     LargeHelpProgress: Single;
     PendingHoleRefresh: THole;
     PlanetBattleMapId: Integer;
-    PlanetBattleState: Integer;
+    BattlePending: Boolean;
+    Battle: TPlanetBattleResult;
     DisplayedObject: TObject;
     SuppressMiddleFollowCycle: Boolean;
     SpaceEffectsTimer: PCallbackTimerGI;
@@ -323,7 +325,6 @@ uses
   fFilmFile,
   GameInput,
   GI_MultiImage,
-  aGalaxyStruct,
   aScript,
   fShip2,
   SysUtils,
@@ -698,13 +699,11 @@ end;
 procedure TfStarMap.OnOpen;
 var
   Entry: PEFilmEndEntry;
-  MapIndex: Integer;
-  StartText, WinText, LossText, TerronName: WideString;
-  BattleFailed: Boolean;
-  BattleFailure: TGameExceptionReport;
 begin
   if (GetPlayer <> nil) and (Byte(GetPlayer.RuinsMode) > 0) then
     GetPlayer.ExitRuinsMode;
+  // A queued script can launch a battle before the map's first frame.
+  LoadPanel.OnOpen;
   if DispatchPendingScriptRequests then
     Exit;
   EvictMainMenuShipCachesWhenAddressSpaceHigh;
@@ -712,105 +711,18 @@ begin
     Galaxy.CheckIntegrityChecksum(1116)
   else
     Galaxy.ClearIntegrityStatus;
-  LoadPanel.OnOpen;
   BreakOnNextFilm := False;
   AnimateSpacePanelOnResume := False;
-  if PlanetBattleState = 1 then
+  if BattlePending then
   begin
-    MapIndex := FindRobotMapById(PlanetBattleMapId);
-    StartText := RobotMapDefinitions[MapIndex].RobotsStart;
-    ReplaceTextToken(StartText, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-    ReplaceTextToken(StartText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(StartText);
-    StartText := WideString(IntToStr(1)) + StartText;
-    StartText := WideString(IntToStr(Min(Galaxy.GetDifficultyTierIndex, 3) + 1)) + StartText;
-    StartText := WideString(IntToStr(6)) + StartText;
-    WinText := RobotMapDefinitions[MapIndex].RobotsWin;
-    ReplaceTextToken(WinText, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-    ReplaceTextToken(WinText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(WinText);
-    LossText := RobotMapDefinitions[MapIndex].RobotsLoss;
-    ReplaceTextToken(LossText, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-    ReplaceTextToken(LossText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(LossText);
-    if TerronShip <> nil then
-      TerronName := TerronShip.GetFullName(' ');
-    if IsTurnCalculationRunning and (WaitGameEvent(ScriptUiRequestEvent, 0) <> WAIT_OBJECT_0) then
-      WaitForTurnCalculation;
-    if not MemorySnapshotActive then
-      SaveGameToMemorySnapshot;
-    LoadPanel.OnOpen;
-    LoadPanel.SelectBackgroundStyle(3);
-    LoadPanel.RefreshBackgroundImages;
-    BattleFailure := nil;
-    try
-      try
-        BattleFailed := False;
-        PlanetBattleState := FRun(RobotMapDefinitions[MapIndex].Map, StartText, WinText, LossText, TerronName);
-      except
-        on E: Exception do
-        begin
-          BattleFailure := CaptureGameException('running planetary battle ' + RobotMapDefinitions[MapIndex].Map);
-          LogGameException(BattleFailure, 'robots', gllWarning);
-          BattleFailed := True;
-        end;
-      end;
-      if MemorySnapshotActive then
-        RestoreGameFromMemorySnapshot;
-      if BattleFailed then
-      begin
-        if ShowMessageBoxGI(Self, LocalizedColorText('FormGov.BattlePlanetQuestCrashed'), mbgOK or mbgCancel or mbgQuestion)
-            = mbgResultOK then
-          PlanetBattleState := 3
-        else
-          raise EGameDiagnosticException.Create(BattleFailure.Clone);
-      end;
-    finally
-      BattleFailure.Free;
-    end;
-    if PlanetBattleState <> 0 then
-    begin
-      if PlanetBattleState = 1 then
-      begin
-        PlanetBattleState := 0;
-        if MemorySnapshotBuffer <> nil then
-          MemorySnapshotBuffer.Free;
-        MemorySnapshotBuffer := nil;
-        MemorySnapshotActive := False;
-        if (Galaxy <> nil) and not Galaxy.Destroying then
-          Galaxy.Free;
-        Galaxy := nil;
-        ScreenLoadMode := 4;
-        PostLoadScreenId := screenMainMenu;
-        RequestedScreenId := screenLoad;
-        ReleaseAllTextureSurfaces;
-        RequestClose(1);
-      end
-      else
-      begin
-        RequestedScreenId := screenStarMap;
-        RequestClose(1);
-      end;
-    end;
+    Battle := RunCampaignBattle(PlanetBattleMapId, 1, bsTerron);
+    BattlePending := False;
   end
-  else if PlanetBattleState in [2, 4] then
+  else if Battle.Outcome in [pboDefeat, pboSurrender] then
   begin
-    SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-    with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-    begin
-      MapId := PlanetBattleMapId;
-      Statistics.SignedTimeMs := RobotBattleStatistics.SignedTimeMs;
-      Statistics.RobotsBuilt := RobotBattleStatistics.RobotsBuilt;
-      Statistics.RobotsDestroyed := RobotBattleStatistics.RobotsDestroyed;
-      Statistics.TurretsBuilt := RobotBattleStatistics.TurretsBuilt;
-      Statistics.TurretsDestroyed := RobotBattleStatistics.TurretsDestroyed;
-      Statistics.BuildingsDestroyed := RobotBattleStatistics.BuildingsDestroyed;
-      ResultCode := 1;
-      CompletionMode := PlanetBattleState;
-      DateTurn := Galaxy.CurrentTurn;
-    end;
+    GetPlayer.RecordPlanetBattle(PlanetBattleMapId, 1, Battle);
     Galaxy.TerronLandingLockTurn := 0;
-    PlanetBattleState := 0;
+    Battle := Default(TPlanetBattleResult);
     GetPlayer.OrderTakeoff;
     FilmCameraFollow := True;
     PlayerStar.RefreshSpaceObjectPositions;
@@ -839,27 +751,12 @@ begin
     ReleaseAllTextureSurfaces;
     RequestClose(1);
   end
-  else if PlanetBattleState = 3 then
+  else if Battle.Outcome = pboVictory then
   begin
-    SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-    with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-    begin
-      MapId := PlanetBattleMapId;
-      Statistics.SignedTimeMs := RobotBattleStatistics.SignedTimeMs;
-      Statistics.RobotsBuilt := RobotBattleStatistics.RobotsBuilt;
-      Statistics.RobotsDestroyed := RobotBattleStatistics.RobotsDestroyed;
-      Statistics.TurretsBuilt := RobotBattleStatistics.TurretsBuilt;
-      Statistics.TurretsDestroyed := RobotBattleStatistics.TurretsDestroyed;
-      Statistics.BuildingsDestroyed := RobotBattleStatistics.BuildingsDestroyed;
-      ResultCode := 1;
-      CompletionMode := PlanetBattleState;
-      DateTurn := Galaxy.CurrentTurn;
-    end;
+    GetPlayer.RecordPlanetBattle(PlanetBattleMapId, 1, Battle);
     Inc(GetPlayer.PlanetBattles);
-    PlanetBattleState := 0;
-    LoadRobotScreen.LoadCompletionData;
-    LoadRobotScreen.RecordCompletion(PlanetBattleMapId, -RobotBattleStatistics.SignedTimeMs div 1000, 2);
-    LoadRobotScreen.SaveCompletionData;
+    LoadRobotScreen.RecordVictory(PlanetBattleMapId, 1, Battle.Statistics.SignedTimeMs);
+    Battle := Default(TPlanetBattleResult);
     TryAddAchievementProgress('IRONMAN', 1);
     if TerronShip <> nil then
       TerronShip.DestroyQueued := True;
@@ -893,7 +790,7 @@ begin
   end
   else
   begin
-    PlanetBattleState := 0;
+    Battle := Default(TPlanetBattleResult);
     if not ShipScreen.ReopenRequested then
       GetPlayer.CancelInvalidTravelOrder;
     ClearMapAnimations;
@@ -7038,7 +6935,7 @@ begin
             end;
           if PlanetBattleMapId < 0 then
             RaiseWideMessage('terron map');
-          PlanetBattleState := 1;
+          BattlePending := True;
           RequestedScreenId := screenStarMap;
           LoadPanel.SelectBackgroundStyle(3);
           LoadPanel.RefreshBackgroundImages;

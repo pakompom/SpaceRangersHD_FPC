@@ -367,28 +367,16 @@ end;
 {$ENDIF}
 
 procedure HandleApplicationActivated;
-var
-  Buffer: TSoundBuffer;
 begin
   RuntimeActive := True;
   if SoundManager <> nil then
-  begin
-    Buffer := SoundManager.FirstBuffer;
-    while Buffer <> nil do
-    begin
-      if Buffer.Streaming then
-        Buffer.SetVolume(MusicVolume * MusicVolumeScale)
-      else
-        Buffer.SetVolume(SoundVolume);
-      Buffer := Buffer.Next;
-    end;
-  end;
+    SoundManager.ApplyVolumes;
   if RegisteredScreens[CurrentScreenId] <> nil then
   begin
     FullFrameRedrawRequested := True;
     (TObject(RegisteredScreens[CurrentScreenId]) as TMessageLoopGI).InvalidateViewport;
   end;
-  if MemorySnapshotActive then
+  if MemorySnapshotActive and not RobotBattleActive then
     RestoreGameFromMemorySnapshot;
 end;
 
@@ -592,7 +580,6 @@ begin
           end;
           InitializeRuntimeAndSettings;
           InitializeGlobalUiRuntime;
-          InitializeRobotRuntime;
 
           if Galaxy <> nil then
           begin
@@ -621,7 +608,6 @@ begin
             Galaxy.RestoreProtectedState;
             Galaxy.ClearIntegrityStatus;
           end;
-          FinalizeRobotRuntime;
           FinalizeGlobalUiRuntime;
           FinalizeRuntimeAndSettings;
           if ((RequestedScreenId = screenNone) and (PostLoadScreenId = screenNone)) or ExitScreenLoop then
@@ -698,7 +684,6 @@ begin
               // Retire audio/cache/UI users before closing the packages they
               // read. This mirrors normal mod reload teardown; a cleanup
               // failure cancels recovery and preserves the original report.
-              FinalizeRobotRuntime;
               FinalizeGlobalUiRuntime;
               FinalizeRuntimeAndSettings;
               FreeAllRandomSounds;

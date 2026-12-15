@@ -206,6 +206,7 @@ type
     procedure SortStorageEntries;
     procedure RefreshStorageBubbles;
     procedure BuildStorageBubbles;
+    procedure RecordPlanetBattle(Map, Difficulty: Integer; const Battle: TPlanetBattleResult);
     function SelectPlanetBattleMap: Integer;
     procedure SaveEquipmentConfiguration(Index: Integer);
     procedure ApplyEquipmentConfiguration(Index: Integer);
@@ -3077,6 +3078,19 @@ begin
   end;
   RemovePlayerBubblePages('sys_storage', Page + 1);
   RemovePlayerBubbleByKey('sys_storage');
+end;
+
+procedure TPlayer.RecordPlanetBattle(Map, Difficulty: Integer; const Battle: TPlanetBattleResult);
+begin
+  SetLength(PlanetBattleHistory, Length(PlanetBattleHistory) + 1);
+  with PlanetBattleHistory[High(PlanetBattleHistory)] do
+  begin
+    MapId := Map;
+    Statistics := Battle.Statistics;
+    ResultCode := Difficulty;
+    CompletionMode := Ord(Battle.Outcome);
+    DateTurn := Galaxy.CurrentTurn;
+  end;
 end;
 
 function TPlayer.SelectPlanetBattleMap: Integer;

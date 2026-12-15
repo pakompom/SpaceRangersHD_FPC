@@ -10,10 +10,11 @@ from pathlib import Path
 from build_support import (
     BuildStamp,
     build_codecs,
-    build_jobs,
-    build_okgf,
+    build_native,
     compile_native,
     file_state,
+    matrix_flags,
+    matrix_libraries,
     output,
     require_tool,
     run_step,
@@ -71,13 +72,11 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
         raise FileNotFoundError(f"Clang compiler runtime not found: {compiler_runtime}")
     prefix = config.work / "dependencies/prefix"
     build_codecs(config.work, cmake_options(sdk, arch, prefix), rebuild)
-    native = build_okgf(
-        config.work,
-        config.release,
+    native = build_native(
+        config,
         *cmake_options(sdk, arch, prefix),
         "-DBUILD_SHARED_LIBS=OFF",
         rebuild=rebuild,
-        jobs=build_jobs(),
     )
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
     launcher = config.work / "ios-main.o"
@@ -103,6 +102,7 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
     # UIKit starts first; the launcher prepares paths before entering this stub.
     libraries = [
         native / "libokgf.a",
+        *matrix_libraries(config, native),
         native / "libSDL2.a",
         *sorted((prefix / "lib").glob("*.a")),
         launcher,
@@ -129,6 +129,7 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
             compiler,
             *flags,
             *pascal_flags(config.release, paszlib),
+            *matrix_flags(config, native),
             "-dSRHD_IOS",
             "-XMSRGameMain",
             f"-FU{config.units}",
@@ -142,6 +143,10 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
             "-k-lz",
             "-k-lobjc",
             "-k-ObjC",
+            # Apple compact unwind supports only three personality routines.
+            # FPC references its personality by two names, in addition to the
+            # C++ and Objective-C personalities. Preserve DWARF unwind instead.
+            *(["-k-no_compact_unwind"] if config.matrix and config.cpu == "aarch64" else []),
             *(arg for name in frameworks for arg in ("-k-framework", f"-k{name}")),
             f'-k"{compiler_runtime}"',
             ROOT / "source/Rangers.dpr",

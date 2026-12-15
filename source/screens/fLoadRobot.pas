@@ -31,7 +31,7 @@ type
     Entries: array of TfLoadRobotSlot;
     SelectedIndex: Integer;
     HoveredIndex: Integer;
-    BattleResult: Integer;
+    BattlePending: Boolean;
     CompletionData: array of Integer;
     Category: Integer;
     UnlockedAccess: Integer;
@@ -59,9 +59,10 @@ type
     procedure DifficultyClick(Sender: TObjectGI);
     procedure StartClick(Sender: TObjectGI);
     procedure UpdateSelectionDetails;
-    procedure LoadCompletionData;
+    function LoadCompletionData: Boolean;
     procedure SaveCompletionData;
     procedure RecordCompletion(MapId: Integer; Score: Integer; Level: Integer);
+    procedure RecordVictory(MapId, BattleDifficulty, SignedTimeMs: Integer);
     function GetUnlockedAccess: Integer;
     function GetCompletionCounts: TPoint;
     function GetCompletionSummary: WideString;
@@ -84,6 +85,7 @@ uses
   EC_Str,
   Classes,
   GI_Main,
+  GI_MessageBox,
   GI_Panel,
   GI_PanelScrollBar,
   GI_GraphButton,
@@ -91,6 +93,7 @@ uses
   Robot,
   GI_GraphBuf,
   aConst,
+  aGalaxyStruct,
   aMyFunction,
   GameInput,
   GI_Label;
@@ -169,75 +172,40 @@ end;
 
 procedure TfLoadRobot.OnOpen;
 var
-  StartText, WinText, LossText, TerronName: WideString;
+  Battle: TPlanetBattleResult;
 begin
   inherited OnOpen;
   LoadPanel.OnOpen;
   KeyHistory := '';
-  if BattleResult = 1 then
+  if BattlePending then
   begin
-    if Entries[SelectedIndex].MapIndex >= 0 then
-    begin
-      StartText := RobotMapDefinitions[Entries[SelectedIndex].MapIndex].RobotsStart;
-      WinText := RobotMapDefinitions[Entries[SelectedIndex].MapIndex].RobotsWin;
-      LossText := RobotMapDefinitions[Entries[SelectedIndex].MapIndex].RobotsLoss;
-    end
-    else
-    begin
-      StartText := LocalizedText('FormLoadRobot.StdBegin');
-      WinText := LocalizedText('FormLoadRobot.StdVictory');
-      LossText := LocalizedText('FormLoadRobot.StdDefeat');
-    end;
-    ReplaceTextToken(StartText, '<Star>', LocalizedText('FormLoadRobot.PStar'), TextHighlightColorTag);
-    ReplaceTextToken(StartText, '<Planet>', LocalizedText('FormLoadRobot.PPlanet'), TextHighlightColorTag);
-    ReplaceTextToken(StartText, '<Player>', LocalizedText('FormLoadRobot.PPlayer'), TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(StartText);
-    StartText := WideString(IntToStr(Difficulty)) + StartText;
-    StartText := WideString(IntToStr(2)) + StartText;
-    StartText := WideString(IntToStr(3)) + StartText;
-    ReplaceTextToken(WinText, '<Star>', LocalizedText('FormLoadRobot.PStar'), TextHighlightColorTag);
-    ReplaceTextToken(WinText, '<Planet>', LocalizedText('FormLoadRobot.PPlanet'), TextHighlightColorTag);
-    ReplaceTextToken(WinText, '<Player>', LocalizedText('FormLoadRobot.PPlayer'), TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(WinText);
-    ReplaceTextToken(LossText, '<Star>', LocalizedText('FormLoadRobot.PStar'), TextHighlightColorTag);
-    ReplaceTextToken(LossText, '<Planet>', LocalizedText('FormLoadRobot.PPlanet'), TextHighlightColorTag);
-    ReplaceTextToken(LossText, '<Player>', LocalizedText('FormLoadRobot.PPlayer'), TextHighlightColorTag);
-    ExpandLocalizedTextMarkupAndPrefixLines(LossText);
-    TerronName := LocalizedText('FormLoadRobot.PPlace');
-    LoadPanel.OnOpen;
-    LoadPanel.SelectBackgroundStyle(3);
-    LoadPanel.RefreshBackgroundImages;
-    BattleResult := FRun(Entries[SelectedIndex].FileName, StartText, WinText, LossText, TerronName);
-    PostMouseMoveMessage;
-    if BattleResult <> 0 then
-    begin
-      if Entries[SelectedIndex].MapIndex >= 0 then
+    try
+      Battle := RunStandaloneBattle(Entries[SelectedIndex].FileName, Entries[SelectedIndex].MapIndex, Difficulty);
+    except
+      on E: Exception do
       begin
-        if BattleResult = 3 then
-        begin
-          LoadCompletionData;
-          if Difficulty = 1 then
-            RecordCompletion(RobotMapDefinitions[Entries[SelectedIndex].MapIndex].Id, -RobotBattleStatistics.SignedTimeMs div 1000, 2)
-          else
-            RecordCompletion(RobotMapDefinitions[Entries[SelectedIndex].MapIndex].Id, -RobotBattleStatistics.SignedTimeMs div 1000, 1);
-          SaveCompletionData;
-        end;
+        if not CanRecoverRobotBattle(E) then
+          raise;
+        LogCurrentGameException('robots', 'Running planetary battle ' + Entries[SelectedIndex].FileName);
+        ShowMessageBoxGI(Self, WideString(E.Message), mbgOK);
+        Battle.Outcome := pboMenu;
       end;
-      BattleResult := 0;
+    end;
+    BattlePending := False;
+    PostMouseMoveMessage;
+    if Battle.Outcome <> pboQuit then
+    begin
+      if (Battle.Outcome = pboVictory) and (Entries[SelectedIndex].MapIndex >= 0) then
+        RecordVictory(RobotMapDefinitions[Entries[SelectedIndex].MapIndex].Id, Difficulty, Battle.Statistics.SignedTimeMs);
       RequestedScreenId := screenLoadRobot;
       RequestClose(1);
     end;
   end
   else
   begin
-    if BattleResult = 0 then
-    begin
-      if AuxRenderBuffer.GetPixels = nil then
-        CaptureScreenBackground(True);
-      (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
-    end
-    else
-      BattleResult := 0;
+    if AuxRenderBuffer.GetPixels = nil then
+      CaptureScreenBackground(True);
+    (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
     with GetByName('ButGroup0') as TGraphButtonGI do
       SetDown(Category = 0);
     with GetByName('ButGroup1') as TGraphButtonGI do
@@ -254,7 +222,7 @@ end;
 
 procedure TfLoadRobot.OnClose;
 begin
-  if BattleResult = 0 then
+  if not BattlePending then
     Entries := nil;
   LoadPanel.OnClose;
   inherited OnClose;
@@ -285,7 +253,8 @@ begin
       KeyHistory := '';
       if (SelectedIndex >= 0) and (SelectedIndex <= High(Entries)) and (Entries[SelectedIndex].MapIndex >= 0) then
       begin
-        LoadCompletionData;
+        if not LoadCompletionData then
+          Exit;
         while (Entries[SelectedIndex].MapIndex >= 0) and (Entries[SelectedIndex].MapIndex <= High(RobotMapDefinitions)) do
         begin
           MapId := RobotMapDefinitions[Entries[SelectedIndex].MapIndex].Id;
@@ -407,69 +376,52 @@ var
   Panel: TPanelScrollBarGI;
   EntryPanel: TPanelGI;
   Alternate: Boolean;
-  Path: WideString;
-  FindData: TSearchRec;
+  Path: UnicodeString;
+  FindData: TUnicodeSearchRec;
 begin
   Panel := GetByName('PanelSlot') as TPanelScrollBarGI;
   Panel.FreeOwnedChildren;
   LoadCompletionData;
   Y := 0;
   Entries := nil;
-  if (Category = 0) or (Category = 1) then
-  begin
-    for I := 0 to High(RobotMapDefinitions) do
-      if RobotMapDefinitions[I].Group = Category then
-      begin
-        EntryIndex := InsertEntry(RobotMapDefinitions[I].Access);
-        Entries[EntryIndex].Name := RobotMapDefinitions[I].Name;
-        Entries[EntryIndex].FileName := RobotMapDefinitions[I].Map;
-        Entries[EntryIndex].MapIndex := I;
-        Entries[EntryIndex].Side := RobotMapDefinitions[I].Side;
-        Entries[EntryIndex].Length := RobotMapDefinitions[I].Length;
-      end;
-  end
-  else
-  begin
-    for I := 0 to High(RobotMapDefinitions) do
-      if RobotMapDefinitions[I].Group = Category then
-      begin
-        EntryIndex := InsertEntry(0);
-        Entries[EntryIndex].Name := RobotMapDefinitions[I].Name;
-        Entries[EntryIndex].FileName := RobotMapDefinitions[I].Map;
-        Entries[EntryIndex].MapIndex := I;
-        Entries[EntryIndex].Side := RobotMapDefinitions[I].Side;
-        Entries[EntryIndex].Length := RobotMapDefinitions[I].Length;
-      end;
-    Path := '';
-    if InstallConfig.CountParams('RobotPath') > 0 then
-      Path := InstallConfig.GetParam('RobotPath');
-    // Match the extension separately: Unix masks do not fold case as Windows did.
-    if SysUtils.FindFirst(UTF8Encode(NativeGamePath(Path + 'Matrix\Map\*')), faAnyFile, FindData) = 0 then
+  for I := 0 to High(RobotMapDefinitions) do
+    if RobotMapDefinitions[I].Group = Category then
     begin
-      repeat
-        if ((FindData.Attr and faDirectory) = 0) and SameText(ExtractFileExt(FindData.Name), '.cmap') then
-        begin
-          Path := TrimWideString(LowerCaseWideString(WideString(FindData.Name)));
-          I := 0;
-          while I <= High(RobotMapDefinitions) do
-          begin
-            if Path = TrimWideString(LowerCaseWideString(RobotMapDefinitions[I].Map)) then
-              Break;
-            Inc(I);
-          end;
-          if I > High(RobotMapDefinitions) then
-          begin
-            EntryIndex := InsertEntry(0);
-            Entries[EntryIndex].Name := ExtractFileNameNoExtW(WideString(FindData.Name));
-            Entries[EntryIndex].FileName := WideString(FindData.Name);
-            Entries[EntryIndex].MapIndex := -1;
-            Entries[EntryIndex].Side := 0;
-            Entries[EntryIndex].Length := -1;
-          end;
-        end;
-      until SysUtils.FindNext(FindData) <> 0;
-      SysUtils.FindClose(FindData);
+      if Category = 2 then
+        EntryIndex := InsertEntry(0)
+      else
+        EntryIndex := InsertEntry(RobotMapDefinitions[I].Access);
+      Entries[EntryIndex].Name := RobotMapDefinitions[I].Name;
+      Entries[EntryIndex].FileName := RobotMapDefinitions[I].Map;
+      Entries[EntryIndex].MapIndex := I;
+      Entries[EntryIndex].Side := RobotMapDefinitions[I].Side;
+      Entries[EntryIndex].Length := RobotMapDefinitions[I].Length;
     end;
+
+  if Category = 2 then
+  begin
+    Path := NativeGamePath(IncludeTrailingPathDelimiter(RobotDataRoot) + 'Matrix\Map');
+    // Match the extension separately: Unix masks do not fold case as Windows did.
+    if SysUtils.FindFirst(IncludeTrailingPathDelimiter(Path) + '*', faAnyFile, FindData) = 0 then
+      try
+        repeat
+          if ((FindData.Attr and faDirectory) <> 0) or not SameText(ExtractFileExt(FindData.Name), '.cmap') then
+            Continue;
+          I := 0;
+          while (I <= High(RobotMapDefinitions)) and not SameText(Trim(FindData.Name), Trim(RobotMapDefinitions[I].Map)) do
+            Inc(I);
+          if I <= High(RobotMapDefinitions) then
+            Continue;
+          EntryIndex := InsertEntry(0);
+          Entries[EntryIndex].Name := ExtractFileNameNoExtW(FindData.Name);
+          Entries[EntryIndex].FileName := FindData.Name;
+          Entries[EntryIndex].MapIndex := -1;
+          Entries[EntryIndex].Side := 0;
+          Entries[EntryIndex].Length := -1;
+        until SysUtils.FindNext(FindData) <> 0;
+      finally
+        SysUtils.FindClose(FindData);
+      end;
   end;
   UnlockedAccess := GetUnlockedAccess;
   Alternate := True;
@@ -722,7 +674,7 @@ procedure TfLoadRobot.EntryMouseEnter(Sender: TObjectGI);
 var
   Previous: Integer;
 begin
-  if BattleResult <> 0 then
+  if BattlePending then
     Exit;
   if HoveredIndex = Sender.UserValue then
     Exit;
@@ -736,7 +688,7 @@ procedure TfLoadRobot.EntryMouseLeave(Sender: TObjectGI);
 var
   Previous: Integer;
 begin
-  if BattleResult <> 0 then
+  if BattlePending then
     Exit;
   if HoveredIndex = -1 then
     Exit;
@@ -748,7 +700,7 @@ end;
 
 procedure TfLoadRobot.EntryMouseDown(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
 begin
-  if BattleResult <> 0 then
+  if BattlePending then
     Exit;
   SoundManager.PlaySound('Sound.ButtonClick');
   SelectEntry(Sender.UserValue);
@@ -792,59 +744,72 @@ end;
 
 procedure TfLoadRobot.StartClick(Sender: TObjectGI);
 begin
-  if BattleResult <> 0 then
+  if BattlePending then
     Exit;
   if (SelectedIndex < 0) or (SelectedIndex > High(Entries)) then
     Exit;
-  BattleResult := 1;
+  BattlePending := True;
   RequestedScreenId := screenLoadRobot;
   LoadPanel.SelectBackgroundStyle(3);
   LoadPanel.RefreshBackgroundImages;
   LoadPanel.StartClosingShutters;
 end;
 
+procedure LoadMapPreview(Image: TGraphBufGI; const Entry: TfLoadRobotSlot);
+var
+  Path: UnicodeString;
+  F: TFileEC;
+  Buffer: TBufEC;
+begin
+  Path := ChangeFileExt(UnicodeString(Entry.FileName), '.jpg');
+  if CountDelimitedPartsW(Entry.FileName, '\/') = 1 then
+    Path := 'Matrix\Map\' + Path;
+  // Loose previews live beside the discovered map. Package keys stay relative.
+  if Entry.MapIndex < 0 then
+    Path := NativeGamePath(IncludeTrailingPathDelimiter(RobotDataRoot) + Path);
+  Buffer := nil;
+  F := TFileEC.Create;
+  try
+    F.SetFileName(Path);
+    if not F.TryAcquireReadHandle(False) then
+      Exit;
+    Buffer := TBufEC.Create;
+    Buffer.SetSize(F.GetSize);
+    F.ReadBuffer(Buffer.Data, Buffer.DataSize);
+    Image.GraphBuf.LoadImageRgb(Buffer);
+    Image.SourceHasPerPixelAlpha := False;
+    if (Image.ClientSize.X <> Image.GraphBuf.Width) or (Image.ClientSize.Y <> Image.GraphBuf.Height) then
+      Image.GraphBuf.RescaleRgb(Image.ClientSize.X, Image.ClientSize.Y);
+    Image.GraphBuf.ConvertRgbTo565;
+    Image.SetActive(True);
+    Image.Invalidate;
+  finally
+    Buffer.Free;
+    F.Free;
+  end;
+end;
+
 procedure TfLoadRobot.UpdateSelectionDetails;
 var
-  Text, MapName, Extension: WideString;
-  F: TFileEC;
+  Text: WideString;
   Success: Boolean;
-  Buffer: TBufEC;
+  Image: TGraphBufGI;
 begin
   with GetByName('ButStart') as TGraphButtonGI do
     SetDisabled((SelectedIndex < 0) or (SelectedIndex > High(Entries)));
-  with GetByName('ImageMap') as TGraphBufGI do
-  begin
-    SetActive(False);
-    if (SelectedIndex >= 0) and (SelectedIndex <= High(Entries)) then
-    begin
-      if CountDelimitedPartsW(Entries[SelectedIndex].FileName, '\/') = 1 then
-        Text := 'Matrix\Map\' + ExtractFileNameNoExtW(Entries[SelectedIndex].FileName) + '.jpg'
-      else
+  Image := GetByName('ImageMap') as TGraphBufGI;
+  Image.SetActive(False);
+  if (SelectedIndex >= 0) and (SelectedIndex <= High(Entries)) then
+    try
+      LoadMapPreview(Image, Entries[SelectedIndex]);
+    except
+      on E: Exception do
       begin
-        MapName := Entries[SelectedIndex].FileName;
-        Extension := ExtractDelimitedPartW(MapName, CountDelimitedPartsW(MapName, '.') - 1, '.');
-        Text := ReplaceAllWideString(Entries[SelectedIndex].FileName, Extension, 'jpg');
+        if GameExceptionPreventsRecovery(E) then
+          raise;
+        LogCurrentGameException('robots', 'Loading battle preview ' + Entries[SelectedIndex].FileName, gllWarning);
       end;
-      F := TFileEC.Create;
-      F.SetFileName(Text);
-      Success := F.TryAcquireReadHandle(False);
-      if Success then
-      begin
-        Buffer := TBufEC.Create;
-        Buffer.SetSize(F.GetSize);
-        F.ReadBuffer(Buffer.Data, Buffer.DataSize);
-        SetActive(True);
-        GraphBuf.LoadImageRgb(Buffer);
-        SourceHasPerPixelAlpha := False;
-        if (ClientSize.X <> GraphBuf.Width) or (ClientSize.Y <> GraphBuf.Height) then
-          GraphBuf.RescaleRgb(ClientSize.X, ClientSize.Y);
-        GraphBuf.ConvertRgbTo565;
-        Invalidate;
-        Buffer.Free;
-      end;
-      F.Free;
     end;
-  end;
   with GetByName('MessageText') as TLabelGI do
   begin
     SetActive(False);
@@ -900,7 +865,7 @@ begin
     (GetByName('Dif1') as TGraphButtonGI).SetDown(True);
 end;
 
-procedure TfLoadRobot.LoadCompletionData;
+function TfLoadRobot.LoadCompletionData: Boolean;
 var
   Buffer: TBufEC;
   I, Count: Integer;
@@ -908,21 +873,30 @@ var
 begin
   CompletionData := nil;
   FileName := GetGameUserDirectory + 'robotcomplate.dat';
-  if SysUtils.FileExists(NativeGamePath(AnsiString(FileName))) then
-  begin
+  if not SysUtils.FileExists(NativeGamePath(FileName)) then
+    Exit(True);
+  Result := False;
+  Buffer := TBufEC.Create;
+  try
     try
-      Buffer := TBufEC.Create;
       Buffer.LoadFromWideFilePath(PWideChar(FileName));
-      if Buffer.ComputeCrc32Range(4, Buffer.DataSize) <> Buffer.GetUInt32 then
-        Abort;
+      if (Buffer.DataSize < 8) or (Buffer.ComputeCrc32Range(4, Buffer.DataSize) <> Buffer.GetUInt32) then
+        Exit;
       Count := Buffer.GetInt32;
+      if (Count < 0) or Odd(Count) or (Count > (Buffer.DataSize - 8) div SizeOf(Integer)) then
+        Exit;
       SetLength(CompletionData, Count);
       for I := 0 to Count - 1 do
         CompletionData[I] := Buffer.GetInt32;
-      Buffer.Free;
+      Result := True;
     except
+      if GameExceptionPreventsRecovery(ExceptObject) then
+        raise;
+      LogCurrentGameException('robots', 'Reading planetary battle completion', gllWarning);
       CompletionData := nil;
     end;
+  finally
+    Buffer.Free;
   end;
 end;
 
@@ -931,21 +905,23 @@ var
   Buffer: TBufEC;
   F: TFileEC;
   I: Integer;
-  FileName: AnsiString;
 begin
   Buffer := TBufEC.Create;
-  Buffer.AddDWord(0);
-  Buffer.AddInteger(High(CompletionData) + 1);
-  for I := 0 to High(CompletionData) do
-    Buffer.AddIntegerValue(CompletionData[I]);
-  PCardinal(Buffer.Data)^ := Buffer.ComputeCrc32Range(4, Buffer.DataSize);
-  F := TFileEC.Create;
-  FileName := AnsiString(GetGameUserDirectory + 'robotcomplate.dat');
-  F.SetFileName(WideString(FileName));
-  F.CreateNew;
-  F.WriteBuffer(Buffer.Data, Buffer.DataSize);
-  F.Free;
-  Buffer.Free;
+  F := nil;
+  try
+    Buffer.AddDWord(0);
+    Buffer.AddInteger(Length(CompletionData));
+    for I := 0 to High(CompletionData) do
+      Buffer.AddIntegerValue(CompletionData[I]);
+    PCardinal(Buffer.Data)^ := Buffer.ComputeCrc32Range(4, Buffer.DataSize);
+    F := TFileEC.Create;
+    F.SetFileName(GetGameUserDirectory + 'robotcomplate.dat');
+    F.CreateNew;
+    F.WriteBuffer(Buffer.Data, Buffer.DataSize);
+  finally
+    F.Free;
+    Buffer.Free;
+  end;
 end;
 
 procedure TfLoadRobot.RecordCompletion(MapId, Score, Level: Integer);
@@ -966,6 +942,24 @@ begin
   else
     CompletionData[2 * MapId] := Min(CompletionData[2 * MapId], Score);
   CompletionData[2 * MapId + 1] := Level;
+end;
+
+procedure TfLoadRobot.RecordVictory(MapId, BattleDifficulty, SignedTimeMs: Integer);
+begin
+  // MatrixGame negates the winner's time. Campaign skips and recovered
+  // victories have no measured time and must not replace a personal best.
+  if (MapId < 0) or (SignedTimeMs > -1000) then
+    Exit;
+  try
+    if not LoadCompletionData then
+      Exit;
+    RecordCompletion(MapId, -(SignedTimeMs div 1000), 1 + Ord(BattleDifficulty = 1));
+    SaveCompletionData;
+  except
+    if GameExceptionPreventsRecovery(ExceptObject) then
+      raise;
+    LogCurrentGameException('robots', 'Saving planetary battle completion', gllWarning);
+  end;
 end;
 
 function TfLoadRobot.GetUnlockedAccess: Integer;

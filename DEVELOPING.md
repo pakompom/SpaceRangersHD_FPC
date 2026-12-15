@@ -1,10 +1,38 @@
-# Development gotchas
+# Development notes
 
-- **Prefer fixing FPC and OKGF in their own repositories.**
-  We maintain [fpc_sr](https://github.com/pakompom/fpc_sr) and
-  [okgf](https://github.com/pakompom/okgf), so fixes to those two should normally
-  go into their repositories, followed by submodule pin updates here, rather
-  than carrying local patches.
+The game source is in `source/`, platform support in `platform/`, native
+libraries and graphics in `native/`, and build scripts in `tools/`.
+Development uses AI assistance through Codex.
+
+Make dependency changes in [fpc_sr](https://github.com/pakompom/fpc_sr),
+[OKGF](https://github.com/pakompom/okgf) or
+[MatrixGame](https://github.com/pakompom/MatrixGame), then update the
+corresponding submodule here. To build against a separate MatrixGame checkout,
+set `MATRIXGAME_ROOT`. If the submodule is uninitialized and the variable is
+unset, the build looks in `../MatrixGame`.
+
+## Graphics
+
+`GameWindow` owns the SDL window and event pump. `GameGraphics` and
+`native/gpu` handle presentation and device resets. Keep texture uploads and
+disposal on the render thread. During battles, MatrixGame receives raw SDL
+input and runs its own frame loop on the shared display.
+
+- Keep [MatrixSession.pas](source/game/MatrixSession.pas) in sync with the
+  [SDL2 runtime](vendor/MatrixGame/MatrixGame/Hosted/SDL2/Runtime.hpp) and
+  [battle services](vendor/MatrixGame/MatrixLib/Platform/include/MatrixPlatform/Battle.hpp).
+  Check the API version, record layout, string encoding and calling convention.
+- Regenerate shader headers for `native/gpu/screen.glsl` and
+  `MatrixLib/Render/Battle.glsl` with the
+  [pinned shader compiler](vendor/MatrixGame/ThirdParty/sokol/README.md).
+- To test drawing without game assets, run
+  `cmake --build <build-dir>/native --target sr_gpu_test` after a desktop
+  build. Replace `<build-dir>` with the profile directory, such as
+  `.local/release` on macOS. Run `sr_gpu_test` with the game's runtime libraries
+  and a working graphics driver. It creates a hidden window.
+- To compare renderers, launch the game with `SRHD_RENDERER=sdl`.
+
+## Compiler behavior
 
 - **`Double` variables can still get Single-precision arithmetic.**
   [`GameOptions.inc`](source/GameOptions.inc) enables `LEGACYPC24`, which rounds
@@ -43,14 +71,10 @@
 
 ## Mobile UI
 
-The mobile UI reuses the original controls and artwork. Render resolution, UI
-size and camera zoom can change independently.
-
-`GameMobileUiEnabled` selects the layout from the Mobile UI setting; Automatic
-follows the platform. `GameWindowIsMobile` identifies the Android host, so touch
-input, fullscreen behavior and native overlays remain available with either UI.
-Apply layout preferences during the normal interface reload, before building
-controls: close callbacks must still see the mode that created their tree.
+Use `GameMobileUiEnabled` for layout and `GameWindowIsMobile` for Android or
+iOS host behavior. Apply layout preferences during interface reload, after
+closing the old controls and before building the new ones. Close callbacks
+still need the layout that created their controls.
 
 - **Window coordinates, output pixels and game coordinates are different.**
   SDL reports window points; rendering uses physical pixels; game layout uses
@@ -73,12 +97,11 @@ controls: close callbacks must still see the mode that created their tree.
   `ControlViewportBounds` and `ControlIntersectsViewport` rather than comparing
   unscaled bounds with the screen dimensions.
 
-- **Preparing a control tree is not the same as resizing it.**
-  Replacing artwork, reparenting controls and changing inventory cells happen
-  once per loaded tree. Keep those steps separate from positioning controls or
-  refreshing their text. Share layout measurements through `GI_LayoutMetrics`;
-  keep artwork cut positions with the relevant skin. Preserve the original
-  corners, bevels and distinctive shapes when composing larger panels.
+- **Prepare each control tree once.**
+  Keep artwork replacement, reparenting and inventory cell changes separate
+  from positioning controls or refreshing their text. Share measurements
+  through `GI_LayoutMetrics` and keep artwork cut positions with the skin.
+  Preserve corners and bevels when composing larger panels.
 
 - **A touch gesture has one owner.**
   Controls declare whether they accept taps, held actions, dragging or scrolling.
@@ -97,9 +120,8 @@ controls: close callbacks must still see the mode that created their tree.
   Hover updates and hide timers use `KeepMobileTooltipVisible` before replacing
   or hiding a description. Icon-leave callbacks use `DeferMobileTooltipLeave`.
   This keeps the tooltip open while the pointer is inside or it owns a scroll
-  gesture, even if that drag leaves the frame. It dismisses normally afterward;
-  explicit screen or gameplay dismissals still apply. The deferred timer belongs
-  to the tooltip body and is cancelled when that body is deactivated or destroyed.
+  gesture, even if that drag leaves the frame. Cancel the deferred timer when
+  the tooltip body is deactivated or destroyed.
 
 - **Android views and game controls live on different threads.**
   Java views and the keyboard belong to the Java UI thread. SDL events pass input
@@ -113,10 +135,11 @@ controls: close callbacks must still see the mode that created their tree.
 Keep the original exception's type, message and stack, adding context about the
 operation, resource or script involved. Use `AddGameExceptionContext` followed by
 bare `raise` to propagate it. Leave cancellation and other control-flow exceptions
-alone. Log when recovering or reporting the final failure, rather than at every
-rethrow; cleanup failures must not replace the original error.
+alone. Log once on recovery or final failure. Preserve the original error if
+cleanup also fails.
 
-Use `LogGameMessage` for complete Unicode records with a severity and subsystem.
+Set `SR_LOG_LEVEL` to `debug`, `info` (default), `warning` or `error`.
+Use `LogGameMessage` for Unicode records with a severity and subsystem.
 Debug is for routine progress, info for meaningful game events and script `SFT`
 output, warning for recoverable problems, and error for failed operations. Decode
 native UTF-8 before logging. `GameSDLDiagnostics` captures SDL errors immediately,

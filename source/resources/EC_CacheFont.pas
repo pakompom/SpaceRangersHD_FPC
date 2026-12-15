@@ -148,6 +148,25 @@ type
     );
   end;
 
+  TTaggedTextLayoutEC = class
+  private
+    Font: TCFontEC;
+    Lines, Wrapped: TStringsEC;
+    WrapWidth, TopAdjustment: Integer;
+    function NextLine(out Line: TStringsElEC): Boolean;
+  public
+    Size: TPoint;
+    constructor Create(AFont: TCFontEC; const Text: WideString; Width: Integer; WordWrap: Boolean);
+    destructor Destroy; override;
+    procedure Draw(
+        const Pixels: TGamePixels;
+        const Clip: TRect;
+        Width, Height, AlignX, AlignY, RightMargin: Integer;
+        OffsetX: Integer = 0;
+        OffsetY: Integer = 0
+    );
+  end;
+
 function AcquireCachedFont(Control: TCacheControlEC): TCFontEC;
 
 implementation
@@ -1507,6 +1526,123 @@ begin
   ResidentBytes := 0;
 end;
 
+function TTaggedTextLayoutEC.NextLine(out Line: TStringsElEC): Boolean;
+var
+  Current: TStringsEC;
+begin
+  Current := Lines;
+  if Wrapped <> nil then
+  begin
+    // Rewrap each paragraph on both passes. Fixed-width tags change the
+    // font state as we advance through the text.
+    Current := Wrapped;
+    while Wrapped.IsAtEnd and not Lines.IsAtEnd do
+    begin
+      Font.WrapTaggedTextIntoLines(Wrapped, Lines.CurrentElement.Text, WrapWidth);
+      Wrapped.First;
+      Lines.Next;
+    end;
+  end;
+  Line := Current.CurrentElement;
+  Result := Line <> nil;
+  if Result then
+    Current.Next;
+end;
+
+constructor TTaggedTextLayoutEC.Create(AFont: TCFontEC; const Text: WideString; Width: Integer; WordWrap: Boolean);
+var
+  Line: TStringsElEC;
+  Y: Integer;
+  Bounds, Row: TRect;
+  SavedColorTags: Boolean;
+begin
+  inherited Create;
+  Font := AFont;
+  Lines := TStringsEC.Create;
+  Lines.SetText(Text);
+  if WordWrap then
+  begin
+    WrapWidth := Width - 4;
+    Wrapped := TStringsEC.Create;
+  end;
+
+  SavedColorTags := Font.ColorTagsEnabled;
+  Font.ColorTagsEnabled := False;
+  try
+    Lines.First;
+    if NextLine(Line) then
+    begin
+      Y := 0;
+      Bounds := Font.MeasureTaggedTextBounds(Line.Text, 0, Y, @TopAdjustment);
+      while NextLine(Line) do
+      begin
+        Inc(Y, Font.GetLineHeight);
+        Row := Font.MeasureTaggedTextBounds(Line.Text, 0, Y, nil);
+        Types.UnionRect(Bounds, Bounds, Row);
+      end;
+      Size := Classes.Point(Bounds.Right - Bounds.Left, Bounds.Bottom - Bounds.Top);
+    end;
+  finally
+    Font.ColorTagsEnabled := SavedColorTags;
+  end;
+end;
+
+destructor TTaggedTextLayoutEC.Destroy;
+begin
+  Wrapped.Free;
+  Lines.Free;
+  inherited Destroy;
+end;
+
+procedure TTaggedTextLayoutEC.Draw(
+    const Pixels: TGamePixels;
+    const Clip: TRect;
+    Width, Height, AlignX, AlignY, RightMargin, OffsetX, OffsetY: Integer
+);
+var
+  X, Y, LineWidth: Integer;
+  Line: TStringsElEC;
+  Bounds: TRect;
+begin
+  case AlignY of
+    0: Y := TopAdjustment + 2;
+    1, 2: Y := Height div 2 - Size.Y div 2 + TopAdjustment;
+    3: Y := Height - Size.Y - 2 + TopAdjustment;
+  else
+    Y := 0;
+  end;
+  if (AlignY = 2) and (Wrapped = nil) then
+    Y := Height div 2 - (Font.GetLineHeight * (Lines.GetCount - 1) + Font.GetCenteringHeight) div 2 + Font.GetCenteringHeight
+  else
+    Y := Font.AboveBaseline + Y - 2;
+  Inc(Y, OffsetY);
+
+  Lines.First;
+  while NextLine(Line) do
+  begin
+    LineWidth := Size.X;
+    if (Wrapped <> nil) and ((AlignX = 1) or (AlignX = 2)) then
+    begin
+      Bounds := Font.MeasureTaggedTextBounds(Line.Text, 0, 0, nil);
+      LineWidth := Bounds.Right - Bounds.Left;
+    end;
+    case AlignX of
+      1: X := Width div 2 - LineWidth div 2;
+      2: X := Width - LineWidth - RightMargin;
+    else
+      if (AlignX = 0) or (AlignX = 3) or (Wrapped <> nil) then
+        X := 2
+      else
+        X := 0;
+    end;
+    if (AlignX = 3) and (Wrapped <> nil) and (Line.Next <> nil) then
+      Font.DrawJustifiedTaggedText32(Pixels.Bits, Pixels.Pitch, X + OffsetX, Y, Line.Text, WrapWidth, Clip)
+    else
+      Font.DrawTaggedText32(Pixels.Bits, Pixels.Pitch, X + OffsetX, Y, Line.Text, Clip);
+    Inc(Y, Font.GetLineHeight);
+  end;
+end;
+
 procedure TCFontEC.RenderTaggedTextToTexture(
     const Text: WideString;
     Width, Height, AlignX, AlignY: Integer;
@@ -1515,13 +1651,7 @@ procedure TCFontEC.RenderTaggedTextToTexture(
     var Texture: IGameImage
 );
 var
-  TopAdjustment, CurrentY: Integer;
-  Lines: TStringsEC;
-  Bounds: TRect;
-  WrappedLines: TStringsEC;
-  DrawX, DrawY: Integer;
-  SavedColorTags, CenteredTabs: Boolean;
-  ImageSize: TPoint;
+  Layout: TTaggedTextLayoutEC;
   Image: IGameImage;
   Locked: TGamePixels;
   Clip: TRect;
@@ -1557,178 +1687,40 @@ var
       end;
   end;
 
-  function MeasureFontTextureTextSize: TPoint;
-  var
-    First: Boolean;
-    ExtraHeight: Integer;
-    MergedBounds: TRect;
-  begin
-    MergedBounds.Left := 0;
-    MergedBounds.Right := 0;
-    MergedBounds.Top := 0;
-    MergedBounds.Bottom := 0;
-    CurrentY := 0;
-    ExtraHeight := 0;
-    Lines.First;
-    if not WordWrap then
-    begin
-      if not Lines.IsAtEnd then
-      begin
-        MergedBounds := MeasureTaggedTextBounds(Lines.GetCurrentText, 0, CurrentY, @TopAdjustment);
-        Inc(CurrentY, GetLineHeight);
-        Lines.Next;
-      end;
-      while not Lines.IsAtEnd do
-      begin
-        Bounds := MeasureTaggedTextBounds(Lines.GetCurrentText, 0, CurrentY, nil);
-        Types.UnionRect(MergedBounds, MergedBounds, Bounds);
-        Inc(CurrentY, GetLineHeight);
-        Lines.Next;
-      end;
-    end
-    else
-    begin
-      First := True;
-      while not Lines.IsAtEnd do
-      begin
-        WrapTaggedTextIntoLines(WrappedLines, Lines.GetCurrentText, Width - 4);
-        if not WrappedLines.IsEmpty then
-        begin
-          WrappedLines.First;
-          if First then
-          begin
-            MergedBounds := MeasureTaggedTextBounds(WrappedLines.GetCurrentText, 0, CurrentY, @TopAdjustment);
-            First := False;
-            Inc(CurrentY, GetLineHeight);
-            WrappedLines.Next;
-          end;
-          while not WrappedLines.IsAtEnd do
-          begin
-            Bounds := MeasureTaggedTextBounds(WrappedLines.GetCurrentText, 0, CurrentY, nil);
-            Types.UnionRect(MergedBounds, MergedBounds, Bounds);
-            Inc(CurrentY, GetLineHeight);
-            WrappedLines.Next;
-          end;
-        end;
-        Lines.Next;
-      end;
-      ExtraHeight := 2;
-    end;
-    Result := Classes.Point(MergedBounds.Right - MergedBounds.Left, ExtraHeight + MergedBounds.Bottom - MergedBounds.Top);
-  end;
-
 begin
-  Lines := nil;
-  WrappedLines := nil;
-  Image := nil;
+  if (Width = 0) and WordWrap then
+    RaiseWideMessage('draw text to texture 1');
+  Layout := TTaggedTextLayoutEC.Create(Self, Text, Width, WordWrap);
   try
-    Lines := TStringsEC.Create;
-    Lines.SetText(Text);
-    SavedColorTags := ColorTagsEnabled;
-    ColorTagsEnabled := False;
-    CenteredTabs := (AlignX = 1) and (Pos(WideString('<td='), Text) > 0);
     if WordWrap then
-      WrappedLines := TStringsEC.Create;
-    if (Width = 0) and WordWrap then
-      RaiseWideMessage('draw text to texture 1');
-    ImageSize := MeasureFontTextureTextSize;
+      Inc(Layout.Size.Y, 2);
     if Width = 0 then
-      Width := ImageSize.X;
+      Width := Layout.Size.X;
     if Height = 0 then
-      Height := ImageSize.Y;
-    DrawX := 0;
-    DrawY := 0;
-    if (AlignX = 0) or WordWrap or CenteredTabs then
-      DrawX := 2
-    else if AlignX = 2 then
-      DrawX := Width - ImageSize.X - 2
-    else if AlignX = 1 then
-      DrawX := Width div 2 - ImageSize.X div 2
-    else if AlignX = 3 then
+      Height := Layout.Size.Y;
+    if (AlignX = 1) and (Pos(WideString('<td='), Text) > 0) then
+      AlignX := 0;
+    if (AlignX = 3) and not WordWrap then
+      Width := Layout.Size.X + 4;
+    if AlignY = 4 then
     begin
-      DrawX := 2;
-      Width := ImageSize.X + 4;
-    end;
-    if AlignY = 0 then
-      DrawY := TopAdjustment + 2
-    else if AlignY = 3 then
-      DrawY := Height - ImageSize.Y - 2 + TopAdjustment
-    else if AlignY = 1 then
-      DrawY := Height div 2 - ImageSize.Y div 2 + TopAdjustment
-    else if AlignY = 2 then
-      DrawY := Height div 2 - ImageSize.Y div 2 + TopAdjustment
-    else if AlignY = 4 then
-    begin
-      DrawY := TopAdjustment + 2;
-      Height := ImageSize.Y + 4;
+      AlignY := 0;
+      Height := Layout.Size.Y + 4;
     end;
     Clip := Classes.Rect(0, 0, Width, Height);
     Image := GR_CreateTexture(Width, Height, pfARGB8888);
     if Image = nil then
       RaiseWideMessage('draw text to texture 2');
     Image.Lock(Locked);
-    ColorTagsEnabled := SavedColorTags;
-    if not WordWrap then
-    begin
-      if AlignY = 2 then
-        CurrentY := Height div 2 - (GetLineHeight * (Lines.GetCount - 1) + GetCenteringHeight) div 2 + GetCenteringHeight
-      else
-        CurrentY := AboveBaseline + DrawY - 2;
-      Lines.First;
-      while not Lines.IsAtEnd do
-      begin
-        DrawTaggedText32(Locked.Bits, Locked.Pitch, DrawX, CurrentY, Lines.GetCurrentText, Clip);
-        Inc(CurrentY, GetLineHeight);
-        Lines.Next;
-      end;
-    end
-    else
-    begin
-      CurrentY := AboveBaseline + DrawY - 2;
-      Lines.First;
-      while not Lines.IsAtEnd do
-      begin
-        WrapTaggedTextIntoLines(WrappedLines, Lines.GetCurrentText, Width - 4);
-        WrappedLines.First;
-        while not WrappedLines.IsAtEnd do
-        begin
-          if (AlignX = 0) or CenteredTabs then
-            DrawTaggedText32(Locked.Bits, Locked.Pitch, DrawX, CurrentY, WrappedLines.GetCurrentText, Clip)
-          else if AlignX = 2 then
-          begin
-            Bounds := MeasureTaggedTextBounds(WrappedLines.GetCurrentText, 0, 0, nil);
-            DrawTaggedText32(Locked.Bits, Locked.Pitch, Width - (Bounds.Right - Bounds.Left), CurrentY, WrappedLines.GetCurrentText, Clip);
-          end
-          else if AlignX = 1 then
-          begin
-            Bounds := MeasureTaggedTextBounds(WrappedLines.GetCurrentText, 0, 0, nil);
-            DrawTaggedText32(
-                Locked.Bits,
-                Locked.Pitch,
-                Width div 2 - (Bounds.Right - Bounds.Left) div 2,
-                CurrentY,
-                WrappedLines.GetCurrentText,
-                Clip
-            );
-          end
-          else if (AlignX = 3) and not WrappedLines.IsAtLast then
-            DrawJustifiedTaggedText32(Locked.Bits, Locked.Pitch, DrawX, CurrentY, WrappedLines.GetCurrentText, Width - 4, Clip)
-          else
-            DrawTaggedText32(Locked.Bits, Locked.Pitch, DrawX, CurrentY, WrappedLines.GetCurrentText, Clip);
-          Inc(CurrentY, GetLineHeight);
-          WrappedLines.Next;
-        end;
-        Lines.Next;
-      end;
+    try
+      Layout.Draw(Locked, Clip, Width, Height, AlignX, AlignY, IfThen(WordWrap, 0, 2));
+      if GameWindowUsesNativeRaster then
+        ExtendGlyphColors;
+    finally
+      Image.Unlock;
     end;
-    if GameWindowUsesNativeRaster then
-      ExtendGlyphColors;
-    Image.Unlock;
   finally
-    if Lines <> nil then
-      Lines.Free;
-    if WrappedLines <> nil then
-      WrappedLines.Free;
+    Layout.Free;
   end;
   if ActualSize <> nil then
     ActualSize^ := Classes.Point(Width, Height);

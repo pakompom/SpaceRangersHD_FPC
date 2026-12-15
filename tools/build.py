@@ -13,11 +13,13 @@ from pathlib import Path
 from android import build_android
 from build_support import (
     BuildStamp,
-    build_okgf,
+    build_native,
     compile_native,
     copy_if_changed,
     file_state,
     link_native,
+    matrix_flags,
+    matrix_libraries,
     output,
     require_tool,
     run_step,
@@ -27,7 +29,7 @@ from compiler import prepare_compiler
 from ios import build_ios
 from pascal import build_paszlib, compile_pascal, pascal_flags
 from switch import build_switch
-from targets import ROOT, BuildConfig, add_build_arguments
+from targets import MACOS_MIN_VERSION, ROOT, BuildConfig, add_build_arguments
 from windows import build_windows
 
 
@@ -38,10 +40,9 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
     work, libraries, units = config.work, config.binary_directory, config.units
     config.create_directories()
 
-    native = build_okgf(
-        work,
-        config.release,
-        "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0",
+    native = build_native(
+        config,
+        f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_MIN_VERSION}",
         f"-DCMAKE_C_COMPILER={clang}",
         "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG -g",
         rebuild=rebuild,
@@ -55,15 +56,22 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
         with copy_stamp.recording(copy_state):
             shutil.copy2(native / "libokgf.dylib", libraries)
     paszlib = build_paszlib(work, compiler, compiler_flags, rebuild, "-Aclang-llvm-darwin")
+    hosted = matrix_flags(config, native)
+    if hosted:
+        # FPC calls ld directly. Metal's @available checks need the same
+        # compiler runtime the Clang driver normally adds to the link.
+        runtime = output("xcrun", "--sdk", "macosx", "clang", "--print-libgcc-file-name")
+        hosted.append(f'-k"{runtime}"')
     changed = compile_pascal(work, [
         compiler, *compiler_flags, *pascal_flags(config.release, paszlib), "-Aclang-llvm-darwin",
+        *hosted,
         f"-FU{units}", f"-FE{libraries}", f"-Fl{libraries}",
         f"-Fl{output('brew', '--prefix')}/lib",
         "-k-lokgf", "-k-rpath", "-k@executable_path", f"-XR{sdk}",
         # Retain the linker's generated object so dsymutil can read LTO DWARF.
         *(["-k-object_path_lto", f'-k"{work / "lto.o"}"'] if config.lto else []),
         ROOT / "source/Rangers.dpr",
-    ], rebuild, libraries / "Rangers", (native / "libokgf.dylib",)) or changed  # fmt: skip
+    ], rebuild, libraries / "Rangers", (native / "libokgf.dylib", *matrix_libraries(config, native))) or changed  # fmt: skip
     package_macos(config, changed)
     return config.artifact
 
@@ -86,7 +94,7 @@ def package_macos(config: BuildConfig, changed: bool) -> None:
             "CFBundlePackageType": "APPL",
             "CFBundleVersion": "1",
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "11.0",
+            "LSMinimumSystemVersion": MACOS_MIN_VERSION,
         }
     )
     info_file = app / "Contents/Info.plist"
@@ -109,8 +117,10 @@ def build_linux(config: BuildConfig, rebuild: bool) -> Path:
         ["pkg-config", "--print-errors", "--exists", "sdl2 >= 2.26", "vorbisfile", "ogg"],
         check=True,
     )
-    native = build_okgf(work, config.release, rebuild=rebuild)
+    native = build_native(config, rebuild=rebuild)
     copy_if_changed(native / "libokgf.so", libraries / "libokgf.so")
+    for library in matrix_libraries(config, native):
+        copy_if_changed(library, libraries / library.name)
     compiler, compiler_flags = prepare_compiler(config)
     # FPC's LLVM exception runtime uses libgcc; -n disables system fpc.cfg.
     libgcc = Path(output("clang", "-print-libgcc-file-name"))
@@ -122,13 +132,14 @@ def build_linux(config: BuildConfig, rebuild: bool) -> Path:
     library_flags = shlex.split(output("pkg-config", "--libs-only-L", "sdl2", "vorbisfile"))
     compile_pascal(work, [
         compiler, *compiler_flags, *pascal_flags(config.release, paszlib),
+        *matrix_flags(config, native),
         f"-FU{units}", f"-FE{libraries}", f"-Fl{libraries}",
         *("-Fl" + flag[2:] for flag in library_flags),
         # LLD resolves command-line -l before FPC's script SEARCH_DIR entries.
         # FPC reparses -k options; quote the whole linker argument for spaced paths.
         f'-k"-L{libraries}"', "-k-lokgf", "-k--enable-new-dtags", "-k-rpath", "-k$ORIGIN",
         ROOT / "source/Rangers.dpr",
-    ], rebuild, libraries / "Rangers", (libraries / "libokgf.so", libgcc))  # fmt: skip
+    ], rebuild, libraries / "Rangers", (libraries / "libokgf.so", libgcc, *matrix_libraries(config, native)))  # fmt: skip
     return config.artifact
 
 
@@ -143,16 +154,14 @@ def build_wasm(config: BuildConfig, rebuild: bool) -> Path:
     os.environ.setdefault("BINARYEN_CORES", "6")
     compiler, flags = prepare_compiler(config, toolchain)
     paszlib = build_paszlib(work, compiler, flags, rebuild)
-    native = build_okgf(
-        work,
-        config.release,
+    native = build_native(
+        config,
         *(["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON"] if config.lto else []),
         rebuild=rebuild,
-        wasm=True,
-        jobs=6,
     )
     compile_pascal(work, [
         compiler, *flags, *pascal_flags(config.release, paszlib, ROOT / "platform/wasm"),
+        *matrix_flags(config, native),
         "-Cn", "-XMFPC_GAME_MAIN", f"-FU{units}", f"-FE{binary}",
         ROOT / "source/Rangers.dpr",
     ], rebuild, binary / "ppas.sh")  # fmt: skip
@@ -209,10 +218,11 @@ def link_wasm(
             *(["-flto"] if config.lto else []), "-c", source, "-o", obj,
         ], rebuild, native_tools)  # fmt: skip
         native_objects.append(obj)
+    libraries = [*matrix_libraries(config, native), native / "libokgf.a", native / "libSDL2.a"]
     link_native(work, [
         emxx, "-O2", "-pthread", "-fwasm-exceptions", "-sWASM_LEGACY_EXCEPTIONS=0",
         *(["-flto"] if config.lto else []), *linker_objects, *native_objects,
-        native / "libokgf.a", native / "libSDL2.a",
+        *libraries, *(["-sMAX_WEBGL_VERSION=2"] if config.matrix else []),
         "-sUSE_LIBJPEG=1", "-sUSE_LIBPNG=1", "-sUSE_ZLIB=1", "-sUSE_VORBIS=1",
         "-sWASMFS=1", "-sFORCE_FILESYSTEM=1", "-sPROXY_TO_PTHREAD=1",
         "-sPTHREAD_POOL_SIZE=16", "-sALLOW_BLOCKING_ON_MAIN_THREAD=0",
@@ -221,7 +231,7 @@ def link_wasm(
         "-sEXIT_RUNTIME=1", "-sASSERTIONS=1", "-sGL_ENABLE_GET_PROC_ADDRESS=1",
         "-sOFFSCREEN_FRAMEBUFFER=1", "-sJS_MATH=0", "-g2", "-Wl,--threads=6",
         "-o", binary / "srhd-fpc.js",
-    ], [*objects, *native_objects, native / "libokgf.a", native / "libSDL2.a", *native_tools],
+    ], [*objects, *native_objects, *libraries, *native_tools],
        [binary / "srhd-fpc.js", binary / "srhd-fpc.wasm"], rebuild)  # fmt: skip
 
 
@@ -239,6 +249,8 @@ def main() -> None:
             args.lto,
             simulator_arch=args.simulator_arch,
             android_arch=args.android_arch,
+            windows_arch=args.windows_arch,
+            sdl_renderer=args.sdl_renderer,
         )
     except ValueError as error:
         parser.error(str(error))

@@ -5,8 +5,8 @@ unit fGov;
 interface
 
 uses
-  GameEvents,
   GI_MessageLoop,
+  aGalaxyStruct,
   aRanger,
   fPanelLoad,
   fPanelMain,
@@ -36,7 +36,8 @@ type
     ScriptDialogNames: TStringsEC;
     ScriptDialogCursor: Integer;
     PlanetBattleMapId: Integer;
-    PendingTransition: Integer;
+    BattlePending: Boolean;
+    Battle: TPlanetBattleResult;
     UseHdPortrait: Boolean;
     UseClassicPortrait: Boolean;
     PortraitPanel: TObjectGI;
@@ -149,7 +150,6 @@ uses
   GI_ScrollBar,
   GI_GraphButton,
   aGalaxy,
-  aGalaxyStruct,
   aConst,
   aShip,
   aPlayer,
@@ -280,11 +280,8 @@ procedure TfGov.OnOpen;
 var
   Owner: TOwnerId;
   MapIndex, Money, ExperienceAwarded: Integer;
-  Text, WinText, LossText, TerronName: WideString;
   Event: TGalaxyEvent;
   Stage: Integer;
-  Failed: Boolean;
-  BattleFailure: TGameExceptionReport;
   Portrait: TObjectGI;
 begin
   Stage := 0;
@@ -397,95 +394,14 @@ begin
     end;
     UpdatePortraitAnimation(True);
     Stage := 7;
-    if PendingTransition = 1 then
+    if BattlePending then
     begin
       Stage := 8;
-      MapIndex := FindRobotMapById(PlanetBattleMapId);
-      Text := RobotMapDefinitions[MapIndex].RobotsStart;
-      ReplaceTextToken(Text, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-      ReplaceTextToken(Text, '<Planet>', GetPlayer.CurrentPlanet.Name, TextHighlightColorTag);
-      ReplaceTextToken(Text, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-      ExpandLocalizedTextMarkupAndPrefixLines(Text);
-      Text := WideString(IntToStr(GovernmentBattleDifficulty)) + Text;
-      Text := WideString(IntToStr(Min(Galaxy.GetDifficultyTierIndex, 3) + 1)) + Text;
-      Text := WideString(IntToStr(Ord(GetPlayer.CurrentPlanet.RaceId) + 1)) + Text;
-      WinText := RobotMapDefinitions[MapIndex].RobotsWin;
-      ReplaceTextToken(WinText, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-      ReplaceTextToken(WinText, '<Planet>', GetPlayer.CurrentPlanet.Name, TextHighlightColorTag);
-      ReplaceTextToken(WinText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-      ExpandLocalizedTextMarkupAndPrefixLines(WinText);
-      LossText := RobotMapDefinitions[MapIndex].RobotsLoss;
-      ReplaceTextToken(LossText, '<Star>', GetPlayer.CurrentStar.Name, TextHighlightColorTag);
-      ReplaceTextToken(LossText, '<Planet>', GetPlayer.CurrentPlanet.Name, TextHighlightColorTag);
-      ReplaceTextToken(LossText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
-      ExpandLocalizedTextMarkupAndPrefixLines(LossText);
-      TerronName :=
-          GetPlayer.CurrentPlanet.GetFullName(' ')
-              + ', '
-              + LookupLocalizedTextOrEmpty('FormShip.StorageInfo.StarInfo')
-              + ' '
-              + GetPlayer.CurrentStar.Name;
-      Stage := 9;
-      if IsTurnCalculationRunning and (WaitGameEvent(ScriptUiRequestEvent, 0) <> WAIT_OBJECT_0) then
-        WaitForTurnCalculation;
-      if not MemorySnapshotActive then
-        SaveGameToMemorySnapshot;
-      LoadPanel.OnOpen;
-      LoadPanel.SelectBackgroundStyle(3);
-      LoadPanel.RefreshBackgroundImages;
-      Stage := 10;
-      BattleFailure := nil;
-      try
-        try
-          Failed := False;
-          PendingTransition := FRun(RobotMapDefinitions[MapIndex].Map, Text, WinText, LossText, TerronName);
-        except
-          on E: Exception do
-          begin
-            BattleFailure := CaptureGameException('Running government planetary battle ' + RobotMapDefinitions[MapIndex].Map);
-            // Record before restoration, which can itself fail.
-            LogGameException(BattleFailure, 'robots', gllWarning);
-            Failed := True;
-          end;
-        end;
-        Stage := 11;
-        if MemorySnapshotActive then
-          RestoreGameFromMemorySnapshot;
-        Stage := 12;
-        if Failed then
-        begin
-          if ShowMessageBoxGI(Self, LocalizedColorText('FormGov.BattlePlanetQuestCrashed'), mbgOK or mbgCancel or mbgQuestion)
-              = mbgResultOK then
-            PendingTransition := 3
-          else
-            raise EGameDiagnosticException.Create(BattleFailure.Clone);
-        end;
-      finally
-        BattleFailure.Free;
-      end;
-      if PendingTransition = 0 then
-        Exit;
-      if PendingTransition = 1 then
-      begin
-        PendingTransition := 0;
-        if MemorySnapshotBuffer <> nil then
-          MemorySnapshotBuffer.Free;
-        MemorySnapshotBuffer := nil;
-        MemorySnapshotActive := False;
-        if (Galaxy <> nil) and not Galaxy.Destroying then
-          Galaxy.Free;
-        Galaxy := nil;
-        ScreenLoadMode := 4;
-        PostLoadScreenId := screenMainMenu;
-        RequestedScreenId := screenLoad;
-        RequestClose(1);
-        Exit;
-      end;
-      RequestedScreenId := screenGovernment;
-      RequestClose(1);
+      Battle := RunCampaignBattle(PlanetBattleMapId, GovernmentBattleDifficulty, bsGovernment);
+      BattlePending := False;
       Exit;
     end;
-    if PendingTransition = 2 then
+    if Battle.Outcome = pboDefeat then
     begin
       Stage := 13;
       MapIndex := FindRobotMapById(PlanetBattleMapId);
@@ -511,23 +427,10 @@ begin
       Stage := 15;
       BuildGovernmentChoices(True);
       Stage := 16;
-      SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-      with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-      begin
-        MapId := PlanetBattleMapId;
-        Statistics.SignedTimeMs := RobotBattleStatistics.SignedTimeMs;
-        Statistics.RobotsBuilt := RobotBattleStatistics.RobotsBuilt;
-        Statistics.RobotsDestroyed := RobotBattleStatistics.RobotsDestroyed;
-        Statistics.TurretsBuilt := RobotBattleStatistics.TurretsBuilt;
-        Statistics.TurretsDestroyed := RobotBattleStatistics.TurretsDestroyed;
-        Statistics.BuildingsDestroyed := RobotBattleStatistics.BuildingsDestroyed;
-        ResultCode := GovernmentBattleDifficulty;
-        CompletionMode := PendingTransition;
-        DateTurn := Galaxy.CurrentTurn;
-      end;
+      GetPlayer.RecordPlanetBattle(PlanetBattleMapId, GovernmentBattleDifficulty, Battle);
       GetPlayer.LastPlanetBattleTurn := Galaxy.CurrentTurn;
     end
-    else if PendingTransition = 3 then
+    else if Battle.Outcome = pboVictory then
     begin
       Stage := 17;
       MapIndex := FindRobotMapById(PlanetBattleMapId);
@@ -559,33 +462,15 @@ begin
       Stage := 20;
       BuildGovernmentChoices(True);
       Stage := 21;
-      SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-      with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-      begin
-        MapId := PlanetBattleMapId;
-        Statistics.SignedTimeMs := RobotBattleStatistics.SignedTimeMs;
-        Statistics.RobotsBuilt := RobotBattleStatistics.RobotsBuilt;
-        Statistics.RobotsDestroyed := RobotBattleStatistics.RobotsDestroyed;
-        Statistics.TurretsBuilt := RobotBattleStatistics.TurretsBuilt;
-        Statistics.TurretsDestroyed := RobotBattleStatistics.TurretsDestroyed;
-        Statistics.BuildingsDestroyed := RobotBattleStatistics.BuildingsDestroyed;
-        ResultCode := GovernmentBattleDifficulty;
-        CompletionMode := PendingTransition;
-        DateTurn := Galaxy.CurrentTurn;
-      end;
+      GetPlayer.RecordPlanetBattle(PlanetBattleMapId, GovernmentBattleDifficulty, Battle);
       Stage := 22;
       GetPlayer.LastPlanetBattleTurn := Galaxy.CurrentTurn;
       Inc(GetPlayer.PlanetBattles);
       TryAddAchievementProgress('IRONMAN', 1);
       Stage := 23;
-      LoadRobotScreen.LoadCompletionData;
-      if GovernmentBattleDifficulty = 1 then
-        LoadRobotScreen.RecordCompletion(PlanetBattleMapId, -RobotBattleStatistics.SignedTimeMs div 1000, 2)
-      else
-        LoadRobotScreen.RecordCompletion(PlanetBattleMapId, -RobotBattleStatistics.SignedTimeMs div 1000, 1);
-      LoadRobotScreen.SaveCompletionData;
+      LoadRobotScreen.RecordVictory(PlanetBattleMapId, GovernmentBattleDifficulty, Battle.Statistics.SignedTimeMs);
     end
-    else if PendingTransition = 4 then
+    else if Battle.Outcome = pboSurrender then
     begin
       Stage := 24;
       GetPlayer.CurrentPlanet.SetRelationLevelToRanger(GetPlayer, rlBad);
@@ -612,26 +497,13 @@ begin
           ChoosePrisonInsteadOfBattle
       );
       Stage := 25;
-      SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-      with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-      begin
-        MapId := PlanetBattleMapId;
-        Statistics.SignedTimeMs := RobotBattleStatistics.SignedTimeMs;
-        Statistics.RobotsBuilt := RobotBattleStatistics.RobotsBuilt;
-        Statistics.RobotsDestroyed := RobotBattleStatistics.RobotsDestroyed;
-        Statistics.TurretsBuilt := RobotBattleStatistics.TurretsBuilt;
-        Statistics.TurretsDestroyed := RobotBattleStatistics.TurretsDestroyed;
-        Statistics.BuildingsDestroyed := RobotBattleStatistics.BuildingsDestroyed;
-        ResultCode := GovernmentBattleDifficulty;
-        CompletionMode := PendingTransition;
-        DateTurn := Galaxy.CurrentTurn;
-      end;
+      GetPlayer.RecordPlanetBattle(PlanetBattleMapId, GovernmentBattleDifficulty, Battle);
       GetPlayer.LastPlanetBattleTurn := Galaxy.CurrentTurn;
     end;
     Stage := 26;
-    if PendingTransition = 0 then
+    if not (Battle.Outcome in [pboDefeat, pboVictory, pboSurrender]) then
       RefreshGovernmentDialog;
-    PendingTransition := 0;
+    Battle := Default(TPlanetBattleResult);
     Stage := 27;
     RestartTextPresentation(False);
     Stage := 28;
@@ -1538,7 +1410,7 @@ begin
   end
   else
   begin
-    if GetPlayer.DeclinePlanetBattleOffers then
+    if GetPlayer.DeclinePlanetBattleOffers or not CheckRobotQuestAvailable then
       MapId := -1
     else
       MapId := GetPlayer.SelectPlanetBattleMap;
@@ -1550,10 +1422,7 @@ begin
       ReplaceTextToken(DialogText, '<Planet>', GetPlayer.CurrentPlanet.Name, TextHighlightColorTag);
       ReplaceTextToken(DialogText, '<Player>', GetPlayer.Name, TextHighlightColorTag);
       ClearDialogChoices;
-      if (RobotInterface = nil) or (RobotInterface.Support() = 0) then
-        AddChoice(LocalizedColorText('FormGov.I_QuestAccept'), MapId, ShowPlanetBattleSupport)
-      else
-        AddChoice(LocalizedColorText('FormGov.I_QuestAccept'), 0, ScriptDialogBlockCallback);
+      AddChoice(LocalizedColorText('FormGov.I_QuestAccept'), MapId, ShowPlanetBattleSupport);
       AddChoice(LocalizedColorText('FormGov.I_PlanetBattleQuestClose'), MapId, DeclinePlanetBattle);
       AddChoice(LocalizedColorText('FormGov.I_PlanetBattleRejectAll'), 0, ConfirmDeclineAllPlanetBattles);
       AddChoice(LocalizedColorText('FormGov.I_Exit'), 0, ReturnToPlanet);
@@ -1681,20 +1550,7 @@ procedure TfGov.DeclinePlanetBattle(Action: PtrInt);
 begin
   PlanetBattleMapId := Action;
   DialogText := LocalizedColorText('FormGov.GovAfterBattlePlanetQuestClose');
-  SetLength(GetPlayer.PlanetBattleHistory, High(GetPlayer.PlanetBattleHistory) + 1 + 1);
-  with GetPlayer.PlanetBattleHistory[High(GetPlayer.PlanetBattleHistory)] do
-  begin
-    MapId := PlanetBattleMapId;
-    Statistics.SignedTimeMs := 0;
-    Statistics.RobotsBuilt := 0;
-    Statistics.RobotsDestroyed := 0;
-    Statistics.TurretsBuilt := 0;
-    Statistics.TurretsDestroyed := 0;
-    Statistics.BuildingsDestroyed := 0;
-    ResultCode := 1;
-    CompletionMode := 0;
-    DateTurn := Galaxy.CurrentTurn;
-  end;
+  GetPlayer.RecordPlanetBattle(PlanetBattleMapId, 1, Default(TPlanetBattleResult));
   GetPlayer.LastPlanetBattleTurn := Galaxy.CurrentTurn;
   BuildGovernmentChoices(True);
 end;
@@ -1752,7 +1608,7 @@ begin
   SaveGameToFile(SaveManagerScreen.GetAutoSavePath, 'as');
   GovernmentBattleDifficulty := 1;
   PlanetBattleMapId := Action;
-  PendingTransition := 1;
+  BattlePending := True;
   RequestedScreenId := screenGovernment;
   LoadPanel.SelectBackgroundStyle(3);
   LoadPanel.RefreshBackgroundImages;
@@ -1767,7 +1623,7 @@ begin
   SaveGameToFile(SaveManagerScreen.GetAutoSavePath, 'as');
   GovernmentBattleDifficulty := 2;
   PlanetBattleMapId := Action;
-  PendingTransition := 1;
+  BattlePending := True;
   RequestedScreenId := screenGovernment;
   LoadPanel.SelectBackgroundStyle(3);
   LoadPanel.RefreshBackgroundImages;
@@ -1782,7 +1638,7 @@ begin
   SaveGameToFile(SaveManagerScreen.GetAutoSavePath, 'as');
   GovernmentBattleDifficulty := 3;
   PlanetBattleMapId := Action;
-  PendingTransition := 1;
+  BattlePending := True;
   RequestedScreenId := screenGovernment;
   LoadPanel.SelectBackgroundStyle(3);
   LoadPanel.RefreshBackgroundImages;

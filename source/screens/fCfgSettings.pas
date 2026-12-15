@@ -33,6 +33,7 @@ type
     GroupButtonTops: array[0..3] of Integer;
     ModeLeaveTimer: PCallbackTimerGI;
     RobotAvailability: Integer;
+    RobotSampleLevels: array of Integer;
     HasInstalledPackages: Boolean;
     MobileDpScale: Single;
     MobileChoiceCount: Integer;
@@ -66,6 +67,7 @@ type
     procedure SetOptionValue(OptionName: WideString; Value: Integer);
     procedure FormatResolution(Sender: TCountBarGI);
     procedure FormatRobotResolution(Sender: TCountBarGI);
+    procedure FormatRobotSamples(Sender: TCountBarGI);
     procedure PreviewGamma(Sender: TCountBarGI);
     procedure FormatInteger(Sender: TCountBarGI);
     procedure FormatTurnSaveStep(Sender: TCountBarGI);
@@ -98,6 +100,7 @@ implementation
 
 uses
   GameDiagnostics,
+  GameGraphics,
   GameWindow,
   GameSystem,
   aGalaxyStruct,
@@ -268,16 +271,17 @@ end;
 procedure TfCfgSettings.OnOpen;
 var
   Panel: TPanelScrollBarGI;
-  I, LanguageCount: Integer;
+  I, LanguageCount, Sample, SampleIndex: Integer;
   Language, LanguageName: WideString;
   ValueLabel: TLabelGI;
   Block: TBlockParEC;
 begin
   if IsInstallFeatureEnabled('Robot') then
   begin
-    RobotAvailability := 0;
-    if RobotInterface <> nil then
-      RobotAvailability := RobotInterface.Support;
+    if CheckRobotRuntimeAvailable then
+      RobotAvailability := 0
+    else
+      RobotAvailability := 3;
   end
   else
     RobotAvailability := 4;
@@ -617,8 +621,25 @@ begin
   AddOptionLabel('RobotVSync', LocalizedText('FormCfgSettings.VSync'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotVSync, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotVSync, False);
+  // The original slider indexes supported sample counts, not a linear range.
+  SetLength(RobotSampleLevels, 1);
+  RobotSampleLevels[0] := 0;
+  SampleIndex := 0;
+  for Sample in [2, 4, 8] do
+    if GameSampleCount(Sample) = Sample then
+    begin
+      SetLength(RobotSampleLevels, Length(RobotSampleLevels) + 1);
+      RobotSampleLevels[High(RobotSampleLevels)] := Sample;
+      if Sample <= RobotFSAASamples then
+        SampleIndex := High(RobotSampleLevels);
+    end;
+  if High(RobotSampleLevels) > 0 then
+  begin
+    ValueLabel := AddOptionLabel('RobotFSAASamples', LocalizedText('FormCfgSettings.RobotFSAA'), False);
+    AddOptionSlider(ValueLabel, 0, High(RobotSampleLevels), SampleIndex, 1, FormatRobotSamples);
+  end;
   ValueLabel := AddOptionLabel('RobotAnisotropy', LocalizedText('FormCfgSettings.RobotAnisotropy'), False);
-  AddOptionSlider(ValueLabel, 0, 1, RobotAnisotropy, 1, FormatInteger);
+  AddOptionSlider(ValueLabel, 0, 16, RobotAnisotropy, 1, FormatInteger);
   ValueLabel := AddOptionLabel('RobotMaxDistance', LocalizedText('FormCfgSettings.RobotMaxDistance'), False);
   AddOptionSlider(ValueLabel, 0, 100, RobotMaxDistance, 1, FormatInteger);
   ValueLabel := AddOptionLabel('RobotBrightness', LocalizedText('FormCfgSettings.Brightness'), False);
@@ -1193,6 +1214,18 @@ begin
               + EndColorTag
       );
   end;
+end;
+
+procedure TfCfgSettings.FormatRobotSamples(Sender: TCountBarGI);
+var
+  ValueLabel: TLabelGI;
+begin
+  if Sender.UserIndex = 0 then
+    Exit;
+  ValueLabel := TLabelGI(Sender.UserIndex);
+  ValueLabel.SetText(
+      ReplaceColoredToken(ValueLabel.HelpText, '<Value>', WideString(IntToStr(RobotSampleLevels[Sender.Position])), TextHighlightColorTag)
+  );
 end;
 
 procedure TfCfgSettings.PreviewGamma(Sender: TCountBarGI);
@@ -1847,7 +1880,6 @@ var
   RestartNeeded, ResetNeeded: Boolean;
   Index: Integer;
   Text: WideString;
-  Buffer: TSoundBuffer;
   Language: WideString;
   LanguageFile: TextFile;
 begin
@@ -2075,6 +2107,11 @@ begin
   );
   RobotVSync := Boolean(GetOptionValue('RobotVSync'));
   UserSettingsConfig.SetOrAddParam('RobotVSync', BoolToWideString(RobotVSync));
+  if HasOptionValue('RobotFSAASamples') then
+  begin
+    RobotFSAASamples := RobotSampleLevels[GetOptionValue('RobotFSAASamples')];
+    UserSettingsConfig.SetOrAddParam('RobotFSAASamples', WideString(IntToStr(RobotFSAASamples)));
+  end;
   RobotAnisotropy := GetOptionValue('RobotAnisotropy');
   UserSettingsConfig.SetOrAddParam('RobotAnisotropy', WideString(IntToStr(RobotAnisotropy)));
   RobotMaxDistance := GetOptionValue('RobotMaxDistance');
@@ -2115,17 +2152,7 @@ begin
   UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
   StarMapScreen.ConfigureMiddleButtonAction;
   if SoundManager <> nil then
-  begin
-    Buffer := SoundManager.FirstBuffer;
-    while Buffer <> nil do
-    begin
-      if Buffer.Streaming then
-        Buffer.SetVolume(MusicVolume * MusicVolumeScale)
-      else
-        Buffer.SetVolume(SoundVolume);
-      Buffer := Buffer.Next;
-    end;
-  end;
+    SoundManager.ApplyVolumes;
   if ShowSystemMouse then
     while ShowGameCursor(True) < 0 do
   else

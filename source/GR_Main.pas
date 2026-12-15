@@ -689,8 +689,6 @@ var
 
   LastMouseMessageTick: Cardinal = 0;
 
-  RobotBattleActive: Boolean = False;
-
   ProcessorCoreCount: Integer = 1;
 
   GameRenderer: TGameRenderer = nil;
@@ -3159,9 +3157,11 @@ begin
     GameScreenHeight := 0;
     RequestedRefreshRate := 0;
   end;
-  // Native keeps the VideoMode text when RobotResolution is absent.
+  // Desktop inherits VideoMode. A scaled UI layout is not a scene resolution.
   if UserSettingsConfig.CountParams('RobotResolution') > 0 then
-    Resolution := TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('RobotResolution'));
+    Resolution := TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('RobotResolution'))
+  else if GameWindowUsesNativeRaster then
+    Resolution := '';
   if CountDelimitedPartsW(Resolution, ',') > 1 then
   begin
     RobotSettings.ScreenWidth := ExtractDigitsToIntW(ExtractDelimitedPartW(Resolution, 0, ','));

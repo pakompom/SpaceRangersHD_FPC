@@ -2,16 +2,16 @@
 
 ## Requirements
 
-All targets require Python 3.10+ with current patch updates, FPC 3.2.2,
-GNU Make, CMake 3.20+ and Clang 14+. `FPC_BOOTSTRAP` overrides the installed
-compiler used to bootstrap the pinned FPC. Additional SDKs are listed below.
+All targets require Python 3.10+, FPC 3.2.2, GNU Make, CMake 3.20+ and Clang 14+.
+Set `FPC_BOOTSTRAP` to select the compiler used to build the bundled FPC.
 Windows, Android, iOS and Switch also require Ninja. Windows, browser and iOS
 builds download SDL2 and codecs automatically.
 
 Linux and macOS builds also need pkg-config and development libraries for SDL2 2.26+
-(or SDL2-compat), libogg, libvorbis, libjpeg and libpng.
+(or SDL2-compat), libogg, libvorbis, libjpeg, libpng and zlib.
 
-- Linux: binutils and `ld.lld` in addition to Clang.
+- Linux: binutils, `ld.lld`, OpenGL headers and libraries, and a C++20 compiler
+  and standard library (e.g. Clang 18 with libstdc++ 13).
 - macOS: Xcode command-line tools and Homebrew.
 
 Linux and macOS builds use the host CPU: x86_64 or AArch64. x86_64 requires x86-64-v2
@@ -21,38 +21,42 @@ Android and Switch omit AVI playback.
 
 ## Build and run
 
+From the repository root, run `git submodule update --init --recursive` once
+after cloning. On Windows, continue with the [PowerShell setup](#windows).
+On Linux and macOS, build and run with the following commands.
+
 ```sh
-git submodule update --init --recursive
 ./tools/build.py
 ./tools/run.py --game-dir=/path/to/game
 ```
 
-The scripts detect the host OS, defaulting to `linux`, `macos` or `win64`;
-`--target` selects it explicitly. Resources default to `game/` when
-`--game-dir` is omitted.
+The scripts target the host by default and look for game data in `game/`.
+Use the same target, architecture and profile options for both commands.
 
-Compiler jobs are capped at six and the host CPU count; the limit does not adapt to RAM.
+- `--target` selects the platform. Desktop defaults are `linux`, `macos` and `win64`.
+- `--release` selects `-O4` instead of the default `-O2`.
+- `--lto` enables LLVM link-time optimization except on Switch and Windows ARM64.
+- `--sdl-renderer` builds the 2D-only version used on Switch.
+- `--rebuild` recompiles all game units and native code (build only).
 
-- `--release`: `-O4` instead of the default `-O2`.
-- `--lto`: enable LLVM link-time optimization (except Switch).
-- `--rebuild`: rebuild all game units and native code (build script only).
+## Build output
 
-Use matching `--target`, `--release` and `--lto` options for build and run.
-Configurations are `debug` and `release`, with a `-lto` suffix when
-enabled; compiler and runtime caches live in `.local/fpc/<cpu>-<system>/`.
+Profiles are `debug` and `release`, with optional `-lto` and `-sdl` suffixes.
+The default graphics API depends on the target.
 
-| Platform | Output |
-| --- | --- |
-| Linux | `.local/linux-<cpu>/<profile>/bin/`: `Rangers` and `libokgf.so` |
-| macOS | `.local/<profile>/Space Rangers HD.app` |
-| Windows 32 / 64 bit | `.local/win32-i386/<profile>/bin/` / `.local/win64-x86_64/<profile>/bin/` |
-| Browser | `.local/wasm/<profile>/bin/` |
-| Android | `.local/android-<arch>/<profile>/Rangers.apk` |
-| iOS / simulator | `.local/<target>-<cpu>/<profile>/SpaceRangersHD.app` |
-| Switch | `.local/switch-aarch64/<profile>/bin/Rangers.nro` |
+| Platform | Output | Graphics |
+| --- | --- | --- |
+| Linux | `.local/linux-<cpu>/<profile>/bin/` | OpenGL 4.1 |
+| macOS | `.local/<profile>/Space Rangers HD.app` | Metal |
+| Windows x86 | `.local/win32-i386/<profile>/bin/` | Direct3D 11 |
+| Windows x64 and ARM64 | `.local/win64-<cpu>/<profile>/bin/` | Direct3D 11 |
+| Browser | `.local/wasm/<profile>/bin/` | WebGL 2 |
+| Android | `.local/android-<arch>/<profile>/Rangers.apk` | OpenGL ES 3.0 |
+| iOS and simulator | `.local/<target>-<cpu>/<profile>/SpaceRangersHD.app` | Metal |
+| Switch | `.local/switch-aarch64/<profile>/bin/Rangers.nro` | SDL 2D |
 
-Linux CPU names are `x86_64` and `aarch64`. Keep the Linux executable and OKGF
-library together; SDL and codecs remain system dependencies.
+`<cpu>` is `x86_64` or `aarch64`. On Linux, keep `Rangers`, `libokgf.so` and
+`libsr_gpu.so` together. Install SDL and codecs through your package manager.
 
 ## Windows
 
@@ -67,8 +71,9 @@ python tools/build.py --release
 python tools/run.py --release --game-dir='C:\Games\Space Rangers HD'
 ```
 
-Add `--target=win32` to build and run a 32-bit version. Keep `Rangers.exe` and
-its DLLs together.
+Windows builds default to x86_64. Use `--target=win32` for x86 or
+`--target=win64 --windows-arch=arm64` for ARM64. Keep `Rangers.exe` and its
+DLLs together.
 
 For macOS/Linux cross builds, install [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases)
 and Ninja, set `LLVM_MINGW` to the SDK directory, and select `--target=win64` or
@@ -111,8 +116,9 @@ same key. Release symbols are in `build/android-symbols/<build-id>/`.
 
 ## iOS
 
-Requires macOS and full Xcode; targets iOS 15+. Select Xcode with `xcode-select`
-or `DEVELOPER_DIR` and install an iOS simulator runtime in Xcode's Components settings.
+Requires macOS and full Xcode. Select Xcode with `xcode-select` or
+`DEVELOPER_DIR`. To run in the simulator, install an iOS runtime in Xcode's
+Components settings.
 
 ```sh
 ./tools/build.py --target=ios-simulator
@@ -162,8 +168,9 @@ Direct Mouse Access disabled.
 
 ## Compiler development
 
-The build uses the pinned `vendor/fpc` submodule. To sync a local compiler
-checkout before building any target:
+The build uses `vendor/fpc` and caches the compiler and runtime in
+`.local/fpc/<cpu>-<system>/`. To sync a local compiler checkout before building,
+set `FPC_SOURCE`.
 
 ```sh
 FPC_SOURCE=../fpc_sr ./tools/build.py

@@ -41,13 +41,15 @@ void post_input_event(Sint32 code, std::intptr_t value = 0) {
     SDL_PushEvent(&event);
 }
 
-void arcade_controls_changed(void *, const char *, const char *, const char *value) {
+void controls_changed(void *, const char *name, const char *, const char *value) {
     auto *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
     auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
     if (!env || !activity)
         return;
     const auto type = env->GetObjectClass(activity);
-    const auto method = env->GetMethodID(type, "setArcadeControls", "(I)V");
+    const char *setter =
+        std::strcmp(name, "SRHD_HIDE_TOOLS") == 0 ? "setToolsHidden" : "setArcadeControls";
+    const auto method = env->GetMethodID(type, setter, "(I)V");
     if (method)
         env->CallVoidMethod(activity, method, value ? std::atoi(value) : 0);
     env->DeleteLocalRef(type);
@@ -111,9 +113,11 @@ extern "C" int SDL_main(int argc, char **argv) {
             return startup_error("Cannot copy game arguments.");
         }
     }
-    SDL_AddHintCallback("SRHD_ARCADE_CONTROLS", arcade_controls_changed, nullptr);
+    SDL_AddHintCallback("SRHD_ARCADE_CONTROLS", controls_changed, nullptr);
+    SDL_AddHintCallback("SRHD_HIDE_TOOLS", controls_changed, nullptr);
     const int result = entry(argc, arguments);
-    SDL_DelHintCallback("SRHD_ARCADE_CONTROLS", arcade_controls_changed, nullptr);
+    SDL_DelHintCallback("SRHD_HIDE_TOOLS", controls_changed, nullptr);
+    SDL_DelHintCallback("SRHD_ARCADE_CONTROLS", controls_changed, nullptr);
     if (result != 0)
         startup_error(
             "The game stopped with an error. Return to the launcher and use Export saves for diagnostics.");

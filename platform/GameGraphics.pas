@@ -7,9 +7,12 @@ interface
 
 uses
   Types,
+  GameWindow,
   SDL2;
 
 type
+  TGameGamma = array[0..255] of Byte;
+
   TGameDisplayMode = record
     Width, Height, RefreshRate: Cardinal;
   end;
@@ -29,7 +32,7 @@ type
     function GetFormat: TGamePixelFormat;
     procedure Lock(out Data: TGamePixels; ReadOnly: Boolean = False);
     procedure Unlock;
-    function PrepareTexture: PSDL_Texture;
+    function PrepareTexture: Pointer;
     property Width: Integer read GetWidth;
     property Height: Integer read GetHeight;
     property Pitch: Integer read GetPitch;
@@ -62,7 +65,7 @@ type
     TargetGeneration, DisplayGeneration: LongInt;
     Screen, GammaTexture: PSDL_Texture;
     Accelerated: Boolean;
-    Gamma: array[0..255] of Byte;
+    Gamma: TGameGamma;
     GammaPasses: array of TGammaPass;
     GammaPixels: array of Cardinal;
     SoftwareGamma: Boolean;
@@ -95,6 +98,28 @@ type
 function GetGameDesktopMode(out Mode: TGameDisplayMode): Boolean;
 function GetGameDisplayModes: TGameDisplayModes;
 function GetGameTextureLimits: TPoint;
+function GameSampleCount(Requested: Integer): Integer;
+
+{$IFDEF MATRIX_HOSTED}
+// A depth-backed scene shares the device and presentation path with the
+// 2D screen. Input and presentation use the same display snapshot.
+type
+  TGameScene = record
+  private
+    Gamma: TGameGamma;
+    LastBrightness, LastContrast: Single;
+    PreviousVSync: Boolean;
+  public
+    Presentation: TGamePresentation;
+    function BeginFrame(W, H, Samples: Integer; VSync: Boolean): Pointer;
+    procedure Present(Brightness, Contrast: Single);
+    function Capture: IGameImage;
+    procedure Close;
+  end;
+
+var
+  GameScene: TGameScene;
+{$ENDIF}
 
 const
   GameGraphicsIdentityTransform: TGameGraphicsTransform = (ScaleX: 1; ScaleY: 1; OffsetX: 0; OffsetY: 0; PixelAligned: False);
@@ -104,7 +129,9 @@ var
 implementation
 
 uses
-  GameWindow,
+{$IFDEF MATRIX_HOSTED}
+  GameGPU,
+{$ENDIF}
   GameDiagnostics,
   GameSDLDiagnostics,
   Classes,
@@ -117,7 +144,10 @@ type
     Width, Height, Pitch: Integer;
     Format: TGamePixelFormat;
     Pixels: Pointer;
-    Handle: PSDL_Texture;
+    Handle: Pointer;
+{$IFDEF MATRIX_HOSTED}
+    NativeHandle: Boolean;
+{$ENDIF}
     Generation: LongInt;
     Dirty, Locked: Boolean;
     function GetWidth: Integer;
@@ -126,7 +156,7 @@ type
     function GetFormat: TGamePixelFormat;
     procedure Lock(out Data: TGamePixels; ReadOnly: Boolean);
     procedure Unlock;
-    function PrepareTexture: PSDL_Texture;
+    function PrepareTexture: Pointer;
   public
     constructor Create(W, H: Integer; PixelFormat: TGamePixelFormat);
     destructor Destroy; override;
@@ -134,20 +164,37 @@ type
 
 var
   RetiredTextures: TThreadList;
+{$IFDEF MATRIX_HOSTED}
+  RetiredGameImages: TThreadList;
+{$ENDIF}
 
 procedure CollectTextures;
-var
-  Items: TList;
-  Index: Integer;
-begin
-  Items := RetiredTextures.LockList;
-  try
-    for Index := 0 to Items.Count - 1 do
-      SDL_DestroyTexture(Items[Index]);
-    Items.Clear;
-  finally
-    RetiredTextures.UnlockList;
+
+  procedure Collect(Queue: TThreadList; Native: Boolean);
+  var
+    Items: TList;
+    Index: Integer;
+  begin
+    Items := Queue.LockList;
+    try
+      for Index := 0 to Items.Count - 1 do
+{$IFDEF MATRIX_HOSTED}
+        if Native then
+          GpuDestroy(Items[Index])
+        else
+{$ENDIF}
+          SDL_DestroyTexture(Items[Index]);
+      Items.Clear;
+    finally
+      Queue.UnlockList;
+    end;
   end;
+
+begin
+  Collect(RetiredTextures, False);
+{$IFDEF MATRIX_HOSTED}
+  Collect(RetiredGameImages, True);
+{$ENDIF}
 end;
 
 function ColorValue(Color: Cardinal): TSDL_Color;
@@ -218,9 +265,14 @@ end;
 
 destructor TGameImage.Destroy;
 begin
-  // Cache eviction may run on a worker. Retire SDL handles on the render thread.
+  // Cache eviction may run on a worker. Retire handles on the render thread.
   if Handle <> nil then
-    RetiredTextures.Add(Handle);
+{$IFDEF MATRIX_HOSTED}
+    if NativeHandle then
+      RetiredGameImages.Add(Handle)
+    else
+{$ENDIF}
+      RetiredTextures.Add(Handle);
   FreeMem(Pixels);
   inherited Destroy;
 end;
@@ -262,13 +314,33 @@ begin
   Locked := False;
 end;
 
-function TGameImage.PrepareTexture: PSDL_Texture;
+function TGameImage.PrepareTexture: Pointer;
 const
   // Video's unused high byte must not become transparency.
   Formats: array[TGamePixelFormat] of Cardinal = (SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_XRGB8888, SDL_PIXELFORMAT_ARGB8888);
 begin
   if Locked then
     raise Exception.Create('Cannot draw an image while editing its pixels');
+{$IFDEF MATRIX_HOSTED}
+  if NativeHandle <> GameGpuActive then
+  begin
+    if NativeHandle then
+      GpuDestroy(Handle);
+    // SDL_DestroyRenderer owns any remaining textures from its device.
+    Handle := nil;
+    NativeHandle := GameGpuActive;
+  end;
+  if NativeHandle then
+  begin
+    if Dirty or (Handle = nil) or (Generation <> GameGpuGeneration) then
+    begin
+      CheckGameSDL(GpuUpload(Handle, Ord(Format), Width, Height, Pixels, Pitch), 'Uploading game image');
+      Generation := GameGpuGeneration;
+      Dirty := False;
+    end;
+    Exit(Handle);
+  end;
+{$ENDIF}
   if (Handle = nil) or (Generation <> GameTextureGeneration) then
   begin
     SDL_DestroyTexture(Handle);
@@ -293,8 +365,12 @@ begin
 end;
 
 constructor TGameRenderer.Create(Width, Height: Integer);
+var
+  I: Integer;
 begin
   inherited Create;
+  for I := 0 to High(Gamma) do
+    Gamma[I] := I;
   Reset(Width, Height);
 end;
 
@@ -312,6 +388,8 @@ begin
   GameGraphicsTransform := GameGraphicsIdentityTransform;
   FWidth := Width;
   FHeight := Height;
+  RasterWidth := 0;
+  RasterHeight := 0;
   SDL_DestroyTexture(Screen);
   Screen := nil;
   ResizeScreen;
@@ -330,11 +408,39 @@ var
   Info: TSDL_RendererInfo;
   Scale: Double;
   Previous: PSDL_Texture;
+  Allocated: Boolean;
+  Generation: LongInt;
+
+  function AllocateScreen: Boolean;
+  begin
+{$IFDEF MATRIX_HOSTED}
+    if GameGpuActive then
+      Exit(GpuResize(W, H, Ord((RasterWidth > 0) and (TargetGeneration = GameTargetGeneration))) = 0);
+{$ENDIF}
+    Screen := SDL_CreateTexture(GameSDLRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    Result := Screen <> nil;
+  end;
+
 begin
+  // Keep any reset or resize that arrives during allocation pending.
+  Generation := GameTargetGeneration;
+  DisplayGeneration := GameDisplayGeneration;
   W := FWidth;
   H := FHeight;
-  CheckGameSDL(SDL_GetRendererInfo(GameSDLRenderer, Info), 'SDL_GetRendererInfo');
-  Accelerated := Info.Flags and SDL_RENDERER_ACCELERATED <> 0;
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+  begin
+    PrepareGameDevice;
+    Accelerated := True;
+    Info.MaxTextureWidth := GpuLimit;
+    Info.MaxTextureHeight := Info.MaxTextureWidth;
+  end
+  else
+{$ENDIF}
+  begin
+    CheckGameSDL(SDL_GetRendererInfo(GameSDLRenderer, Info), 'SDL_GetRendererInfo');
+    Accelerated := Info.Flags and SDL_RENDERER_ACCELERATED <> 0;
+  end;
   if GameWindowUsesNativeRaster and Accelerated then
   begin
     // Match the input viewport, subject to the driver's limits and 64 MiB.
@@ -349,28 +455,29 @@ begin
     W := Max(1, Floor(W * Scale));
     H := Max(1, Floor(H * Scale));
   end;
-  DisplayGeneration := GameDisplayGeneration;
-  if (Screen <> nil) and (W = RasterWidth) and (H = RasterHeight) then
+  if (W = RasterWidth) and (H = RasterHeight) and (TargetGeneration = GameTargetGeneration) then
     Exit;
   Previous := Screen;
-  Screen := SDL_CreateTexture(GameSDLRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
-  if (Screen = nil) and ((W > FWidth) or (H > FHeight)) then
+  Allocated := AllocateScreen;
+  if not Allocated and ((W > FWidth) or (H > FHeight)) then
   begin
     LogGameMessage(gllWarning, 'video', 'Cannot allocate native screen, using logical resolution: ' + GameSDLErrorMessage);
     W := FWidth;
     H := FHeight;
-    Screen := SDL_CreateTexture(GameSDLRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    Allocated := AllocateScreen;
   end;
-  if Screen = nil then
+  if not Allocated then
   begin
     Screen := Previous;
-    RaiseGameSDLError(Format('SDL_CreateTexture(screen %dx%d)', [W, H]));
+    RaiseGameSDLError(Format('Allocating screen %dx%d', [W, H]));
   end;
   RasterWidth := W;
   RasterHeight := H;
   RasterScaleX := W / FWidth;
   RasterScaleY := H / FHeight;
-  TargetGeneration := GameTargetGeneration;
+  TargetGeneration := Generation;
+  if GameGpuActive then
+    Exit;
   SDL_DestroyTexture(GammaTexture);
   GammaTexture := nil;
   try
@@ -394,9 +501,12 @@ begin
   // Device loss can happen inside Present. Never rebind a lost target.
   if TargetGeneration <> GameTargetGeneration then
   begin
-    CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, nil), 'SDL_SetRenderTarget(reset)');
-    SDL_DestroyTexture(Screen);
-    Screen := nil;
+    if not GameGpuActive then
+    begin
+      CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, nil), 'SDL_SetRenderTarget(reset)');
+      SDL_DestroyTexture(Screen);
+      Screen := nil;
+    end;
     ResizeScreen;
   end;
 end;
@@ -411,12 +521,30 @@ end;
 procedure TGameRenderer.Clear(Color: Cardinal);
 begin
   PrepareTarget;
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+  begin
+    GpuClear(Color);
+    Exit;
+  end;
+{$ENDIF}
   CheckGameSDL(
       SDL_SetRenderDrawColor(GameSDLRenderer, Byte(Color shr 16), Byte(Color shr 8), Byte(Color), Byte(Color shr 24)),
       'SDL_SetRenderDrawColor'
   );
   CheckGameSDL(SDL_RenderClear(GameSDLRenderer), 'SDL_RenderClear');
 end;
+
+{$IFDEF MATRIX_HOSTED}
+function CaptureGameTarget(W, H: Integer; Scene: Boolean): IGameImage;
+var
+  Snapshot: TGameImage;
+begin
+  Snapshot := TGameImage.Create(W, H, pfARGB8888);
+  Result := Snapshot;
+  CheckGameSDL(GpuCapture(Snapshot.Pixels, W, H, Ord(Scene)), 'Capturing game screen');
+end;
+{$ENDIF}
 
 function TGameRenderer.CaptureScreen(NativeResolution: Boolean): IGameImage;
 var
@@ -427,6 +555,14 @@ var
   I: Integer;
 begin
   PrepareTarget;
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+  begin
+    if NativeResolution then
+      Exit(CaptureGameTarget(RasterWidth, RasterHeight, False));
+    Exit(CaptureGameTarget(FWidth, FHeight, False));
+  end;
+{$ENDIF}
   W := RasterWidth;
   H := RasterHeight;
   Readback := nil;
@@ -527,6 +663,21 @@ var
   Large: array of TSDL_Vertex;
   Raster: ^TSDL_Vertex;
   I, Count: Integer;
+  Filter: Integer;
+  ClipPtr: PSDL_Rect;
+
+  procedure Submit(Data: Pointer; N: Integer);
+  begin
+{$IFDEF MATRIX_HOSTED}
+    if GameGpuActive then
+      CheckGameSDL(GpuTriangles(Data, N, ClipPtr, Handle, Filter), 'Drawing game geometry')
+    else
+{$ENDIF}
+      if N = 4 then
+        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Data, N, @QuadOrder, 6), 'SDL_RenderGeometry')
+      else
+        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Data, N, nil, 0), 'SDL_RenderGeometry');
+  end;
 
   function IsPixelAlignedQuad: Boolean;
   var
@@ -586,6 +737,7 @@ var
       Batch[N].Position.X := X;
       Batch[N].Position.Y := Y;
       Batch[N].Color := Color;
+      Batch[N].TexCoord := Default(TSDL_FPoint);
       Inc(N);
     end;
 
@@ -616,7 +768,7 @@ var
       Emit(R.X + R.W, R.Y + R.H);
       if (N = Length(Batch)) or (J = Count - 1) then
       begin
-        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, nil, @Batch, N, nil, 0), 'SDL_RenderGeometry');
+        Submit(@Batch, N);
         N := 0;
       end;
     end;
@@ -629,7 +781,7 @@ var
   begin
     DX := B.Position.X - A.Position.X;
     DY := B.Position.Y - A.Position.Y;
-    if ((DX = 0) and (DY = 0)) or (Unscaled and CompareMem(@A.Color, @B.Color, SizeOf(A.Color))) then
+    if not GameGpuActive and (((DX = 0) and (DY = 0)) or (Unscaled and CompareMem(@A.Color, @B.Color, SizeOf(A.Color)))) then
     begin
       SetColor(A.Color);
       CheckGameSDL(SDL_RenderDrawLineF(GameSDLRenderer, A.Position.X, A.Position.Y, B.Position.X, B.Position.Y), 'SDL_RenderDrawLineF');
@@ -638,22 +790,35 @@ var
     // A strip retains interpolated colors and a one-logical-pixel thickness.
     DX := DX / Transform.ScaleX;
     DY := DY / Transform.ScaleY;
-    Distance := Sqrt(DX * DX + DY * DY);
-    NX := -DY * 0.5 * Transform.ScaleX / Distance;
-    NY := DX * 0.5 * Transform.ScaleY / Distance;
     Line[0] := A;
     Line[1] := B;
     Line[2] := B;
     Line[3] := A;
-    Line[0].Position.X := A.Position.X + NX;
+    Distance := Sqrt(DX * DX + DY * DY);
+    if Distance = 0 then
+    begin
+      // A repeated endpoint is one pixel, including at the end of a path.
+      Line[0].Position.X := A.Position.X - 0.5;
+      Line[1].Position.X := A.Position.X + 0.5;
+      Line[2].Position.X := B.Position.X + 0.5;
+      Line[3].Position.X := B.Position.X - 0.5;
+      NX := 0;
+      NY := 0.5;
+    end
+    else
+    begin
+      NX := -DY * 0.5 * Transform.ScaleX / Distance;
+      NY := DX * 0.5 * Transform.ScaleY / Distance;
+    end;
+    Line[0].Position.X := Line[0].Position.X + NX;
     Line[0].Position.Y := A.Position.Y + NY;
-    Line[1].Position.X := B.Position.X + NX;
+    Line[1].Position.X := Line[1].Position.X + NX;
     Line[1].Position.Y := B.Position.Y + NY;
-    Line[2].Position.X := B.Position.X - NX;
+    Line[2].Position.X := Line[2].Position.X - NX;
     Line[2].Position.Y := B.Position.Y - NY;
-    Line[3].Position.X := A.Position.X - NX;
+    Line[3].Position.X := Line[3].Position.X - NX;
     Line[3].Position.Y := A.Position.Y - NY;
-    CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, nil, @Line, 4, @QuadOrder, 6), 'SDL_RenderGeometry');
+    Submit(@Line, 4);
   end;
 
 begin
@@ -666,17 +831,22 @@ begin
   PrepareTarget;
   Transform := RasterTransform;
   Unscaled := (Transform.ScaleX = 1) and (Transform.ScaleY = 1);
+  ClipPtr := nil;
   if ClipRect <> nil then
   begin
     Clip := RasterClipRect(ClipRect^, Transform);
     if (Clip.W <= 0) or (Clip.H <= 0) then
       Exit;
-    CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, @Clip), 'SDL_RenderSetClipRect');
-  end
-  else
-    CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, nil), 'SDL_RenderSetClipRect');
-  if Texture = nil then
-    CheckGameSDL(SDL_SetRenderDrawBlendMode(GameSDLRenderer, SDL_BLENDMODE_BLEND), 'SDL_SetRenderDrawBlendMode');
+    ClipPtr := @Clip;
+  end;
+  if not GameGpuActive then
+  begin
+    CheckGameSDL(SDL_RenderSetClipRect(GameSDLRenderer, ClipPtr), 'SDL_RenderSetClipRect');
+    if Texture = nil then
+      CheckGameSDL(SDL_SetRenderDrawBlendMode(GameSDLRenderer, SDL_BLENDMODE_BLEND), 'SDL_SetRenderDrawBlendMode');
+  end;
+  Handle := nil;
+  Filter := 0;
   if Primitive = gpPoints then
   begin
     DrawPoints;
@@ -697,20 +867,21 @@ begin
     Raster[I].TexCoord.X := Vertices[I].U;
     Raster[I].TexCoord.Y := Vertices[I].V;
   end;
-  Handle := nil;
   if Texture <> nil then
   begin
     Handle := Texture.PrepareTexture;
-    SetTextureSampling(Handle, Ord(LinearFilter and not IsPixelAlignedQuad));
+    Filter := Ord(LinearFilter and not IsPixelAlignedQuad);
+    if not GameGpuActive then
+      SetTextureSampling(Handle, Filter);
   end;
   case Primitive of
     gpLineStrip:
       for I := 1 to Count - 1 do
         DrawEdge(Raster[I - 1], Raster[I]);
-    gpTriangles: CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, Count, nil, 0), 'SDL_RenderGeometry');
+    gpTriangles: Submit(Raster, Count);
     gpQuad, gpImage:
       if Accelerated or (Handle = nil) then
-        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, 4, @QuadOrder, 6), 'SDL_RenderGeometry')
+        Submit(Raster, 4)
       else if Primitive = gpImage then
         CopyImage
       else
@@ -718,27 +889,10 @@ begin
   end;
 end;
 
-procedure TGameRenderer.SetBrightnessContrast(Brightness, Contrast: Single);
+procedure BuildGamma(Brightness, Contrast: Single; out Gamma: TGameGamma; out First, Last: Integer);
 var
-  First, Last, Index, LowValue, HighValue, Offset, Operation: Integer;
+  Index: Integer;
   LowInput, HighInput, LowOutput, HighOutput, Level, Step: Single;
-  Gain: Double;
-
-  procedure AddPass(Src, Dst, Op, Value: Integer; Alpha: Integer = 255);
-  var
-    Pass: TGammaPass;
-  begin
-    // Desktop GL requires matching color and alpha equations.
-    if Op = SDL_BLENDOPERATION_SUBTRACT then
-      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ZERO, Op)
-    else
-      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, Op);
-    Pass.Value := Value;
-    Pass.Alpha := Alpha;
-    SetLength(GammaPasses, Length(GammaPasses) + 1);
-    GammaPasses[High(GammaPasses)] := Pass;
-  end;
-
 begin
   // The original game clips a linear ramp, rounding input boundaries to
   // pixels and output levels to 16 bits. All three channels share the curve.
@@ -767,6 +921,32 @@ begin
       Level := Level + Step;
   end;
   {$POP}
+end;
+
+procedure TGameRenderer.SetBrightnessContrast(Brightness, Contrast: Single);
+var
+  First, Last, Index, LowValue, HighValue, Offset, Operation: Integer;
+  Gain: Double;
+
+  procedure AddPass(Src, Dst, Op, Value: Integer; Alpha: Integer = 255);
+  var
+    Pass: TGammaPass;
+  begin
+    // Desktop GL requires matching color and alpha equations.
+    if Op = SDL_BLENDOPERATION_SUBTRACT then
+      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ZERO, Op)
+    else
+      Pass.Mode := SDL_ComposeCustomBlendMode(Src, Dst, Op, SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, Op);
+    Pass.Value := Value;
+    Pass.Alpha := Alpha;
+    SetLength(GammaPasses, Length(GammaPasses) + 1);
+    GammaPasses[High(GammaPasses)] := Pass;
+  end;
+
+begin
+  BuildGamma(Brightness, Contrast, Gamma, First, Last);
+  if GameGpuActive then
+    Exit;
   First := Max(0, First);
   Last := Min(255, Last);
   LowValue := Gamma[0];
@@ -852,6 +1032,93 @@ procedure BrowserWaitFrame; cdecl; external name 'fpc_browser_wait_frame';
 procedure BrowserFramePresented; cdecl; external name 'fpc_browser_presented';
 {$ENDIF}
 
+function GameSampleCount(Requested: Integer): Integer;
+begin
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+    Exit(GpuSamples(Requested));
+{$ENDIF}
+  Result := 1;
+end;
+
+{$IFDEF MATRIX_HOSTED}
+procedure PresentGameTarget(const Viewport: TRect; const Gamma: TGameGamma; Scene: Boolean);
+var
+  Output: TSDL_Rect;
+begin
+  Output.X := Viewport.Left;
+  Output.Y := Viewport.Top;
+  Output.W := Viewport.Right - Viewport.Left;
+  Output.H := Viewport.Bottom - Viewport.Top;
+  {$IFDEF FPC_WASM_EMSCRIPTEN}
+  BrowserWaitFrame;
+  {$ENDIF}
+  CheckGameSDL(GpuPresent(Output, @Gamma[0], Ord(Scene)), 'Presenting game frame');
+  Inc(GamePresentedFrames);
+  {$IFDEF FPC_WASM_EMSCRIPTEN}
+  BrowserFramePresented;
+  {$ENDIF}
+  CollectTextures;
+end;
+
+function TGameScene.BeginFrame(W, H, Samples: Integer; VSync: Boolean): Pointer;
+var
+  View: TGamePresentation;
+begin
+  if not GameGpuActive then
+    Exit(nil);
+  PrepareGameDevice;
+  View := CalculateGamePresentation(GetGameDisplayMetrics, W, H);
+  Result := GpuSceneTarget(W, H, Samples);
+  if Result = nil then
+    RaiseGameSDLError('Allocating scene target');
+  if Presentation.LogicalSize.X = 0 then
+  begin
+    LastBrightness := -2;
+    PreviousVSync := GameWindowVSync;
+  end;
+  Presentation := View;
+  if VSync <> GameWindowVSync then
+    SetGameVSync(VSync);
+end;
+
+procedure TGameScene.Present(Brightness, Contrast: Single);
+var
+  First, Last: Integer;
+begin
+  if (Brightness <> LastBrightness) or (Contrast <> LastContrast) then
+  begin
+    BuildGamma(Brightness, Contrast, Gamma, First, Last);
+    LastBrightness := Brightness;
+    LastContrast := Contrast;
+  end;
+  PresentGameTarget(Presentation.OutputRect, Gamma, True);
+end;
+
+function TGameScene.Capture: IGameImage;
+begin
+  if not GameGpuActive or (GameGpuGeneration <> GameTextureGeneration) or (Presentation.LogicalSize.X = 0) then
+    Exit(nil);
+  Result := CaptureGameTarget(Presentation.LogicalSize.X, Presentation.LogicalSize.Y, True);
+end;
+
+procedure TGameScene.Close;
+begin
+  if Presentation.LogicalSize.X = 0 then
+    Exit;
+  Presentation := Default(TGamePresentation);
+  try
+    if GameWindowVSync <> PreviousVSync then
+      SetGameVSync(PreviousVSync);
+    // A pending reset owns disposal of the old device and all its targets.
+    if GameGpuActive and (GameGpuGeneration = GameTextureGeneration) then
+      GpuReleaseScene;
+  except
+    LogCurrentGameException('video', 'Closing scene', gllWarning);
+  end;
+end;
+{$ENDIF}
+
 procedure TGameRenderer.Present;
 var
   Texture: PSDL_Texture;
@@ -863,6 +1130,13 @@ var
   Pass: TGammaPass;
 begin
   PrepareTarget;
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+  begin
+    PresentGameTarget(GetGamePresentationRect(FWidth, FHeight), Gamma, False);
+    Exit;
+  end;
+{$ENDIF}
   Texture := AdjustedScreen;
   CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, nil), 'SDL_SetRenderTarget');
   try
@@ -935,6 +1209,10 @@ var
   Info: TSDL_RendererInfo;
   Index: Integer;
 begin
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+    Exit(Types.Point(GpuLimit, GpuLimit));
+{$ENDIF}
   Info := Default(TSDL_RendererInfo);
   if GameSDLRenderer <> nil then
     SDL_GetRendererInfo(GameSDLRenderer, Info)
@@ -1114,6 +1392,10 @@ initialization
   RetiredTextures := TThreadList.Create;
   // Each texture handle is retired once by its sole owner.
   RetiredTextures.Duplicates := dupAccept;
+{$IFDEF MATRIX_HOSTED}
+  RetiredGameImages := TThreadList.Create;
+  RetiredGameImages.Duplicates := dupAccept;
+{$ENDIF}
 finalization
   try
     CollectTextures;
@@ -1121,4 +1403,7 @@ finalization
     LogCurrentGameException('video', 'Releasing retired graphics textures during shutdown');
   end;
   RetiredTextures.Free;
+{$IFDEF MATRIX_HOSTED}
+  RetiredGameImages.Free;
+{$ENDIF}
 end.

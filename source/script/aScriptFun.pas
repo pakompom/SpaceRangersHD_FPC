@@ -6056,7 +6056,7 @@ end;
 
 procedure SF_RobotSupport(av: array of TVarEC; code: TCodeEC);
 begin
-  av[0].AsInteger := Ord((RobotInterface = nil) or (RobotInterface.Support() = 0));
+  av[0].AsInteger := Ord(CheckRobotQuestAvailable);
 end;
 
 procedure SF_StarShips(av: array of TVarEC; code: TCodeEC);
@@ -8821,15 +8821,15 @@ begin
   if High(av) < 5 then
     raise Exception.Create('Error.Script StartRobots');
   New(Request);
-  Request.MapName := av[1].AsString;
-  Request.StartText := av[2].AsString;
-  Request.SuccessText := av[3].AsString;
-  Request.FailureText := av[4].AsString;
-  Request.PlaceText := av[5].AsString;
+  Request.Battle.MapName := av[1].AsString;
+  Request.Battle.StartText := av[2].AsString;
+  Request.Battle.SuccessText := av[3].AsString;
+  Request.Battle.FailureText := av[4].AsString;
+  Request.Battle.PlaceText := av[5].AsString;
   if High(av) > 5 then
-    Request.StartText := av[6].AsString + Request.StartText
+    Request.Battle.StartText := av[6].AsString + Request.Battle.StartText
   else
-    Request.StartText := '621' + Request.StartText;
+    Request.Battle.StartText := '621' + Request.Battle.StartText;
   Request.Script := CurrentScript;
   QueuedPlanetaryBattles.Add(Request);
   if CurrentScript <> nil then

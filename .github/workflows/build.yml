@@ -120,7 +120,7 @@ jobs:
           sudo apt-get update
           packages=(fp-compiler make cmake ninja-build pkg-config clang-18 lld-18 binutils)
           if [[ "$TARGET" == linux ]]; then
-            packages+=(libsdl2-dev libogg-dev libvorbis-dev libjpeg-dev libpng-dev libxvidcore4)
+            packages+=(libsdl2-dev libogg-dev libvorbis-dev libjpeg-dev libpng-dev libxvidcore4 libgl-dev)
           fi
           sudo apt-get install --no-install-recommends -y "${packages[@]}"
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"

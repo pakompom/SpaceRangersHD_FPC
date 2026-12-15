@@ -15,7 +15,8 @@ def source_files(*suffixes: str) -> list[str]:
         str(path.relative_to(ROOT))
         for directory in SOURCE_DIRECTORIES
         for path in (ROOT / directory).rglob("*")
-        if path.is_file() and path.suffix in suffixes
+        # sokol-shdc emits the shader interface and backend source arrays verbatim.
+        if path.is_file() and path.suffix in suffixes and not path.name.endswith(".glsl.h")
     )
 
 

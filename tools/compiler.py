@@ -25,6 +25,7 @@ from sync_fpc import record_build_source, sync_build_source, sync_fpc
 from targets import (
     ANDROID_MIN_API,
     IOS_MIN_VERSION,
+    MACOS_MIN_VERSION,
     ROOT,
     BuildConfig,
     desktop_target,
@@ -60,6 +61,12 @@ class CompilerPlan:
     @property
     def windows_host(self) -> bool:
         return self.host_system == "Windows"
+
+    @property
+    def llvm(self) -> bool:
+        # FPC supports Windows ARM64 through its native code generator and
+        # PE linker. Its LLVM Windows backend only supports i386 and x86_64.
+        return not (self.system == "win64" and self.config.cpu == "aarch64")
 
     @property
     def system(self) -> str:
@@ -273,9 +280,9 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
     work = plan.work
     source = work / "source"
     bootstrap_clang = toolchain / "clang" if windows_host else "clang"
-    bootstrap_flags = llvm_options(bootstrap_clang)
+    bootstrap_flags = llvm_options(bootstrap_clang) if plan.llvm else ()
     host_unwinder = None
-    if windows_host:
+    if windows_host and plan.llvm:
         # Both compiler backends run on Win64, including the i386 cross compiler.
         bootstrap_flags += (
             "-Aclang-llvm",
@@ -304,7 +311,7 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
         "NOWPOCYCLE=1",
         f"PP={bootstrap}",
         "OPT=-O2" + (f" -XR{bootstrap_sdk}" if bootstrap_sdk else "") + soft_fpu,
-        "LLVM=1",
+        *(["LLVM=1"] if plan.llvm else []),
         "OPTNEW=" + " ".join(bootstrap_flags) + soft_fpu,
         *cross_flags,
     )
@@ -348,7 +355,7 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
             "-C",
             source / "compiler",
             "compiler",
-            "LLVM=1",
+            *(["LLVM=1"] if plan.llvm else []),
             f"FPC={development_bootstrap}",
             "OPT=-n -B -O2 "
             + " ".join(bootstrap_flags)
@@ -387,6 +394,7 @@ def bootstrap_compiler(plan: CompilerPlan) -> tuple[Path, Path, str]:
             if windows_host:
                 # The Win64 RTL builds fpcmemdll before creating its unit directory.
                 (source / "rtl/units/x86_64-win64").mkdir(parents=True, exist_ok=True)
+            if host_unwinder:
                 # LLVM-generated compiler stages need the host unwinder when run.
                 copy_if_changed(host_unwinder, unwinder_copy)
             run_step(
@@ -412,16 +420,22 @@ def prepare_target_runtime(
     system, work = plan.system, plan.work
     apple_mobile = target in ("ios", "ios-simulator")
     windows_host = plan.windows_host
-    llvm_flags = llvm_options(toolchain / "clang" if toolchain else "clang")
+    llvm_flags = llvm_options(toolchain / "clang" if toolchain else "clang") if plan.llvm else ()
     if cpu == "arm":
         llvm_flags += ("-CpARMV7A", "-CfVFPV3_D16", "-CaEABI", "-gw3")
-    if target in ("linux", "android", "switch", "win32", "win64"):
+    if plan.llvm and target in ("linux", "android", "switch", "win32", "win64"):
         llvm_flags += ("-Aclang-llvm",)
     if cpu == "x86_64":
         llvm_flags += ("-CpX86-64-V2", "-CfX86-64-V2")
-    windows_libraries = (
-        windows_library_options(toolchain, cpu) if target in ("win32", "win64") else []
-    )
+        # FPC defaults Intel macOS to 10.8. The app and native renderer
+        # target the same macOS 11 baseline as Apple Silicon.
+        if target == "macos":
+            llvm_flags += (f"-WM{MACOS_MIN_VERSION}",)
+    windows_flags = []
+    if target in ("win32", "win64"):
+        windows_flags = ["-XP", f"-FD{toolchain}"]
+        if plan.llvm:
+            windows_flags += ["-XLL", *windows_library_options(toolchain, cpu)]
     sdk = plan.bootstrap_sdk
     if apple_mobile:
         sdk_name = "iphoneos" if target == "ios" else "iphonesimulator"
@@ -455,7 +469,7 @@ def prepare_target_runtime(
             f"CROSSBINDIR={toolchain}",
         ]
     elif target in ("win32", "win64"):
-        options += ["-XP", f"-FD{toolchain}", "-XLL", *windows_libraries]
+        options += windows_flags
         target_flags = [
             f"CPU_TARGET={cpu}",
             f"OS_TARGET={system}",
@@ -564,7 +578,7 @@ def prepare_target_runtime(
     return [
         "-n", *llvm_flags, f"-j{build_jobs()}", *(["-Clflto"] if lto else []),
         *(["-XLL"] if target in ("linux", "android") else []),
-        *([f"-T{system}", "-XP", f"-FD{toolchain}", "-XLL", *windows_libraries] if target in ("win32", "win64") else []),
+        *([f"-T{system}", *windows_flags] if windows_flags else []),
         *(["-Tandroid", "-Cg", "-XP", f"-FD{toolchain}"] if target == "android" else []),
         *([f"-T{system}", f"-XR{sdk}", f"-WP{IOS_MIN_VERSION}", "-Aclang-llvm-darwin"] if apple_mobile else []),
         *(["-Twasip1threads", "-dFPC_WASM_EMSCRIPTEN", "-Aclang-llvm", "-XP", f"-FD{toolchain}"] if target == "wasm" else []),
@@ -577,7 +591,7 @@ def prepare_compiler(
     config: BuildConfig,
     toolchain: Path | None = None,
 ) -> tuple[Path, list[str]]:
-    """Build the LLVM compiler and the game's Delphi-compatible runtime."""
+    """Build the target compiler and the game's Delphi-compatible runtime."""
     plan = compiler_plan(config, toolchain)
     if local_source := os.environ.get("FPC_SOURCE"):
         sync_fpc(Path(local_source))

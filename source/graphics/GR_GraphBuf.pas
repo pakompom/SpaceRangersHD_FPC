@@ -179,12 +179,15 @@ type
     procedure AdjustBrightness(Percent: Integer);
     procedure ConvertToGrayscale;
     function GetTexture: IGameImage;
+    procedure LoadFromSnapshot(const Snapshot: IGameImage);
     procedure LoadFromScreen(NativeResolution: Boolean = False);
     procedure LockTexture(ReadOnly: Boolean);
     procedure UnlockTexture;
     procedure ConvertBgraToRgb24;
     procedure DrawAntialiasedCircle16(Center: TPoint; Radius: Integer; Color: Cardinal; Clip: TRect);
   end;
+
+procedure SaveGameScreenshot(const Snapshot: IGameImage);
 
 implementation
 
@@ -1821,34 +1824,74 @@ begin
   Result := Texture;
 end;
 
-procedure TGraphBufGR.LoadFromScreen(NativeResolution: Boolean);
+procedure SaveGameScreenshot(const Snapshot: IGameImage);
+const
+  Extensions: array[0..2] of WideString = ('.bmp', '.png', '.jpg');
 var
-  Snapshot: IGameImage;
+  Directory, FileName: WideString;
+  Index: Integer;
+  Buffer: TGraphBufGR;
+begin
+  if (Snapshot = nil) or not (ScreenshotFormat in [0..2]) then
+    Exit;
+  Directory := GetGameUserDirectory + 'Screenshots' + '\';
+  CreateDir(NativeGamePath(Directory));
+  for Index := 0 to 999 do
+  begin
+    FileName := Directory + WideString(Format('Shot%.3d', [Index])) + Extensions[ScreenshotFormat];
+    if FileExists(NativeGamePath(FileName)) then
+      Continue;
+    Buffer := TGraphBufGR.Create(False);
+    try
+      Buffer.LoadFromSnapshot(Snapshot);
+      case ScreenshotFormat of
+        0: Buffer.SaveBmp(FileName);
+        1: Buffer.SavePng(FileName);
+        2: Buffer.SaveJpeg(FileName, ScreenshotJpegQuality);
+      end;
+    finally
+      Buffer.Free;
+    end;
+    Exit;
+  end;
+end;
+
+procedure TGraphBufGR.LoadFromSnapshot(const Snapshot: IGameImage);
+var
   Data: TGamePixels;
+  Y: Integer;
+begin
+  if UseTexture then
+  begin
+    Clear;
+    Width := Snapshot.Width;
+    Height := Snapshot.Height;
+    BitsPerPixel := 32;
+    BytesPerPixel := SizeOf(TColorRGBA);
+    Texture := Snapshot;
+    UsesTextureStorage := True;
+    PitchBytes := Snapshot.Pitch;
+  end
+  else
+  begin
+    AllocateRgbaTight(Snapshot.Width, Snapshot.Height);
+    Snapshot.Lock(Data, True);
+    try
+      if Data.Pitch = PitchBytes then
+        Move(Data.Bits^, Pixels^, SizeUInt(PitchBytes) * Height)
+      else
+        for Y := 0 to Height - 1 do
+          Move(AddPointerOffset(Data.Bits, Y * Data.Pitch)^, AddPointerOffset(Pixels, Y * PitchBytes)^, PitchBytes);
+    finally
+      Snapshot.Unlock;
+    end;
+  end;
+end;
+
+procedure TGraphBufGR.LoadFromScreen(NativeResolution: Boolean);
 begin
   try
-    Snapshot := GameRenderer.CaptureScreen(NativeResolution);
-    if UseTexture then
-    begin
-      Clear;
-      Width := Snapshot.Width;
-      Height := Snapshot.Height;
-      BitsPerPixel := 32;
-      BytesPerPixel := SizeOf(TColorRGBA);
-      Texture := Snapshot;
-      UsesTextureStorage := True;
-      PitchBytes := Snapshot.Pitch;
-    end
-    else
-    begin
-      AllocateRgbaTight(Snapshot.Width, Snapshot.Height);
-      Snapshot.Lock(Data, True);
-      try
-        Move(Data.Bits^, Pixels^, SizeUInt(PitchBytes) * Height);
-      finally
-        Snapshot.Unlock;
-      end;
-    end;
+    LoadFromSnapshot(GameRenderer.CaptureScreen(NativeResolution));
     if (Width <> GameRenderer.Width) or (Height <> GameRenderer.Height) then
       ScreenSnapshotSize := Classes.Point(GameRenderer.Width, GameRenderer.Height);
   except

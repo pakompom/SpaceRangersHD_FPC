@@ -105,7 +105,7 @@
 +    attributes.depth = _this->gl_config.depth_size > 0;
 +    attributes.stencil = _this->gl_config.stencil_size > 0;
 +    attributes.antialias = _this->gl_config.multisamplebuffers > 0;
-+    attributes.majorVersion = 1; /* SDL's GLES2 renderer */
++    attributes.majorVersion = _this->gl_config.major_version >= 3 ? 2 : 1;
 +    attributes.premultipliedAlpha = SDL_FALSE;
 +    attributes.explicitSwapControl = SDL_TRUE;
 +    attributes.renderViaOffscreenBackBuffer = SDL_TRUE;

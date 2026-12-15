@@ -1,6 +1,7 @@
 """Shared build options and output paths for the build and run commands."""
 
 import argparse
+import os
 import platform
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,7 @@ ANDROID_MIN_API = 26
 ANDROID_TARGET_API = 35
 ANDROID_PAGE_SIZE = 16384
 IOS_MIN_VERSION = "15.0"
+MACOS_MIN_VERSION = "11.0"
 
 
 def add_build_arguments(parser: argparse.ArgumentParser) -> None:
@@ -24,7 +26,13 @@ def add_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--release", action="store_true", help="Select the optimized build.")
     parser.add_argument("--lto", action="store_true", help="Select LLVM link-time optimization.")
     parser.add_argument(
+        "--sdl-renderer", action="store_true", help="Use the SDL 2D renderer without robot battles."
+    )
+    parser.add_argument(
         "--android-arch", choices=("arm64", "arm32"), help="Android CPU; defaults to arm64."
+    )
+    parser.add_argument(
+        "--windows-arch", choices=("x86_64", "arm64"), help="Win64 CPU; defaults to x86_64."
     )
     parser.add_argument(
         "--simulator-arch",
@@ -42,7 +50,11 @@ def desktop_target() -> str:
 
 
 def windows_triple(cpu: str) -> str:
-    return {"i386": "i686-w64-mingw32", "x86_64": "x86_64-w64-mingw32"}[cpu]
+    return {
+        "i386": "i686-w64-mingw32",
+        "x86_64": "x86_64-w64-mingw32",
+        "aarch64": "aarch64-w64-mingw32",
+    }[cpu]
 
 
 def host_cpu() -> str:
@@ -63,12 +75,20 @@ class BuildConfig:
     root: Path = ROOT
     simulator_arch: str | None = None
     android_arch: str | None = None
+    sdl_renderer: bool = False
+    windows_arch: str | None = None
 
     def __post_init__(self) -> None:
         if self.target not in TARGETS:
             raise ValueError(f"Unsupported target: {self.target}")
         if self.target == "switch" and self.lto:
             raise ValueError("Switch currently links native ELF objects; omit --lto.")
+        if self.windows_arch is not None and (
+            self.target != "win64" or self.windows_arch not in ("x86_64", "arm64")
+        ):
+            raise ValueError("--windows-arch requires --target=win64 and x86_64 or arm64.")
+        if self.windows_arch == "arm64" and self.lto:
+            raise ValueError("Windows ARM64 uses native FPC code generation; omit --lto.")
         if self.android_arch is not None and (
             self.target != "android" or self.android_arch not in ("arm64", "arm32")
         ):
@@ -81,7 +101,24 @@ class BuildConfig:
             )
 
     @property
+    def matrix(self) -> bool:
+        return self.target != "switch" and not self.sdl_renderer
+
+    @property
+    def matrix_root(self) -> Path:
+        override = os.environ.get("MATRIXGAME_ROOT")
+        if override:
+            return Path(override).expanduser().resolve()
+        vendor = self.root / "vendor/MatrixGame"
+        if (vendor / "MatrixGame/Hosted/CMakeLists.txt").is_file():
+            return vendor
+        # Git may leave an empty submodule directory in development checkouts.
+        return self.root.parent / "MatrixGame"
+
+    @property
     def cpu(self) -> str:
+        if self.windows_arch == "arm64":
+            return "aarch64"
         if self.target in ("win32", "win64"):
             return "i386" if self.target == "win32" else "x86_64"
         if self.target == "wasm":
@@ -112,7 +149,8 @@ class BuildConfig:
 
     @property
     def profile(self) -> str:
-        return ("release" if self.release else "debug") + ("-lto" if self.lto else "")
+        profile = ("release" if self.release else "debug") + ("-lto" if self.lto else "")
+        return profile + ("-sdl" if self.sdl_renderer and self.target != "switch" else "")
 
     @property
     def work(self) -> Path:

@@ -507,12 +507,8 @@ type
 
   PScriptDialogOverride = PointerToTDialogOverride;
 
-  TScriptPBRequest = packed record
-    MapName: WideString;
-    StartText: WideString;
-    SuccessText: WideString;
-    FailureText: WideString;
-    PlaceText: WideString;
+  TScriptPBRequest = record
+    Battle: TPlanetBattleRequest;
     Script: TScript;
   end;
 
@@ -710,7 +706,6 @@ uses
   NativeScriptLibrary,
 {$ENDIF}
   GI_MessageLoop,
-  GI_MessageBox,
   GI_XviD,
   GameSystem,
   GameEvents,
@@ -859,60 +854,24 @@ end;
 
 function TryRunQueuedPlanetaryBattle: Boolean;
 var
-  Request: PScriptPBRequest;
-  Status: Integer;
-  Failed: Boolean;
-  BattleFailure: TGameExceptionReport;
+  Outcome: TPlanetBattleOutcome;
 begin
-  Result := False;
-  if QueuedPlanetaryBattles.Count > 0 then
-  begin
-    Status := 0;
-    Request := QueuedPlanetaryBattles[0];
-    BattleFailure := nil;
-    try
-      try
-        Failed := False;
-        Status := FRun(Request.MapName, Request.StartText, Request.SuccessText, Request.FailureText, Request.PlaceText);
-      except
-        on E: Exception do
-        begin
-          BattleFailure := CaptureGameException('running planetary battle ' + Request.MapName);
-          LogGameException(BattleFailure, 'robots', gllWarning);
-          Failed := True;
-        end;
-      end;
-      if Failed then
-      begin
-        if ShowMessageBoxGI(
-                TMessageLoopGI(RegisteredScreens[CurrentScreenId]),
-                LocalizedColorText('FormGov.BattlePlanetQuestCrashed'),
-                mbgOK or mbgCancel or mbgQuestion)
-            = mbgResultOK then
-          Status := 3
-        else
-          raise EGameDiagnosticException.Create(BattleFailure.Clone);
-      end;
-    finally
-      BattleFailure.Free;
-    end;
-    if Status = 0 then
-      Exit;
-    if Status = 1 then
-    begin
-      RequestedScreenId := screenMainMenu;
-      TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RequestClose(1);
-      Exit;
-    end;
-    if Status = 3 then
-      Status := 2
-    else
-      Status := 3;
+  Result := QueuedPlanetaryBattles.Count > 0;
+  if not Result then
+    Exit;
+  Outcome := RunScriptBattle(PScriptPBRequest(QueuedPlanetaryBattles[0]).Battle);
+  if Outcome = pboQuit then
+    Exit;
+  if Outcome = pboMenu then
+    RequestedScreenId := screenMainMenu
+  else
     RequestedScreenId := CurrentScreenId;
-    TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RequestClose(1);
-    CompleteQueuedPlanetaryBattle(Status);
-    Result := True;
-  end;
+  TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RequestClose(1);
+  // GRobotStatus uses its own codes for success and failure.
+  if Outcome = pboVictory then
+    CompleteQueuedPlanetaryBattle(2)
+  else if Outcome <> pboMenu then
+    CompleteQueuedPlanetaryBattle(3);
 end;
 
 function TryShowQueuedVideo: Boolean;
@@ -1001,14 +960,14 @@ end;
 function TryDispatchResumingScriptRequest: Boolean;
 var
   I: Integer;
-  Quest, Arcade, Planetary, Video: PQueuedTextQuest;
+  Quest: PQueuedTextQuest;
+  Arcade: PScriptABRequest;
+  Planetary: PScriptPBRequest;
+  Video: PScriptVDRequest;
 begin
   Result := False;
   if ResumingScript = nil then
     Exit;
-  // Native code uses the text-quest record view for all four queues. The
-  // $0C comparison is therefore not the Script field of the other records;
-  // for video requests it even reads beyond their declared $0C allocation.
   for I := 0 to QueuedVideos.Count - 1 do
   begin
     Video := QueuedVideos[I];

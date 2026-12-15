@@ -23,6 +23,7 @@ def windows_runtime_files(binary: Path, readobj: Path) -> list[Path]:
         name.lower(): binary.parent / name
         for name in (
             "okgf.dll",
+            "sr_gpu.dll",
             "SDL2.dll",
             "vorbisfile.dll",
             "libvorbis.dll",
@@ -33,6 +34,9 @@ def windows_runtime_files(binary: Path, readobj: Path) -> list[Path]:
     }
     system = {
         "advapi32.dll",
+        "d3d11.dll",
+        "d3dcompiler_47.dll",
+        "dxgi.dll",
         "gdi32.dll",
         "imm32.dll",
         "kernel32.dll",
@@ -110,10 +114,16 @@ def package(target: str) -> None:
             config.artifact, require_tool(str(toolchain / "bin/llvm-readobj"))
         )
     else:
-        binaries = [config.artifact, config.binary_directory / "libokgf.so"]
+        binaries = [
+            config.artifact,
+            config.binary_directory / "libokgf.so",
+            config.binary_directory / "libsr_gpu.so",
+        ]
     files = {binary.name: binary for binary in binaries}
     files.update({filename: ROOT / filename for filename in ("LICENSE", "NOTICE.md")})
     files["build.txt"] = info
+    files["licenses/MatrixGame.txt"] = config.matrix_root / "LICENSE"
+    files["licenses/Sokol.txt"] = config.matrix_root / "ThirdParty/sokol/LICENSE"
     for source, filename in (
         ("licenses/spacerangershd-fpc-fixes.txt", "spacerangershd-fpc-fixes.txt"),
         ("vendor/okgf/LICENSE", "OKGF.txt"),
@@ -151,8 +161,8 @@ def package(target: str) -> None:
         "Requires your own Space Rangers HD game data (not included).\n"
         "Built on Ubuntu 24.04; requires glibc 2.39+ and an x86-64-v2 CPU.\n"
         "Install runtime libraries on Ubuntu 24.04:\n"
-        "sudo apt-get install libsdl2-2.0-0 libogg0 libvorbisfile3 libjpeg-turbo8 libpng16-16t64 libxvidcore4\n\n"
-        "Keep Rangers and libokgf.so together, then run:\n"
+        "sudo apt-get install libsdl2-2.0-0 libogg0 libvorbisfile3 libjpeg-turbo8 libpng16-16t64 libxvidcore4 libgl1 libopengl0 libstdc++6\n\n"
+        "Keep Rangers, libokgf.so and libsr_gpu.so together, then run:\n"
         './Rangers --game-dir="/path/to/game"\n'
     )
     with tarfile.open(destination / f"{name}.tar.gz", "w:gz", dereference=True) as archive:

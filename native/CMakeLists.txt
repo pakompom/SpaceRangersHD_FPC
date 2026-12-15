@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
 project(rangers_native LANGUAGES C)
+option(RANGERS_MATRIX "Build the shared 2D and planetary battle renderer" ON)
+if(RANGERS_MATRIX)
+  enable_language(CXX)
+  if(APPLE)
+    # SDL also compiles Objective-C sources on iOS. Enable the language in the parent before SDL
+    # checks for a compiler in its own scope.
+    enable_language(OBJC)
+  endif()
+endif()
 get_filename_component(RANGERS_SOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
 add_compile_options("-ffile-prefix-map=${RANGERS_SOURCE_ROOT}=."
                     "-ffile-prefix-map=${CMAKE_BINARY_DIR}=./build")
@@ -19,8 +28,12 @@ if(ANDROID
         OFF
         CACHE BOOL "" FORCE)
   elseif(WIN32)
-    set(SDL_SHARED ON CACHE BOOL "" FORCE)
-    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    set(SDL_SHARED
+        ON
+        CACHE BOOL "" FORCE)
+    set(SDL_STATIC
+        OFF
+        CACHE BOOL "" FORCE)
   elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(SDL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/sdl2-ios.patch")
     set(SDL_SHARED
@@ -97,9 +110,75 @@ set(OKGF_MATH_BACKEND
     NATIVE
     CACHE STRING "OKGF arithmetic backend" FORCE)
 add_subdirectory("${OKGF_ROOT}" okgf)
-set_target_properties(okgf PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-                                      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-                                      ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set_target_properties(
+  okgf
+  PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+             ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 if(APPLE)
   set_target_properties(okgf PROPERTIES BUILD_WITH_INSTALL_NAME_DIR YES INSTALL_NAME_DIR "@rpath")
+endif()
+
+if(RANGERS_MATRIX)
+  if(NOT EXISTS "${MATRIXGAME_ROOT}/MatrixGame/Hosted/CMakeLists.txt")
+    message(FATAL_ERROR "Set MATRIXGAME_ROOT to the MatrixGame source directory")
+  endif()
+  add_compile_options("-ffile-prefix-map=${MATRIXGAME_ROOT}=./MatrixGame")
+  if(NOT TARGET SDL2::SDL2)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2>=2.26)
+    add_library(SDL2::SDL2 ALIAS PkgConfig::SDL2)
+  endif()
+  add_subdirectory("${MATRIXGAME_ROOT}/MatrixGame/Hosted" matrix)
+  set_target_properties(MatrixHosted PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+  if(APPLE OR EMSCRIPTEN)
+    # dyld and Emscripten initialize C++ statics in the main program.
+    add_library(sr_gpu STATIC gpu/sr_graphics.cpp)
+  else()
+    # FPC supplies its own executable startup. Keep C++ constructors and destructors in a library
+    # with a normal C runtime entry point instead.
+    add_library(sr_gpu SHARED gpu/sr_graphics.cpp)
+    target_link_libraries(sr_gpu PRIVATE -Wl,--whole-archive MatrixHosted -Wl,--no-whole-archive)
+    target_link_options(sr_gpu PRIVATE -Wl,--no-undefined)
+  endif()
+  target_include_directories(sr_gpu PUBLIC "${MATRIXGAME_ROOT}/ThirdParty/sokol"
+                                           "${MATRIXGAME_ROOT}/MatrixLib/Platform/include")
+  target_link_libraries(sr_gpu PRIVATE SDL2::SDL2)
+  target_compile_features(sr_gpu PRIVATE cxx_std_17)
+  set_target_properties(
+    sr_gpu
+    PROPERTIES CXX_VISIBILITY_PRESET hidden
+               C_VISIBILITY_PRESET hidden
+               VISIBILITY_INLINES_HIDDEN YES)
+  if(APPLE)
+    target_sources(sr_gpu PRIVATE gpu/sr_gpu_metal.m)
+    target_link_libraries(sr_gpu PRIVATE "-framework Foundation" "-framework Metal"
+                                         "-framework QuartzCore")
+  else()
+    target_sources(sr_gpu PRIVATE gpu/sr_gpu.c)
+  endif()
+  if(WIN32)
+    set_target_properties(sr_gpu PROPERTIES PREFIX "")
+    target_link_libraries(sr_gpu PRIVATE d3d11 dxgi d3dcompiler)
+    target_link_options(sr_gpu PRIVATE -static-libstdc++)
+  elseif(ANDROID)
+    target_link_libraries(sr_gpu PRIVATE GLESv3 EGL log android)
+  elseif(NOT EMSCRIPTEN AND NOT APPLE)
+    find_package(OpenGL REQUIRED)
+    target_link_libraries(sr_gpu PRIVATE OpenGL::GL)
+  endif()
+
+  if(NOT
+     (ANDROID
+      OR EMSCRIPTEN
+      OR CMAKE_SYSTEM_NAME STREQUAL "iOS"))
+    add_executable(sr_gpu_test EXCLUDE_FROM_ALL gpu/tests/screen.cpp)
+    target_compile_features(sr_gpu_test PRIVATE cxx_std_17)
+    target_compile_definitions(sr_gpu_test PRIVATE SR_GPU_IMPORT)
+    target_link_libraries(sr_gpu_test PRIVATE sr_gpu SDL2::SDL2)
+    if(WIN32)
+      target_link_options(sr_gpu_test PRIVATE -static-libstdc++)
+    endif()
+  endif()
 endif()

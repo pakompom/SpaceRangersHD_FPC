@@ -99,6 +99,7 @@ type
     procedure RemoveBuffer(Buffer: TSoundBuffer);
     function SuppressGroup(Group: Integer; Volume: Single): Boolean;
     procedure RemoveFinishedBuffers;
+    procedure ApplyVolumes(MusicOnly: Boolean = False);
     procedure UpdateFades;
     procedure PlaySound(const Path: WideString);
     function PlayEffect(const Path: WideString; Group: Integer; Volume: Single; Pan: Single): TSoundBuffer;
@@ -938,6 +939,26 @@ begin
       NextBuffer := NextBuffer.Next;
       if Buffer.AutoRelease and not Buffer.IsPlaying then
         RemoveBuffer(Buffer);
+    end;
+  finally
+    Lock.Leave;
+  end;
+end;
+
+procedure TSoundControl.ApplyVolumes(MusicOnly: Boolean);
+var
+  Buffer: TSoundBuffer;
+begin
+  Lock.Enter;
+  try
+    Buffer := FirstBuffer;
+    while Buffer <> nil do
+    begin
+      if Buffer.Streaming then
+        Buffer.SetVolume(MusicVolume * MusicVolumeScale)
+      else if not MusicOnly then
+        Buffer.SetVolume(SoundVolume);
+      Buffer := Buffer.Next;
     end;
   finally
     Lock.Leave;

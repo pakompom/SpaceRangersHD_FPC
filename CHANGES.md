@@ -1,14 +1,7 @@
 # Porting and behavior reference
 
-Key differences from the recovered Delphi source, compatibility behavior retained by the
-port, and the source files that implement them.
-
-The October source sync removes redundant casts and includes semantic enums, typed tables
-and object references, equipment-cache records, script properties and compiler error
-results. The port retains its captain-health enum, stronger galaxy/weapon parameters,
-pointer-sized handles, signed display geometry and explicit loop outcomes. Binary-matching
-declaration order, opaque property aliases and compiler-specific control-flow scaffolding
-are omitted.
+This reference covers differences from the recovered Delphi source and
+original behavior that the port preserves for compatibility.
 
 ## Compiler and Delphi semantics
 
@@ -81,9 +74,14 @@ are omitted.
   and document opening also use SDL. `platform/GameSystem.pas` provides user paths,
   timestamps and OS-based CPU/memory queries; `platform/GameHeap.pas` uses FPC
   allocation while retaining private heaps' bulk destruction.
-- **Graphics and sound interfaces.** `platform/GameGraphics.pas` and
-  `platform/GameAudio.pas` back the existing interfaces with SDL2, including CPU pixel
-  access, render targets, gamma ramps, PCM streaming and position notifications.
+- **Graphics and sound interfaces.** `platform/GameGraphics.pas` keeps CPU pixel
+  access and pixel placement in Pascal. The shared renderer in `native/gpu`
+  batches adjacent sprites in draw order and applies gamma during presentation.
+  SDL2 handles fallback drawing, PCM streaming and position notifications.
+- **Planetary battles.** `source/game/Robot.pas` calls MatrixGame directly.
+  Government and Terron missions suspend the galaxy until the result and
+  statistics return. Scripted battles keep the requesting script alive.
+  SDL-only builds skip battles and count campaign requests as victories.
 - **Media codecs.** `source/audio/VorbisFile.pas` uses FPC's native ABI declarations.
   `TGraphBufGR.SaveJpeg` in `source/graphics/GR_GraphBuf.pas` uses FPC's image package.
   `platform/GameAVI.pas` reads AVI chunks in Pascal and uses native Xvid decoding,
@@ -141,13 +139,13 @@ are omitted.
   refreshes the detected display mode; canvas settings show the resolved dimensions for
   Auto resolution.
 - **Desktop resolution and window sizing.** Resolution selects the logical game
-  canvas; SDL scales that canvas to the window's backing pixels. Desktop choices
+  canvas. The renderer scales it to the window's backing pixels. Desktop choices
   and Auto use the current monitor's screen coordinates and usable client area.
   Oversized saved layouts are resolved before building controls and render buffers,
   and saved window positions are kept on screen. Retina density does not halve
   the window or double the game layout.
-- **Frame pacing and device resets.** `source/ui/GI_MessageLoop.pas` lets SDL
-  vsync/browser callbacks pace presentation without the extra legacy delays, and
+- **Frame pacing and device resets.** `source/ui/GI_MessageLoop.pas` lets
+  vsync or browser callbacks pace presentation without the extra legacy delays and
   measures FPS from submitted frames. `platform/GameGraphics.pas` recreates textures
   after device loss, redraws discarded render targets and observes resets before reusing
   handles.
@@ -169,12 +167,10 @@ are omitted.
 
 ## Worker lifetime and error reporting
 
-- **Modded new-game startup.** `source/screens/fGameSettings2.pas` prepares generation
-  but starts the worker only when `source/screens/fIntroduction.pas` opens, after the
-  settings screen's deferred button and closing scripts finish. The recovered Delphi
-  source starts it inside the button callback, allowing `TGalaxy.Create` to rebuild
-  `SharedScriptVariables` while those scripts link variables such as `UICheckElement`.
-  Deferring the start removes that race and the resulting access violation.
+- **Modded new-game startup.** Galaxy generation starts when
+  `source/screens/fIntroduction.pas` opens, after the settings screen's closing
+  scripts finish. Starting earlier lets `TGalaxy.Create` rebuild
+  `SharedScriptVariables` while those scripts still use it.
 - **Common worker contract.** `source/core/EC_Thread.pas` uses FPC threads and
   `platform/GameEvents.pas` uses SDL conditions for multi-event waits.
   `TThreadEC.CheckFailure` transfers failures with worker backtraces before completion
@@ -197,60 +193,46 @@ are omitted.
 - **Exception context.** `GR_WinMessage` in `source/GR_Main.pas` and handlers in
   `source/ui/GI_MessageLoop.pas` add message, transition or drawing context while
   re-raising the original exception, preserving its class, address and backtrace.
-- **Unified diagnostics.** `platform/GameDiagnostics.pas` writes session records
-  with severity levels, 4 MiB rotation and three backups. Logs include build and
-  renderer details, completed save/load operations, screen changes and script
-  `SFT` output. Exception reports preserve original stacks across workers and
-  callbacks, with script call history on failure. The final record reports elapsed
-  time, exit code and warning/error counts. Desktop launches detect interrupted
-  sessions. Routine layout, rescaling and script progress use debug level.
+- **Diagnostics.** `platform/GameDiagnostics.pas` rotates logs at 4 MiB and
+  keeps three backups. Logs include build and renderer details, saves, loads,
+  screen changes and script `SFT` output. Errors include script call history
+  and the original stack, even for workers and callbacks.
 
 ## Mobile layout and interaction
 
-Mobile layouts reuse the original artwork and controls. The **Mobile UI** setting
-selects Automatic/Yes/No on every platform; Automatic follows the Android host.
-`GameMobileUiEnabled` controls layout independently of `GameWindowIsMobile`, so Android
-input, fullscreen behavior and native overlays remain available with either layout.
-Applying the setting reloads the interface.
+The **Mobile UI** setting changes the layout independently of touch input.
+**Automatic** enables it on Android and iOS, and on Switch in handheld mode.
+The HUD and radar scale independently of the camera zoom.
 
-- **Sizing and rebuilds.** `source/ui/GI_LayoutMetrics.pas` and `GetGameMobileUiScale`
-  share density-based fitting at the display's pixel resolution. The HUD/radar scale
-  separately from the world; camera zoom and optional pinch zoom preserve hit testing
-  and anchors. Screen rasters resize at frame boundaries, while safe UI reloads retain
-  the game, fit active dialogs and release old screens, including achievements. Captures
-  keep display resolution, with separate buffers for nested dialogs.
-- **Gesture ownership.** `platform/GameTouch.pas` and `source/ui/GI_MessageLoop.pas`
-  distinguish completed taps, dragging, scrolling and camera gestures. Taps activate
-  their original control; crossing another answer or button cannot select it. Press
-  feedback appears on touch-down, with hold-repeat for quantity/cargo controls. Focus
-  loss and modal transitions cancel presses, drags and repeats without release actions.
-- **Inspection.** `source/ui/GI_Inspection.pas`, `source/screens/fGalaxy2.pas` and
-  `source/screens/fStarMap.pas` let the first tap inspect equipment, destinations or
-  floating cargo before a second tap acts. Purchase confirmations and special targeting
-  remain intact. Tooltips keep fixed headers/footers and scroll the body;
-  `KeepMobileTooltipVisible` and `DeferMobileTooltipLeave` prevent premature dismissal
-  while reading.
-- **Defaults.** Android profiles start from bundled defaults instead of imported desktop
-  preferences. Mobile dialogue starts at the second-largest text size and quests at the
-  largest, while saved font choices remain respected.
+- **Touch controls.** Tap to inspect equipment, destinations or floating cargo.
+  Tap again to act. Drag inside a long tooltip to scroll its contents.
+  Hold a quantity button to repeat the action.
+- **Arcade.** Use the directional controls and fire weapon groups at the same time.
+- **Planetary battles.** Drag to pan. Tap a friendly unit or building to select
+  it, double-tap a robot for nearby robots, or hold and drag to select a group.
+  With robots selected, tap to move, attack or capture. Pinch to zoom, twist to
+  rotate, slide two fingers vertically to tilt or tap with two fingers to reset
+  the view. Drag the minimap to look around or hold to send a group. In direct
+  control, steer with your left thumb and hold elsewhere to aim and fire.
+- **Text.** Mobile dialogue defaults to the second-largest text size and
+  quests to the largest. Saved font choices take precedence.
 
-| Area | Behavior and source entry points |
-| --- | --- |
-| Menus, settings and dialogs | Larger menus, readable settings rows, integrated slider end buttons and fitted quantity/confirmation panels. `source/ui/GI_SettingsLayout.pas`, `source/screens/fMainForm.pas`, `source/screens/fGameMenu.pas`, `source/screens/fCount1.pas`. |
-| HUD, inventory and shops | Independently scaled bottom panel/radar, separate ship services/storage, larger paged cells and aligned hit tests during panel motion. `source/screens/fPanelMain.pas`, `source/ui/GI_ShipLayout.pas`, `source/screens/fShip2.pas`, `source/screens/fEquipmentShop.pas`. |
-| Dialogue, scanning and space | Government/station panes fit above the HUD; scanner/probe panels and action markers enlarge without changing world positions or covering inspection targets. `source/ui/GI_DialogueLayout.pas`, `source/screens/fScaner.pas`, `source/screens/fStarMap.pas`. |
-| Text quests | Content-sized choices, left-aligned prose, complete fixed-layout statistics/diagrams, optional enlarged statistics, compact toolbar and scrolling. `source/quests/TextQuestInterface.pas`, `source/quests/TextFieldClass.pas`, `source/quests/QuestArtwork.pas`. |
-| Arcade | Larger controls/results independent of the battle view, with simultaneous directional steering and weapon-group firing. `TfAB.ApplyMobileSteering` in `source/arcade/ab_MainForm.pas` and `platform/android/java/io/github/pakompom/spacerangershd/ArcadeControls.java`. |
+| Area | Layout changes | Source files |
+| --- | --- | --- |
+| Menus and dialogs | Larger controls and fitted confirmation panels | `GI_SettingsLayout.pas`, `fMainForm.pas`, `fGameMenu.pas`, `fCount1.pas` |
+| Inventory and shops | Paged items, separate ship services and storage | `fPanelMain.pas`, `GI_ShipLayout.pas`, `fShip2.pas`, `fEquipmentShop.pas` |
+| Dialogue and space | Dialogue above the HUD, larger scanner panels and action markers | `GI_DialogueLayout.pas`, `fScaner.pas`, `fStarMap.pas`, `GI_Inspection.pas` |
+| Text quests | Scrollable choices, compact toolbar and optional enlarged statistics | `TextQuestInterface.pas`, `TextFieldClass.pas`, `QuestArtwork.pas` |
+| Arcade | Larger controls and results independent of the battle view | `ab_MainForm.pas`, `ArcadeControls.java` |
 
 ## Preserved gameplay quirks and targeted corrections
 
-- **October prerelease fixes.** Script planet-list sorts release their score cells,
+- **Scripts.** Script planet-list sorts release their score cells,
   dialog-rule cleanup finalizes managed strings, and Ether calls reject unsupported
   objects and missing custom text. Script integer parsing uses digit arithmetic with
-  the same accepted inputs and wrapping behavior. The original CRC register and script
-  library stack fixes are already covered by the port's Pascal CRC and native-call backend.
+  the same accepted inputs and wrapping behavior.
 - **Custom weapon levels.** `SF_CreateCustomWeapon` explicitly keeps the low seven bits
-  of the script level, matching the October executable. This avoids depending on Delphi's
+  of the script level, matching the original executable. This avoids depending on Delphi's
   optimized subrange conversion; it is not a clamp to the usual eight equipment levels.
 - **Native correctness fixes.** Surface-loot clearing stays within its arrays while
   explicitly retaining the original eight occupancy resets that affect duplicate
@@ -264,11 +246,10 @@ Applying the setting reloads the interface.
   zero. Unsupported CenterFill visual-center queries return zero before allocating or
   changing bounds, matching the drawing path's lack of CenterFill support. Arcade
   reflection no longer passes an always-zero heading output that was unwritten with no
-  stop lines; ordinary bearing wrapping remains. Unreferenced native stack placeholders
-  in the touched routines were removed.
+  stop lines; ordinary bearing wrapping remains.
 - **Shop quotas.** `LegacyPlanetShopQuota` in `source/game/aPlanet.pas` replaces reads
   past the race table with explicit next-race/station accesses. All weapon subtypes
-  share one stock bucket, following the October prerelease correction.
+  share one stock bucket.
 - **Address-dependent item size.** `GetAverageItemSize` in `source/game/aConst.pas`
   explicitly takes the cached food trade-name pointer's low 32 bits as a signed value
   for custom weapons. Treasure hints in `source/game/aPlanet.pas` retain 32-bit
@@ -291,13 +272,9 @@ Applying the setting reloads the interface.
 
 ## Removed and restricted legacy code
 
-- Decompiler frame padding, unreferenced locals and strings, dead counters and
-  unreachable statements were removed. Integer expressions used only for byte
-  matching were simplified. RNG calls and their order, floating-point rounding
-  operations, observable getter calls, callback signatures and saved layouts remain.
-- Empty placeholder units, unused registry/Direct3D helpers, the inactive Delphi
-  exception hook and VFW import were removed. Redundant nonvirtual hooks and dead
-  statements were trimmed while retaining required overrides and RNG calls.
+- The port omits decompiler padding, unreachable code, unused Win32 helpers
+  and compiler-specific scaffolding. It preserves RNG call order, floating-point
+  rounding, observable getter calls, callback signatures and save layouts.
 - Original process-module/DLL inspection, Toolhelp/whitelist code, the disabled
   FGInt/RSA integrity snapshot and Steam leaderboard hooks were removed.
   `TGalaxy.ComputeIntegrityChecksum` in `source/game/aGalaxy.pas` still returns zero.
@@ -306,9 +283,7 @@ Applying the setting reloads the interface.
 - External script DLLs are not loaded: FPC objects do not share the original game's
   layout and VMT ABI, including on Win32. See `platform/GameScriptLibrary.pas`.
   The unused Steam wrapper and callback worker were removed; achievements remain
-  local. The original robot-engine DLL is never loaded on any target. Its callbacks,
-  settings and battle integration code remain for a future compatible engine; see
-  `source/game/Robot.pas`.
+  local.
 
 ## Optional native mods
 
@@ -324,8 +299,7 @@ Applying the setting reloads the interface.
 - **Mod selection.** The merged `ScriptLibs` configuration determines which
   compiled libraries scripts can use. Keep the corresponding mod scripts and
   data installed. Starting or loading another galaxy clears per-game hooks.
-  Disabled or unknown imports report an unavailable library. The port
-  never falls back to loading a Windows DLL.
+  Disabled or unknown imports report an unavailable library.
 - **Build switches.** All three integrations are included by default. To omit
   one, uncomment its switch in `source/mods/NativeMods.inc` or pass it with
   FPC's `-d` option. The switches are `DISABLE_UTILITY_FUNCTIONS_PACK`,

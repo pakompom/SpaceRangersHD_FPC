@@ -34,6 +34,8 @@ def main() -> None:
             args.lto,
             simulator_arch=args.simulator_arch,
             android_arch=args.android_arch,
+            windows_arch=args.windows_arch,
+            sdl_renderer=args.sdl_renderer,
         )
     except ValueError as error:
         parser.error(str(error))

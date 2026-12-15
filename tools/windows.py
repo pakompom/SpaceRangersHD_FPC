@@ -9,9 +9,10 @@ from pathlib import Path
 
 from build_support import (
     build_codecs,
-    build_jobs,
-    build_okgf,
+    build_native,
     copy_if_changed,
+    matrix_flags,
+    matrix_libraries,
     require_tool,
 )
 from targets import ROOT, BuildConfig, windows_triple
@@ -70,11 +71,9 @@ def prepare_native(config: BuildConfig, toolchain: Path, rebuild: bool) -> tuple
     # Native CMake may default to Visual Studio. Keep existing cross-build
     # generators so their configured build directories remain reusable.
     generator = ["-G", "Ninja"] if platform.system() == "Windows" else []
-    native = build_okgf(
-        config.work, config.release, *generator, *options, "-DBUILD_SHARED_LIBS=ON",
-        rebuild=rebuild, jobs=build_jobs(),
-    )
+    native = build_native(config, *generator, *options, "-DBUILD_SHARED_LIBS=ON", rebuild=rebuild)
     libraries = [native / "okgf.dll", native / "SDL2.dll", *prefix.glob("bin/*.dll")]
+    libraries.extend(path for path in matrix_libraries(config, native) if path.suffix == ".dll")
     triple = windows_triple(config.cpu)
     libraries.append(toolchain / triple / "bin/libunwind.dll")
     for library in libraries:
@@ -98,21 +97,41 @@ def build_windows(config: BuildConfig, rebuild: bool) -> Path:
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
     compile_pascal(config.work, [
         compiler, *flags, *pascal_flags(config.release, paszlib),
+        *matrix_flags(config, native),
         f"-FU{config.units}", f"-FE{config.binary_directory}",
         f"-Fl{native}", f"-Fl{prefix / 'lib'}", ROOT / "source/Rangers.dpr",
-    ], rebuild, config.artifact, tuple(config.binary_directory.glob("*.dll")))  # fmt: skip
+    ], rebuild, config.artifact, (*config.binary_directory.glob("*.dll"), *matrix_libraries(config, native)))  # fmt: skip
     readobj = require_tool(str(toolchain / "bin/llvm-readobj"))
     verify_binary(config.artifact, config.cpu, readobj)
     for library in config.binary_directory.glob("*.dll"):
         verify_binary(library, config.cpu, readobj)
+    if config.matrix:
+        verify_matrix_imports(config.artifact, readobj)
     return config.artifact
+
+
+def verify_matrix_imports(binary: Path, readobj: Path) -> None:
+    """Direct Pascal DLL imports bypass the C++ import library at link time."""
+    imports = subprocess.check_output([readobj, "--coff-imports", binary], text=True)
+    library = binary.with_name("sr_gpu.dll")
+    exports = subprocess.check_output([readobj, "--coff-exports", library], text=True)
+    symbols = set(re.findall(r"Symbol: ((?:sr_gpu|matrix)_\w+)", imports))
+    if not {"sr_gpu_open", "matrix_run"} <= symbols:
+        raise RuntimeError(f"Missing graphics or battle engine imports in {binary}")
+    missing = symbols - set(re.findall(r"Name: (\w+)", exports))
+    if missing:
+        raise RuntimeError(f"{library.name} is missing exports: {', '.join(sorted(missing))}")
 
 
 def verify_binary(binary: Path, cpu: str, readobj: Path) -> None:
     headers = subprocess.check_output([str(readobj), "--file-headers", str(binary)], text=True)
-    expected = "I386" if cpu == "i386" else "AMD64"
+    expected = {"i386": "I386", "x86_64": "AMD64", "aarch64": "ARM64"}[cpu]
     machine = re.search(r"Machine: IMAGE_FILE_MACHINE_(\w+)", headers)
-    if machine is None or machine[1] != expected:
+    # LLVM-MinGW supplies libunwind.dll as a hybrid ARM64/ARM64EC image.
+    accepted = {expected}
+    if cpu == "aarch64" and binary.suffix.lower() == ".dll":
+        accepted.add("ARM64X")
+    if machine is None or machine[1] not in accepted:
         raise RuntimeError(f"Windows dependency has the wrong CPU ({cpu} required): {binary}")
 
 

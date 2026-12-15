@@ -564,8 +564,8 @@ begin
   MemorySnapshotBuffer := TBufEC.Create;
   Galaxy.ClearIntegrityStatus;
   if (CurrentScreenId <> screenPlanetQuest)
-      and ((CurrentScreenId <> screenGovernment) or (GovernmentScreen.PendingTransition = 0))
-      and ((CurrentScreenId <> screenStarMap) or (StarMapScreen.PlanetBattleState = 0)) then
+      and ((CurrentScreenId <> screenGovernment) or not GovernmentScreen.BattlePending)
+      and ((CurrentScreenId <> screenStarMap) or not StarMapScreen.BattlePending) then
     (RegisteredScreens[CurrentScreenId] as TMessageLoopGI).OnClose;
   for I := MessageLoopStack.Count - 1 downto 0 do
   begin
@@ -674,7 +674,7 @@ begin
       Loop.RequestClose(254)
     else if Loop is TfCount2 then
       Loop.RequestClose(254)
-    else if (Loop is TfStarMap) and (StarMapScreen.PlanetBattleState <> 0) then
+    else if (Loop is TfStarMap) and StarMapScreen.BattlePending then
       ReopenScreen := False
     else if Loop is TfRating2 then
       Loop.RequestClose(1)
@@ -792,7 +792,7 @@ begin
     end
     else if Loop is TfPlanetQuest then
       ReopenScreen := False
-    else if (Loop is TfGov) and (GovernmentScreen.PendingTransition <> 0) then
+    else if (Loop is TfGov) and GovernmentScreen.BattlePending then
       ReopenScreen := False
     else if Loop is TfJump then
       JumpScreen.RestoreOrdersOnArrival := True;

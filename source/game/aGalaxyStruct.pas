@@ -271,6 +271,18 @@ type
 
   PPlanetBattleStatistics = PointerToTPlanetBattleStatistics;
 
+  TPlanetBattleRequest = record
+    MapName, StartText, SuccessText, FailureText, PlaceText: WideString;
+  end;
+
+  // MatrixGame return codes are also stored in the campaign's battle history.
+  TPlanetBattleOutcome = (pboQuit = 0, pboMenu = 1, pboDefeat = 2, pboVictory = 3, pboSurrender = 4);
+
+  TPlanetBattleResult = record
+    Outcome: TPlanetBattleOutcome;
+    Statistics: TPlanetBattleStatistics;
+  end;
+
   TGreetingCountMask = set of 0..15;
 
   {$Z1}

@@ -4,3 +4,7 @@
 [submodule "vendor/fpc"]
 	path = vendor/fpc
 	url = https://github.com/pakompom/fpc_sr.git
+[submodule "vendor/MatrixGame"]
+	path = vendor/MatrixGame
+	url = https://github.com/pakompom/MatrixGame
+	branch = refactoring

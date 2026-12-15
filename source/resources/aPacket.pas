@@ -82,10 +82,14 @@ end;
 
 procedure FinalizePackageCollection;
 begin
-  PackageCollection.CloseAllPackages;
-  PackageCollection.Clear(True);
-  PackageCollection.Free;
-  PackageCollection := nil;
+  // Video initialization can fail before the game mounts its first package.
+  if PackageCollection <> nil then
+  begin
+    PackageCollection.CloseAllPackages;
+    PackageCollection.Clear(True);
+    PackageCollection.Free;
+    PackageCollection := nil;
+  end;
   if PackageFileLock <> nil then
   begin
     PackageFileLock.Free;

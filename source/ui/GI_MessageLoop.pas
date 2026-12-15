@@ -312,7 +312,6 @@ type
     procedure DrawQueuedUpdateRects;
     procedure DrawQueuedControlRects;
     procedure FinishQueuedDraw;
-    procedure CaptureScreenshot;
     procedure RequestClose(ResultCode: Integer);
     procedure SetHelpCallback(Callback: TObjectHelpEventGI);
     function GetByName(const Name: WideString): TObjectGI;
@@ -2588,7 +2587,10 @@ begin
         DebugKeyCallback(Word(WParam));
       Stage := 34;
       if WParam = VK_F9 then
-        CaptureScreenshot;
+      begin
+        DrawQueuedUpdateRects;
+        SaveGameScreenshot(GameRenderer.CaptureScreen(True));
+      end;
       Stage := 35;
       if (WParam = Ord('M')) and IsVirtualKeyDown(VK_CONTROL) and IsVirtualKeyDown(VK_SHIFT) and IsVirtualKeyDown(VK_MENU) then
         StatusLabel.SetActive(not StatusLabel.Active);
@@ -2656,59 +2658,6 @@ begin
         AddGameExceptionContext(E, 'key=' + IntToWideString(WParam));
       AddGameExceptionContext(E, 'TMessageLoopGI.SysMessage; stage=' + IntToStr(Stage));
       raise;
-    end;
-  end;
-end;
-
-procedure TMessageLoopGI.CaptureScreenshot;
-var
-  Digits: AnsiString;
-  DigitCount: Integer;
-  Extension, BaseName, FileName: AnsiString;
-  Buffer: TGraphBufGR;
-
-  function FindFreeScreenshotName: Boolean; { Nested CaptureScreenshot helper; updates the captured filename strings. }
-  var
-    Index: Integer;
-  begin
-    Result := False;
-    Index := 0;
-    while Index < 1000 do
-    begin
-      Digits := IntToStr(Index);
-      while Length(Digits) < DigitCount do
-        Digits := '0' + Digits;
-      BaseName := 'Shot' + Digits + Extension;
-      FileName := GetGameUserDirectory + 'Screenshots' + '\' + BaseName;
-      if not SysUtils.FileExists(NativeGamePath(FileName)) then
-        Break;
-      Inc(Index);
-    end;
-    if Index < 1000 then
-      Result := True;
-  end;
-
-begin
-  CreateDir(NativeGamePath(GetGameUserDirectory + 'Screenshots'));
-  DigitCount := Length(IntToStr(999));
-  case ScreenshotFormat of
-    0: Extension := '.bmp';
-    1: Extension := '.png';
-    2: Extension := '.jpg';
-  end;
-  if FindFreeScreenshotName then
-  begin
-    DrawQueuedUpdateRects;
-    Buffer := TGraphBufGR.Create(False);
-    try
-      Buffer.LoadFromScreen(True);
-      case ScreenshotFormat of
-        0: Buffer.SaveBmp(FileName);
-        1: Buffer.SavePng(FileName);
-        2: Buffer.SaveJpeg(FileName, ScreenshotJpegQuality);
-      end;
-    finally
-      Buffer.Free;
     end;
   end;
 end;

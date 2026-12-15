@@ -8,7 +8,7 @@ from pathlib import Path
 from build_support import (
     BuildStamp,
     build_jobs,
-    build_okgf,
+    build_native,
     compile_native,
     content_state,
     link_native,
@@ -139,13 +139,11 @@ def build_switch(config: BuildConfig, rebuild: bool) -> Path:
     work, binary, units = config.work, config.binary_directory, config.units
     compiler, flags = prepare_compiler(config)
     paszlib = build_paszlib(work, compiler, flags, rebuild)
-    native = build_okgf(
-        work,
-        config.release,
+    native = build_native(
+        config,
         "-DBUILD_SHARED_LIBS=OFF",
         f"-DCMAKE_TOOLCHAIN_FILE={sdk}/cmake/Switch.cmake",
         rebuild=rebuild,
-        jobs=build_jobs(),
     )
     # NROs contain no ELF/DWARF sections for the runtime line-info reader.
     # Preserve DWARF in Rangers.elf for host-side crash symbolization instead.

@@ -68,7 +68,9 @@ procedure FitGameWindowToDesktop;
 procedure CloseGameWindow;
 // Best-effort state snapshot: unavailable SDL queries are diagnostic warnings.
 procedure LogGameVideoDiagnostics;
-function PollGameMessage(out Message: TGameMessage): Boolean;
+// A native scene can consume physical SDL input before campaign gestures
+// and key bindings. Lifecycle and platform notifications still use this pump.
+function PollGameMessage(out Message: TGameMessage; RawInput: PSDL_Event = nil): Boolean;
 function PostGameMessage(Message, WParam: Cardinal; LParam: Integer): Boolean;
 function GameWindowFocused: Boolean;
 function GameMouseInWindow: Boolean;
@@ -100,10 +102,23 @@ var
   GameTextureGeneration, GameTargetGeneration: LongInt;
   GameDisplayGeneration: LongInt = 1;
   GamePresentedFrames: QWord;
+{$IFDEF MATRIX_HOSTED}
+  GameGpuActive, GameWindowVSync: Boolean;
+  GameGpuGeneration: LongInt;
+
+procedure PrepareGameDevice;
+procedure SetGameVSync(Enabled: Boolean);
+{$ELSE}
+const
+  GameGpuActive = False;
+{$ENDIF}
 
 implementation
 
 uses
+{$IFDEF MATRIX_HOSTED}
+  GameGPU,
+{$ENDIF}
 {$IF Defined(DARWIN) and not Defined(SRHD_IOS)}
   GameCocoaCursor,
 {$ENDIF}
@@ -147,6 +162,9 @@ var
   CursorCount: Integer;
   LastTimerTick: QWord;
   LogicalWidth, LogicalHeight: Integer;
+{$IFDEF MATRIX_HOSTED}
+  UseGameGpu: Boolean;
+{$ENDIF}
   PendingEvent: TSDL_Event;
   HasPendingEvent: Boolean;
   Touch: TGameTouch;
@@ -285,6 +303,9 @@ begin
   // names. Normalize before selecting mobile sizing and keyboard behavior.
   Driver := LowerCase(string(SDL_GetCurrentVideoDriver));
   LogGameVideo('SDL video driver=' + Driver);
+{$IFDEF MATRIX_HOSTED}
+  UseGameGpu := (Driver <> 'dummy') and not SameText(string(SDL_GetHint('SRHD_RENDERER')), 'sdl');
+{$ENDIF}
   DesktopMouseAvailable := (Driver = 'cocoa') or (Driver = 'windows') or (Driver = 'x11');
   BrowserWindow := Driver = 'emscripten';
   MobileWindow := (Driver = 'android') or (Driver = 'uikit');
@@ -570,6 +591,33 @@ begin
   end;
 end;
 
+{$IFDEF MATRIX_HOSTED}
+procedure SetGameVSync(Enabled: Boolean);
+begin
+  GameWindowVSync := Enabled;
+  if GameGpuActive and (GameGpuGeneration = GameTextureGeneration) and (GpuVSync(Ord(Enabled)) < 0) then
+    LogGameMessage(gllWarning, 'video', 'Cannot set graphics swap interval: ' + GameSDLErrorMessage);
+end;
+
+procedure PrepareGameDevice;
+var
+  Generation: LongInt;
+begin
+  // An event can arrive while the driver is restoring the device. Stamp
+  // resources with the generation actually restored, leaving later events pending.
+  Generation := GameTextureGeneration;
+  if GameGpuActive and (GameGpuGeneration <> Generation) then
+  begin
+    // A failed native reset closes the device.
+    GameGpuActive := False;
+    CheckGameSDL(GpuReset, 'Restoring game graphics');
+    GameGpuGeneration := Generation;
+    GameGpuActive := True;
+    SetGameVSync(GameWindowVSync);
+  end;
+end;
+{$ENDIF}
+
 procedure LogGameVideoDiagnostics;
 var
   RendererInfo: TSDL_RendererInfo;
@@ -578,28 +626,38 @@ var
   RendererSize, Description: UnicodeString;
   ModeFlags: Cardinal;
 begin
-  if SDL_GetRendererInfo(GameSDLRenderer, RendererInfo) < 0 then
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
   begin
-    LogGameMessage(gllWarning, 'video', 'SDL_GetRendererInfo: ' + GameSDLErrorMessage);
-    LastVideoLog.RendererDescription := '';
-  end
-  else
-  begin
-    Description :=
-        'Renderer: name='
-            + UTF8Decode(UTF8String(RendererInfo.Name))
-            + ' flags=$'
-            + IntToHex(RendererInfo.Flags, 8)
-            + ' maximum-texture='
-            + IntToStr(RendererInfo.MaxTextureWidth)
-            + 'x'
-            + IntToStr(RendererInfo.MaxTextureHeight);
-    if (LastVideoLog.Renderer <> GameSDLRenderer)
-        or (LastVideoLog.TextureGeneration <> GameTextureGeneration)
-        or (LastVideoLog.RendererDescription <> Description) then
+    Description := 'Renderer: Sokol ' + UTF8Decode(UTF8String(GpuBackend)) + ' maximum-texture=' + IntToStr(GpuLimit);
+    if (LastVideoLog.TextureGeneration <> GameTextureGeneration) or (LastVideoLog.RendererDescription <> Description) then
       LogGameVideo(Description);
     LastVideoLog.RendererDescription := Description;
-  end;
+  end
+  else
+{$ENDIF}
+    if SDL_GetRendererInfo(GameSDLRenderer, RendererInfo) < 0 then
+    begin
+      LogGameMessage(gllWarning, 'video', 'SDL_GetRendererInfo: ' + GameSDLErrorMessage);
+      LastVideoLog.RendererDescription := '';
+    end
+    else
+    begin
+      Description :=
+          'Renderer: name='
+              + UTF8Decode(UTF8String(RendererInfo.Name))
+              + ' flags=$'
+              + IntToHex(RendererInfo.Flags, 8)
+              + ' maximum-texture='
+              + IntToStr(RendererInfo.MaxTextureWidth)
+              + 'x'
+              + IntToStr(RendererInfo.MaxTextureHeight);
+      if (LastVideoLog.Renderer <> GameSDLRenderer)
+          or (LastVideoLog.TextureGeneration <> GameTextureGeneration)
+          or (LastVideoLog.RendererDescription <> Description) then
+        LogGameVideo(Description);
+      LastVideoLog.RendererDescription := Description;
+    end;
   LastVideoLog.Renderer := GameSDLRenderer;
   LastVideoLog.TextureGeneration := GameTextureGeneration;
   if GameSDLWindow = nil then
@@ -615,13 +673,18 @@ begin
   Metrics := Default(TGameDisplayMetrics);
   SDL_GetWindowSize(GameSDLWindow, Metrics.WindowSize.X, Metrics.WindowSize.Y);
   SDL_GetWindowSizeInPixels(GameSDLWindow, Metrics.OutputSize.X, Metrics.OutputSize.Y);
-  if SDL_GetRendererOutputSize(GameSDLRenderer, OutputWidth, OutputHeight) < 0 then
-  begin
-    LogGameMessage(gllWarning, 'video', 'SDL_GetRendererOutputSize: ' + GameSDLErrorMessage);
-    RendererSize := 'unavailable';
-  end
+{$IFDEF MATRIX_HOSTED}
+  if GameGpuActive then
+    RendererSize := IntToStr(Metrics.OutputSize.X) + 'x' + IntToStr(Metrics.OutputSize.Y) + ' pixels'
   else
-    RendererSize := IntToStr(OutputWidth) + 'x' + IntToStr(OutputHeight) + ' pixels';
+{$ENDIF}
+    if SDL_GetRendererOutputSize(GameSDLRenderer, OutputWidth, OutputHeight) < 0 then
+    begin
+      LogGameMessage(gllWarning, 'video', 'SDL_GetRendererOutputSize: ' + GameSDLErrorMessage);
+      RendererSize := 'unavailable';
+    end
+    else
+      RendererSize := IntToStr(OutputWidth) + 'x' + IntToStr(OutputHeight) + ' pixels';
   ModeFlags := SDL_GetWindowFlags(GameSDLWindow) and DiagnosticWindowModeFlags;
   Description :=
       Format(
@@ -724,14 +787,105 @@ begin
   end;
 end;
 
+procedure CreateVideoSurface(Windowed, VSync: Boolean);
+var
+  Flags: Cardinal;
+  Size: TPoint;
+  ErrorText: UnicodeString;
+
+  function CreateWindow(Options: Cardinal): PSDL_Window;
+  begin
+    LogGameVideo(Format('SDL_CreateWindow(size=%dx%d points, flags=$%s)', [Size.X, Size.Y, IntToHex(Options, 8)]));
+    Result := SDL_CreateWindow('Rangers', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, Size.X, Size.Y, Options);
+  end;
+
+begin
+  Size := Types.Point(LogicalWidth, LogicalHeight);
+{$IFDEF SWITCH}
+  Size := GetGameDisplayMetrics.OutputSize;
+{$ENDIF}
+  Flags := SDL_WINDOW_ALLOW_HIGHDPI;
+  if BrowserWindow or FullscreenOnlyWindow then
+    Flags := Flags or SDL_WINDOW_RESIZABLE
+  else
+    Flags := Flags or SDL_WINDOW_HIDDEN;
+{$IFDEF MATRIX_HOSTED}
+  if UseGameGpu then
+  begin
+    GameSDLWindow := CreateWindow(Flags or Cardinal(GpuWindowFlags));
+    if (GameSDLWindow <> nil) and (GpuOpen(GameSDLWindow, Ord(VSync)) = 0) then
+    begin
+      GameGpuActive := True;
+      InterlockedIncrement(GameTargetGeneration);
+      GameGpuGeneration := InterlockedIncrement(GameTextureGeneration);
+      GameWindowVSync := VSync;
+      Exit;
+    end;
+    LogGameMessage(gllWarning, 'video', 'Shared graphics device unavailable, falling back to SDL: ' + GameSDLErrorMessage);
+    if GameSDLWindow <> nil then
+      SDL_DestroyWindow(GameSDLWindow);
+    GameSDLWindow := nil;
+    UseGameGpu := False;
+  end;
+{$ENDIF}
+  GameSDLWindow := CreateWindow(Flags);
+  if GameSDLWindow = nil then
+    RaiseGameSDLError(Format('SDL_CreateWindow(%dx%d points, flags=$%s)', [Size.X, Size.Y, IntToHex(Flags, 8)]));
+  if Windowed then
+    FitGameWindowToDesktop;
+  Flags := SDL_RENDERER_ACCELERATED or SDL_RENDERER_TARGETTEXTURE;
+  if VSync then
+    Flags := Flags or SDL_RENDERER_PRESENTVSYNC;
+  LogGameVideo(Format('SDL_CreateRenderer(accelerated, target textures, vsync=%s)', [BoolToStr(VSync, True)]));
+  GameSDLRenderer := SDL_CreateRenderer(GameSDLWindow, -1, Flags);
+  ErrorText := '';
+  if GameSDLRenderer = nil then
+  begin
+    ErrorText := GameSDLErrorMessage;
+    LogGameMessage(gllWarning, 'video', 'Accelerated renderer unavailable; trying software renderer: ' + ErrorText);
+    LogGameVideo('SDL_CreateRenderer(software, target textures)');
+    GameSDLRenderer := SDL_CreateRenderer(GameSDLWindow, -1, SDL_RENDERER_SOFTWARE or SDL_RENDERER_TARGETTEXTURE);
+  end;
+  if GameSDLRenderer = nil then
+    RaiseGameSDLError('SDL_CreateRenderer(software, target textures); accelerated attempt: ' + ErrorText + '; software attempt');
+end;
+
+procedure ConfigureSDLRenderer(Width, Height, TargetGeneration: Integer; VSync: Boolean);
+var
+  PreviousTarget: PSDL_Texture;
+begin
+  // Native raster drawing uses our explicit integer viewport for both input
+  // and presentation, avoiding SDL's separate floor-rounded viewport.
+  PreviousTarget := SDL_GetRenderTarget(GameSDLRenderer);
+  if TargetGeneration <> GameTargetGeneration then
+    PreviousTarget := nil;
+  CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, nil), 'SDL_SetRenderTarget(window)');
+  try
+    if GameWindowUsesNativeRaster then
+      CheckGameSDL(SDL_RenderSetLogicalSize(GameSDLRenderer, 0, 0), 'SDL_RenderSetLogicalSize(0, 0)')
+    else
+      CheckGameSDL(SDL_RenderSetLogicalSize(GameSDLRenderer, Width, Height), Format('SDL_RenderSetLogicalSize(%d, %d)', [Width, Height]));
+  except
+    // A restoration error is secondary; preserve the configuration failure.
+    try
+      CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, PreviousTarget), 'SDL_SetRenderTarget(restore after configuration failure)');
+    except
+      if GameExceptionPreventsRecovery(ExceptObject) then
+        VideoFaulted := True;
+      LogCurrentGameException('video', 'Secondary failure restoring renderer target');
+    end;
+    raise;
+  end;
+  CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, PreviousTarget), 'SDL_SetRenderTarget(restore)');
+  CheckGameSDL(SDL_RenderSetVSync(GameSDLRenderer, Ord(VSync)), 'SDL_RenderSetVSync(' + IntToStr(Ord(VSync)) + ')');
+end;
+
 procedure OpenGameWindow(Width, Height: Integer; Windowed, VSync: Boolean);
 var
   Flags: Cardinal;
-  PreviousTarget: PSDL_Texture;
   TargetGeneration: LongInt;
   Created: Boolean;
-  WindowSize: TPoint;
-  ErrorText, Configuration: UnicodeString;
+  Configuration: UnicodeString;
   CurrentModeFlags: Cardinal;
 begin
   if VideoFaulted then
@@ -758,42 +912,13 @@ begin
     TargetGeneration := GameTargetGeneration;
     LogicalWidth := Width;
     LogicalHeight := Height;
-    if (GameSDLWindow <> nil) and (GameSDLRenderer = nil) then
+    if (GameSDLWindow <> nil) and (GameSDLRenderer = nil) and not GameGpuActive then
       CloseGameWindow;
     Created := GameSDLWindow = nil;
     if Created then
     begin
       try
-        WindowSize := Types.Point(Width, Height);
-{$IFDEF SWITCH}
-        WindowSize := GetGameDisplayMetrics.OutputSize;
-{$ENDIF}
-        Flags := SDL_WINDOW_ALLOW_HIGHDPI;
-        if BrowserWindow or FullscreenOnlyWindow then
-          Flags := Flags or SDL_WINDOW_RESIZABLE
-        else
-          Flags := Flags or SDL_WINDOW_HIDDEN;
-        LogGameVideo(Format('SDL_CreateWindow(size=%dx%d points, flags=$%s)', [WindowSize.X, WindowSize.Y, IntToHex(Flags, 8)]));
-        GameSDLWindow := SDL_CreateWindow('Rangers', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WindowSize.X, WindowSize.Y, Flags);
-        if GameSDLWindow = nil then
-          RaiseGameSDLError(Format('SDL_CreateWindow(%dx%d points, flags=$%s)', [WindowSize.X, WindowSize.Y, IntToHex(Flags, 8)]));
-        if Windowed then
-          FitGameWindowToDesktop;
-        Flags := SDL_RENDERER_ACCELERATED or SDL_RENDERER_TARGETTEXTURE;
-        if VSync then
-          Flags := Flags or SDL_RENDERER_PRESENTVSYNC;
-        LogGameVideo(Format('SDL_CreateRenderer(accelerated, target textures, vsync=%s)', [BoolToStr(VSync, True)]));
-        GameSDLRenderer := SDL_CreateRenderer(GameSDLWindow, -1, Flags);
-        ErrorText := '';
-        if GameSDLRenderer = nil then
-        begin
-          ErrorText := GameSDLErrorMessage;
-          LogGameMessage(gllWarning, 'video', 'Accelerated renderer unavailable; trying software renderer: ' + ErrorText);
-          LogGameVideo('SDL_CreateRenderer(software, target textures)');
-          GameSDLRenderer := SDL_CreateRenderer(GameSDLWindow, -1, SDL_RENDERER_SOFTWARE or SDL_RENDERER_TARGETTEXTURE);
-        end;
-        if GameSDLRenderer = nil then
-          RaiseGameSDLError('SDL_CreateRenderer(software, target textures); accelerated attempt: ' + ErrorText + '; software attempt');
+        CreateVideoSurface(Windowed, VSync);
 {$IFDEF SWITCH}
         // Switch SDL suppresses touch/mouse polling while text input is active.
         // The right-stick button opens the software keyboard explicitly.
@@ -840,30 +965,16 @@ begin
     // Browser and mobile surfaces keep their host-controlled dimensions.
     if Windowed then
       FitGameWindowToDesktop;
-    // Native raster drawing uses our explicit integer viewport for both input
-    // and presentation, avoiding SDL's separate floor-rounded viewport.
-    PreviousTarget := SDL_GetRenderTarget(GameSDLRenderer);
-    if TargetGeneration <> GameTargetGeneration then
-      PreviousTarget := nil;
-    CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, nil), 'SDL_SetRenderTarget(window)');
-    try
-      if GameWindowUsesNativeRaster then
-        CheckGameSDL(SDL_RenderSetLogicalSize(GameSDLRenderer, 0, 0), 'SDL_RenderSetLogicalSize(0, 0)')
-      else
-        CheckGameSDL(SDL_RenderSetLogicalSize(GameSDLRenderer, Width, Height), Format('SDL_RenderSetLogicalSize(%d, %d)', [Width, Height]));
-    except
-      // A restoration error is secondary; preserve the configuration failure.
-      try
-        CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, PreviousTarget), 'SDL_SetRenderTarget(restore after configuration failure)');
-      except
-        if GameExceptionPreventsRecovery(ExceptObject) then
-          VideoFaulted := True;
-        LogCurrentGameException('video', 'Secondary failure restoring renderer target');
-      end;
-      raise;
-    end;
-    CheckGameSDL(SDL_SetRenderTarget(GameSDLRenderer, PreviousTarget), 'SDL_SetRenderTarget(restore)');
-    CheckGameSDL(SDL_RenderSetVSync(GameSDLRenderer, Ord(VSync)), 'SDL_RenderSetVSync(' + IntToStr(Ord(VSync)) + ')');
+{$IFDEF MATRIX_HOSTED}
+    if GameGpuActive then
+    begin
+      PrepareGameDevice;
+      if not Created then
+        SetGameVSync(VSync);
+    end
+    else
+{$ENDIF}
+      ConfigureSDLRenderer(Width, Height, TargetGeneration, VSync);
     SDL_ShowCursor(Ord(CursorCount >= 0));
     if Created then
     begin
@@ -874,9 +985,16 @@ begin
       // Wayland maps the window only after a buffer is presented. The game waits
       // for real focus before drawing its loading screen, so supply the first
       // buffer here to avoid waiting for focus on an invisible surface.
-      CheckGameSDL(SDL_SetRenderDrawColor(GameSDLRenderer, 0, 0, 0, 255), 'SDL_SetRenderDrawColor');
-      CheckGameSDL(SDL_RenderClear(GameSDLRenderer), 'SDL_RenderClear');
-      SDL_RenderPresent(GameSDLRenderer);
+{$IFDEF MATRIX_HOSTED}
+      if GameGpuActive then
+        CheckGameSDL(GpuBlank, 'Presenting initial game frame')
+      else
+{$ENDIF}
+      begin
+        CheckGameSDL(SDL_SetRenderDrawColor(GameSDLRenderer, 0, 0, 0, 255), 'SDL_SetRenderDrawColor');
+        CheckGameSDL(SDL_RenderClear(GameSDLRenderer), 'SDL_RenderClear');
+        SDL_RenderPresent(GameSDLRenderer);
+      end;
     end;
     LogGameVideoDiagnostics;
     LastVideoLog.Configuration := Configuration;
@@ -915,6 +1033,13 @@ begin
       Exit;
     if Window <> nil then
       SDL_StopTextInput;
+{$IFDEF MATRIX_HOSTED}
+    if GameGpuActive then
+    begin
+      GameGpuActive := False;
+      GpuClose;
+    end;
+{$ENDIF}
     if Renderer <> nil then
       SDL_DestroyRenderer(Renderer);
     if Window <> nil then
@@ -960,6 +1085,7 @@ begin
     39: Result := Ord('0');
     98: Result := 96;
     57: Result := 20;
+    70: Result := 44;
     72: Result := 19;
     45: Result := 189;
     46: Result := 187;
@@ -1013,22 +1139,33 @@ begin
   OffsetY := Trunc((Height - LogicalHeight * Scale) / 2);
 end;
 
+// SDL_RenderSetLogicalSize transforms queued input only on the SDL path.
+function UsesExplicitCoordinates: Boolean; inline;
+begin
+  Result := GameGpuActive or GameWindowUsesNativeRaster;
+end;
+
+function InputPresentation: TGamePresentation;
+begin
+  Result := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight);
+end;
+
 function WindowPoint(X, Y: Integer): TPoint;
 var
   Scale: Double;
   OffsetX, OffsetY: Integer;
   Presentation: TGamePresentation;
 begin
-  if GameWindowUsesNativeRaster then
+  if UsesExplicitCoordinates then
   begin
-    Presentation := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight);
+    Presentation := InputPresentation;
     Exit(Presentation.WindowToLogical(X, Y));
   end;
   WindowTransform(Scale, OffsetX, OffsetY);
   Result := Types.Point(Floor((X - OffsetX) / Scale), Floor((Y - OffsetY) / Scale));
 end;
 
-function PollGameMessage(out Message: TGameMessage): Boolean;
+function PollGameMessage(out Message: TGameMessage; RawInput: PSDL_Event): Boolean;
 var
   Event: TSDL_Event;
   Step, X, Y, OffsetX, OffsetY: Integer;
@@ -1087,7 +1224,7 @@ begin
       Message.WParam := PendingActivation;
       Exit;
     end;
-    if (Touch <> nil) and Touch.Poll(Message) then
+    if (RawInput = nil) and (Touch <> nil) and Touch.Poll(Message) then
     begin
       TouchMouseActive := True;
       TouchMouse := Types.Point(SmallInt(Message.LParam), SmallInt(Message.LParam shr 16));
@@ -1198,6 +1335,24 @@ begin
       Message.LParam := Integer(PtrInt(Event.User.Data2));
       Exit;
     end;
+    if RawInput <> nil then
+      case Event.Kind of
+        SDL_KEYDOWN, SDL_KEYUP, SDL_MOUSEMOTION..SDL_MOUSEWHEEL, SDL_FINGERDOWN..SDL_FINGERMOTION:
+        begin
+          if AppInBackground then
+            Continue;
+          RawInput^ := Event;
+          Message.Message := WM_GAME_RAW_INPUT;
+          Exit;
+        end;
+        SDL_WINDOWEVENT:
+          if Event.Window.Event in [10, 11] then
+          begin
+            RawInput^ := Event;
+            Message.Message := WM_GAME_RAW_INPUT;
+            Exit;
+          end;
+      end;
     case Event.Kind of
       SDL_APP_WILLENTERBACKGROUND, SDL_APP_DIDENTERBACKGROUND:
       begin
@@ -1212,13 +1367,20 @@ begin
       SDL_APP_DIDENTERFOREGROUND:
       begin
         AppInBackground := False;
-        RefreshGameCursor;
+        if RawInput = nil then
+          RefreshGameCursor;
         Message.Message := WM_ACTIVATEAPP;
         Message.WParam := 1;
         Exit;
       end;
       SDL_RENDER_TARGETS_RESET, SDL_RENDER_DEVICE_RESET:
       begin
+{$IFDEF MATRIX_HOSTED}
+        // Android and WebGL post this after restoring the context. Retire
+        // old handles now, even if a close arrives before the next frame.
+        if Event.Kind = SDL_RENDER_DEVICE_RESET then
+          PrepareGameDevice;
+{$ENDIF}
         Message.Message := WM_GAME_RENDER_RESET;
         Exit;
       end;
@@ -1252,7 +1414,7 @@ begin
               PendingActivation := 0;
               Exit;
             end;
-            if Event.Window.Event = 12 then
+            if (Event.Window.Event = 12) and (RawInput = nil) then
               RefreshGameCursor;
             Message.Message := WM_ACTIVATEAPP;
             Message.WParam := Ord(Event.Window.Event = 12);
@@ -1301,7 +1463,7 @@ begin
         Message.Message := WM_MOUSEMOVE;
         Message.WParam := MouseKeys(CombinedMouseState(Event.Motion.State));
         Point := Types.Point(Event.Motion.X, Event.Motion.Y);
-        if GameWindowUsesNativeRaster then
+        if UsesExplicitCoordinates then
           Point := WindowPoint(Point.X, Point.Y);
         Message.LParam := PackGamePoint(Point.X, Point.Y);
         Exit;
@@ -1325,7 +1487,7 @@ begin
           Inc(Message.Message, 2);
         Message.WParam := MouseKeys(GameMouseState(nil, nil));
         Point := Types.Point(Event.Button.X, Event.Button.Y);
-        if GameWindowUsesNativeRaster then
+        if UsesExplicitCoordinates then
           Point := WindowPoint(Point.X, Point.Y);
         Message.LParam := PackGamePoint(Point.X, Point.Y);
         Exit;
@@ -1342,7 +1504,7 @@ begin
         WheelMessage.Message := WM_MOUSEWHEEL;
         WheelMessage.WParam := MouseKeys(GameMouseState(@X, @Y));
         Point := Types.Point(Event.Wheel.MouseX, Event.Wheel.MouseY);
-        if GameWindowUsesNativeRaster then
+        if UsesExplicitCoordinates then
           Point := WindowPoint(Point.X, Point.Y);
         WheelMessage.LParam := PackGamePoint(Point.X, Point.Y);
       end;
@@ -1359,12 +1521,12 @@ begin
           Phase := tpDown
         else if Event.Kind = SDL_FINGERUP then
           Phase := tpUp;
-        if GameWindowUsesNativeRaster then
+        if UsesExplicitCoordinates then
         begin
           // With SDL's logical-size transform disabled, fingers are normalized
           // to the complete output. Use exactly the integer destination used by
           // presentation, including any intentional aspect-ratio letterbox.
-          Presentation := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight);
+          Presentation := InputPresentation;
           Presentation.OutputToLogical(
               Event.Finger.X * Presentation.Metrics.OutputSize.X,
               Event.Finger.Y * Presentation.Metrics.OutputSize.Y,
@@ -1376,6 +1538,7 @@ begin
         else
         begin
           // Desktop SDL still transforms normalized fingers into logical space.
+          Presentation.LogicalSize := Types.Point(LogicalWidth, LogicalHeight);
           FingerX := Event.Finger.X * LogicalWidth;
           FingerY := Event.Finger.Y * LogicalHeight;
           WindowTransform(Scale, OffsetX, OffsetY);
@@ -1384,9 +1547,10 @@ begin
         // their move/up events so dragging out of the view still releases it.
         // SDL clamps desktop/browser letterbox contacts to the normalized edge;
         // their original position is lost. Do not turn those into edge clicks.
-        if (Phase = tpDown) and not GameWindowUsesNativeRaster and ((FingerX <= 0) or (FingerY <= 0)) then
+        if (Phase = tpDown) and not UsesExplicitCoordinates and ((FingerX <= 0) or (FingerY <= 0)) then
           Continue;
-        if (Phase = tpDown) and ((FingerX < 0) or (FingerX >= LogicalWidth) or (FingerY < 0) or (FingerY >= LogicalHeight)) then
+        if (Phase = tpDown)
+            and ((FingerX < 0) or (FingerX >= Presentation.LogicalSize.X) or (FingerY < 0) or (FingerY >= Presentation.LogicalSize.Y)) then
           Continue;
         PointerCursorActive := False;
 {$IFDEF SWITCH}
@@ -1512,7 +1676,7 @@ begin
   end
   else
     GameMouseState(@X, @Y);
-  if GameSDLRenderer = nil then
+  if (GameSDLRenderer = nil) and not GameGpuActive then
   begin
     Point := Types.Point(X, Y);
     Exit;
@@ -1529,7 +1693,8 @@ function GamePointerAllowsEdgeScroll: Boolean;
 begin
   // Android uses explicit panning, including when a mouse is connected.
   // Elsewhere, a released finger must not act as a parked desktop cursor.
-  Result := not GameWindowIsMobile and GamePointerCursorVisible and not TouchMouseActive;
+  // A newly focused canvas reports (0, 0) until its first mouse event.
+  Result := not GameWindowIsMobile and GamePointerCursorVisible and not TouchMouseActive and (not BrowserWindow or PointerCursorActive);
 end;
 
 procedure WarpGameMouse(X, Y: Integer);
@@ -1544,11 +1709,11 @@ begin
     TouchMouse := Types.Point(X, Y);
     Exit;
   end;
-  if GameSDLRenderer = nil then
+  if (GameSDLRenderer = nil) and not GameGpuActive then
     Exit;
-  if GameWindowUsesNativeRaster then
+  if UsesExplicitCoordinates then
   begin
-    Presentation := CalculateGamePresentation(GetGameDisplayMetrics, LogicalWidth, LogicalHeight);
+    Presentation := InputPresentation;
     Point := Presentation.LogicalToWindow(X, Y);
     SDL_WarpMouseInWindow(GameSDLWindow, Point.X, Point.Y);
     Exit;

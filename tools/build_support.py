@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
-from targets import ROOT
+from targets import ROOT, BuildConfig
 
 DEPENDENCY_SOURCES = {
     "zlib": (
@@ -470,17 +470,16 @@ def build_codecs(work: Path, options: list[str], rebuild: bool, *, windows: bool
                 run_step(directory, "install", ["cmake", "--install", build])
 
 
-def build_okgf(
-    work: Path,
-    release: bool,
+def build_native(
+    config: BuildConfig,
     *options: str,
     rebuild: bool = False,
-    wasm: bool = False,
-    jobs: int | None = None,
 ) -> Path:
+    work = config.work
+    wasm = config.target == "wasm"
     directory = work / "native"
     # Browser native dependencies use -O2 in both game profiles.
-    configuration = "Release" if release or wasm else "RelWithDebInfo"
+    configuration = "Release" if config.release or wasm else "RelWithDebInfo"
     # Platform options may supply their own release flags (Android retains symbols).
     release_flags = (
         []
@@ -490,19 +489,51 @@ def build_okgf(
     compiler_changed = configure_native(work, directory, [
         *(["emcmake"] if wasm else []),
         "cmake", "-S", ROOT / "native", "-B", directory, f"-DCMAKE_BUILD_TYPE={configuration}",
+        "-DRANGERS_MATRIX=" + ("ON" if config.matrix else "OFF"),
+        *([f"-DMATRIXGAME_ROOT={config.matrix_root.as_posix()}"] if config.matrix else []),
         *release_flags,
         *options,
     ])  # fmt: skip
     run_step(
         work,
-        "okgf",
+        "native",
         [
             "cmake",
             "--build",
             directory,
             "--parallel",
-            *([str(jobs)] if jobs is not None else []),
+            str(build_jobs()),
             *(["--clean-first"] if rebuild or compiler_changed else []),
         ],
     )
     return directory
+
+
+def matrix_libraries(config: BuildConfig, native: Path) -> tuple[Path, ...]:
+    """Files that change the final program link or must ship alongside it."""
+    if not config.matrix:
+        return ()
+    if config.target in ("win32", "win64"):
+        return (native / "sr_gpu.dll",)
+    if config.target in ("linux", "android"):
+        return (native / "libsr_gpu.so",)
+    return (native / "libMatrixHosted.a", native / "libsr_gpu.a")
+
+
+def matrix_flags(config: BuildConfig, native: Path) -> list[str]:
+    if not config.matrix:
+        return []
+    flags = ["-dMATRIX_HOSTED"]
+    if config.target in ("wasm", "win32", "win64"):
+        # Emscripten performs the final link. Windows imports sr_gpu.dll
+        # directly in both the native and LLVM Pascal backends.
+        return flags
+    if config.target in ("linux", "android"):
+        return [*flags, "-k-lsr_gpu"]
+    flags.extend(f'-k"{library}"' for library in matrix_libraries(config, native))
+    flags.append("-k-lc++")
+    if config.target == "macos":
+        flags.extend(["-k-lpng", "-k-ljpeg", "-k-lz", "-k-lobjc"])
+        for framework in ("Foundation", "QuartzCore", "Metal"):
+            flags.extend(("-k-framework", f"-k{framework}"))
+    return flags

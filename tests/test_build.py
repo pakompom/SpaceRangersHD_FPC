@@ -583,6 +583,16 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertEqual(config.work, Path(f"/project/.local/{target}-{cpu}/release-lto"))
                 self.assertEqual(config.artifact.name, "Rangers.exe")
 
+    def test_windows_arm64_uses_separate_native_profile(self):
+        config = BuildConfig("win64", windows_arch="arm64", root=Path("/project"))
+        self.assertEqual(config.cpu, "aarch64")
+        self.assertEqual(config.work, Path("/project/.local/win64-aarch64/debug"))
+        with self.assertRaisesRegex(ValueError, "omit --lto"):
+            BuildConfig("win64", windows_arch="arm64", lto=True)
+        for target in ("win32", "linux"):
+            with self.assertRaisesRegex(ValueError, "--windows-arch"):
+                BuildConfig(target, windows_arch="arm64")
+
     def test_existing_output_layout_for_all_profiles(self):
         root = Path("/project")
         directories = {
@@ -646,7 +656,11 @@ class CompilerSourceTests(BuildFixture):
 
 class WindowsToolchainFixture(BuildFixture):
     temporary_prefix = "srhd-build-"
-    triples = (("i386", "i686-w64-mingw32"), ("x86_64", "x86_64-w64-mingw32"))
+    triples = (
+        ("i386", "i686-w64-mingw32"),
+        ("x86_64", "x86_64-w64-mingw32"),
+        ("aarch64", "aarch64-w64-mingw32"),
+    )
 
     def setUp(self):
         super().setUp()
@@ -661,6 +675,14 @@ class WindowsToolchainFixture(BuildFixture):
 
 
 class WindowsBuildTests(WindowsToolchainFixture):
+    def test_arm64_can_link_hybrid_sdk_dll_but_requires_native_executable(self):
+        headers = "Machine: IMAGE_FILE_MACHINE_ARM64X (0xA64E)"
+        with patch("windows.subprocess.check_output", return_value=headers):
+            windows.verify_binary(Path("libunwind.dll"), "aarch64", Path("llvm-readobj"))
+            for name, cpu in (("Rangers.exe", "aarch64"), ("libunwind.dll", "i386")):
+                with self.assertRaisesRegex(RuntimeError, "wrong CPU"):
+                    windows.verify_binary(Path(name), cpu, Path("llvm-readobj"))
+
     def test_win32_native_faults_have_unwind_tables(self):
         with patch.dict(os.environ, {"CFLAGS": "-g"}):
             options = windows.cmake_options(BuildConfig("win32"), self.sdk, self.work)
@@ -676,7 +698,8 @@ class WindowsBuildTests(WindowsToolchainFixture):
                 driver = self.bin / f"{triple}-clang"
                 driver.unlink()
                 driver.symlink_to(self.sdk_clang)
-                options = windows.cmake_options(BuildConfig(target), self.sdk, self.work)
+                config = BuildConfig(target, windows_arch="arm64" if cpu == "aarch64" else None)
+                options = windows.cmake_options(config, self.sdk, self.work)
                 self.assertIn(f"-DCMAKE_C_COMPILER={driver.as_posix()}", options)
 
 
@@ -729,8 +752,10 @@ class WindowsCompilerTests(WindowsToolchainFixture):
         if name == "compiler":
             unwind = work / "source/compiler/libunwind.dll"
             self.unwind_at_bootstrap.append(unwind.read_text() if unwind.exists() else None)
-            executable = "ppcross386.exe" if work.name.startswith("i386-") else "ppcx64.exe"
-            make_tool(work / "source/compiler" / executable, "compiled LLVM backend")
+            executable = {"i386": "ppcross386.exe", "aarch64": "ppcrossa64.exe"}.get(
+                work.name.split("-")[0], "ppcx64.exe"
+            )
+            make_tool(work / "source/compiler" / executable, "compiled backend")
         else:
             units = work / "src/rtl/units" / work.parent.name
             (units / "classes.ppu").write_text("compiled RTL")
@@ -740,6 +765,20 @@ class WindowsCompilerTests(WindowsToolchainFixture):
 
     def prepare(self, target="win64"):
         return compiler.prepare_compiler(BuildConfig(target, root=self.root), self.bin)
+
+    def test_arm64_uses_native_pascal_and_pe_linker(self):
+        config = BuildConfig("win64", windows_arch="arm64", root=self.root)
+        executable, flags = compiler.prepare_compiler(config, self.bin)
+        self.assertEqual(executable.name, "ppcrossa64.exe")
+        self.assertIn("-Twin64", flags)
+        self.llvm.assert_not_called()
+        for name in ("compiler", "runtime"):
+            command = " ".join(self.commands[name][0])
+            self.assertIn("CPU_TARGET=aarch64", command)
+            self.assertIn("OS_TARGET=win64", command)
+            for option in ("LLVM=1", "-Aclang-llvm", "-XLL"):
+                self.assertNotIn(option, command)
+                self.assertNotIn(option, flags)
 
     def test_parallelism_is_applied_without_rebuilding(self):
         with patch.object(compiler, "build_jobs", return_value=6):

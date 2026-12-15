@@ -25,7 +25,7 @@ public final class GameActivity extends SDLActivity {
     private static native void nativeDensityChanged(int densityDpi);
     static native void nativeArcadeInput(int controls, int axes, int buttons);
     private final HashSet<Integer> heldKeys = new HashSet<>();
-    private boolean right, hover;
+    private boolean right, hover, toolsHidden, toolsExpanded;
     private LinearLayout panel, tools;
     private Context textContext;
     private GameFiles files;
@@ -37,6 +37,16 @@ public final class GameActivity extends SDLActivity {
         runOnUiThread(() -> {
             if (arcadeControls != null)
                 arcadeControls.setControls(controls);
+        });
+    }
+
+    public void setToolsHidden(int hidden) {
+        runOnUiThread(() -> {
+            toolsHidden = hidden != 0;
+            if (toolsHidden)
+                releaseControls();
+            if (tools != null)
+                tools.setVisibility(toolsHidden ? View.GONE : View.VISIBLE);
         });
     }
 
@@ -156,6 +166,7 @@ public final class GameActivity extends SDLActivity {
     private void createTools() {
         tools = new LinearLayout(textContext);
         tools.setOrientation(LinearLayout.VERTICAL);
+        tools.setVisibility(toolsHidden ? View.GONE : View.VISIBLE);
         RelativeLayout.LayoutParams position = new RelativeLayout.LayoutParams(-2, -2);
         position.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         position.addRule(RelativeLayout.ALIGN_PARENT_TOP);
@@ -176,10 +187,11 @@ public final class GameActivity extends SDLActivity {
         // Let the panel scroll within the space left below its toggle, including
         // after rotation or when the keyboard reduces the available height.
         tools.addView(scroll, new LinearLayout.LayoutParams(-2, -2, 1));
-        scroll.setVisibility(View.GONE);
+        scroll.setVisibility(toolsExpanded ? View.VISIBLE : View.GONE);
         toggle.setOnClickListener(v -> {
             nativeCancelTouch();
-            scroll.setVisibility(scroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            toolsExpanded = !toolsExpanded;
+            scroll.setVisibility(toolsExpanded ? View.VISIBLE : View.GONE);
         });
         LinearLayout row = row();
         Button mouse = button(row, R.string.controls_right_click);

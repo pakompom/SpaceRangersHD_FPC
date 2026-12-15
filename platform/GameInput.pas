@@ -63,6 +63,8 @@ const
   WM_LBUTTONDOWN = 513;
   WM_LBUTTONUP = 514;
   WM_MBUTTONDOWN = 519;
+  WM_MBUTTONUP = 520;
+  WM_MBUTTONDBLCLK = 521;
   WM_MOUSELEAVE = 675;
   WM_MOUSEMOVE = 512;
   WM_MOUSEWHEEL = 522;
@@ -95,6 +97,7 @@ const
   // Multiplicative 16.16 zoom factor in WParam; current pinch midpoint in LParam.
   WM_GAME_PINCH = $800D;
   WM_GAME_PAN_END = $800E;
+  WM_GAME_RAW_INPUT = $800F;
 
   WHEEL_DELTA = 120;
   MK_MBUTTON = $10;

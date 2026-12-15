@@ -13,9 +13,10 @@ from pathlib import Path
 
 from build_support import (
     build_codecs,
-    build_jobs,
-    build_okgf,
+    build_native,
     dependency_source,
+    matrix_flags,
+    matrix_libraries,
     output,
     require_tool,
     run_step,
@@ -37,6 +38,11 @@ from targets import (
 LIBRARIES = {
     "libSDL2.so": set(),
     "libokgf.so": set(),
+    "libsr_gpu.so": {
+        "sr_gpu_open",
+        "sr_gpu_close",
+        "matrix_run",
+    },
     "libmain.so": {
         "SDL_main",
         "Java_io_github_pakompom_spacerangershd_GameActivity_nativeCancelTouch",
@@ -57,6 +63,7 @@ SYSTEM_LIBRARIES = {
     "libz.so",
     "libGLESv1_CM.so",
     "libGLESv2.so",
+    "libGLESv3.so",
     "libEGL.so",
     "libOpenSLES.so",
     "libaaudio.so",
@@ -145,13 +152,11 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
     compiler, flags = prepare_compiler(config, toolchain / "bin")
     prefix = config.work / "dependencies/prefix"
     build_codecs(config.work, cmake_options(ndk, prefix, config), rebuild)
-    native = build_okgf(
-        config.work,
-        config.release,
+    native = build_native(
+        config,
         *cmake_options(ndk, prefix, config),
         "-DBUILD_SHARED_LIBS=ON",
         rebuild=rebuild,
-        jobs=build_jobs(),
     )
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
     syslibs = toolchain / "sysroot/usr/lib" / config.android_triple
@@ -169,6 +174,7 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
     libraries = [
         native / "libokgf.so",
         native / "libSDL2.so",
+        *matrix_libraries(config, native),
         builtins,
         unwind,
         toolchain / "bin/ld.lld",
@@ -178,6 +184,7 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
     # Android shared libraries must use the API-specific bionic stubs.
     compile_pascal(config.work, [
         compiler, *flags, *pascal_flags(config.release, paszlib, ROOT / "platform/android"),
+        *matrix_flags(config, native),
         f"-FU{config.units}", f"-FE{config.binary_directory}", f"-Fl{native}",
         f"-Fl{prefix / 'lib'}", f"-Fl{syslibs / str(ANDROID_MIN_API)}",
         f"-Fl{unwind.parent}", f"-Fl{builtins.parent}",
@@ -232,6 +239,8 @@ def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
     ):
         raise RuntimeError(f"libRangers.so needs {unwind_segment} for exception handling")
     needed = set(info["NeededLibraries"])
+    if library.name == "libRangers.so" and config.matrix != ("libsr_gpu.so" in needed):
+        raise RuntimeError("libRangers.so renderer does not match the Android build profile")
     missing = needed - LIBRARIES.keys() - SYSTEM_LIBRARIES
     if missing:
         raise RuntimeError(f"{library.name}: unbundled dependencies: {sorted(missing)}")
@@ -317,9 +326,21 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
             build_tools / "aapt2", "compile", "--dir", app / "res", "-o", resources,
         ])  # fmt: skip
         unsigned = work / "unsigned.apk"
+        manifest = app / "AndroidManifest.xml"
+        if config.matrix:
+            # The shared renderer needs ES 3.0. Keep SDL comparison builds on ES 2.0.
+            source = manifest.read_text(encoding="utf-8")
+            manifest = Path(temporary) / "AndroidManifest.xml"
+            manifest.write_text(
+                source.replace(
+                    'android:glEsVersion="0x00020000"',
+                    'android:glEsVersion="0x00030000"',
+                ),
+                encoding="utf-8",
+            )
         run_step(work, "apk", [
             build_tools / "aapt2", "link", "-I", android,
-            "--manifest", app / "AndroidManifest.xml", "--version-code", str(version_code),
+            "--manifest", manifest, "--version-code", str(version_code),
             "--rename-manifest-package", ANDROID_APPLICATION_ID,
             "--min-sdk-version", str(ANDROID_MIN_API), "--target-sdk-version", str(ANDROID_TARGET_API),
             "-A", app / "assets",
@@ -337,6 +358,7 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
         libraries = [
             (config.binary_directory if name == "libRangers.so" else native) / name
             for name in LIBRARIES
+            if config.matrix or name != "libsr_gpu.so"
         ]
         licenses = {
             "port.txt": config.root / "LICENSE",
@@ -350,6 +372,9 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
             "spacerangershd-fpc-fixes.txt": config.root / "licenses/spacerangershd-fpc-fixes.txt",
             "NDK.txt": ndk / "NOTICE",
         }
+        if config.matrix:
+            licenses["MatrixGame.txt"] = config.matrix_root / "LICENSE"
+            licenses["Sokol.txt"] = config.matrix_root / "ThirdParty/sokol/LICENSE"
         for name, filename in (
             ("jpeg", "LICENSE.md"),
             ("png", "LICENSE"),
@@ -438,7 +463,7 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
         names = archive.namelist()
         if len(names) != len(set(names)):
             raise RuntimeError("APK contains duplicate entries")
-        expected = {f"lib/{config.android_abi}/{name}" for name in LIBRARIES}
+        expected = {f"lib/{config.android_abi}/{lib.name}" for lib in libraries}
         if {name for name in names if name.startswith("lib/")} != expected:
             raise RuntimeError(
                 f"APK does not contain exactly the required {config.android_abi} libraries"
