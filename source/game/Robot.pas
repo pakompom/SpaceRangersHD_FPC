@@ -475,7 +475,6 @@ begin
     Control.SetCacheKey(WideString(FontName));
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;
-    Font.UseARGBColors := True;
     Font.ColorTagsEnabled := False;
     if Wrap <> 0 then
       WrappedLines := TStringsEC.Create;

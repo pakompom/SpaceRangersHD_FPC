@@ -8,7 +8,8 @@ uses
   Types,
   Classes,
   EC_Buf,
-  EC_Cache;
+  EC_Cache,
+  EC_CacheBitmap;
 
 type
 
@@ -22,12 +23,9 @@ type
     function AcquireData: TCacheDataEC; override;
   end;
 
-  TCTBitmapEC = class(TCacheDataEC)
-    TransBuffer: Pointer;
+  TCTBitmapEC = class(TCBitmapEC)
     PixelSize: TPoint;
     procedure LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString); override;
-    constructor Create;
-    destructor Destroy; override;
   end;
 
 function AcquireCachedTransBitmap(Control: TCacheControlEC): TCTBitmapEC;
@@ -35,9 +33,7 @@ function AcquireCachedTransBitmap(Control: TCacheControlEC): TCTBitmapEC;
 implementation
 
 uses
-  SysUtils,
-  EC_Str,
-  GR_Main,
+  GR_DX,
   GR_GraphBuf;
 
 procedure TCTBitmapControlEC.QueueLoadIfMissing(PendingLoads: TList);
@@ -60,38 +56,37 @@ begin
   Result := AcquireCachedTransBitmap(Self);
 end;
 
-constructor TCTBitmapEC.Create;
-begin
-  inherited Create;
-end;
-
-destructor TCTBitmapEC.Destroy;
-begin
-  if TransBuffer <> nil then
-  begin
-    FreeMem(TransBuffer);
-    TransBuffer := nil;
-  end;
-  inherited Destroy;
-end;
-
 procedure TCTBitmapEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
 var
-  Bitmap: TGraphBufGR;
-  ByteCount: Cardinal;
+  Source: TGraphBufGR;
+  X, Y: Integer;
+  Row: PWord;
+  Dest: PCardinal;
 begin
-  Bitmap := TGraphBufGR.Create(False);
-  Bitmap.LoadImage(SourceBuffer);
-  Bitmap.ApplyOperations(LoadOption);
-  ByteCount := Ex_OKGR_TransBuf_Build_WORD(Bitmap.GetPixels, Bitmap.PitchBytes, Bitmap.Width, Bitmap.Height, nil, 0);
-  if ByteCount < 1 then
-    raise Exception.Create('TCTBitmapEC.Load. Error load file.');
-  GetMem(TransBuffer, ByteCount);
-  Ex_OKGR_TransBuf_Build_WORD(Bitmap.GetPixels, Bitmap.PitchBytes, Bitmap.Width, Bitmap.Height, TransBuffer, 0);
-  ResidentBytes := ByteCount;
-  PixelSize.X := Bitmap.Width;
-  PixelSize.Y := Bitmap.Height;
-  Bitmap.Free;
+  Source := TGraphBufGR.Create(False);
+  try
+    Source.LoadImage(SourceBuffer);
+    Source.ApplyOperations(LoadOption);
+    PixelSize := Point(Source.Width, Source.Height);
+    Bitmap.AllocateRgbaTight(Source.Width, Source.Height);
+    // These images use RGB565 zero as their transparent color key.
+    Dest := Bitmap.GetPixels;
+    for Y := 0 to Source.Height - 1 do
+    begin
+      Row := PWord(PByte(Source.GetPixels) + Y * Source.PitchBytes);
+      for X := 0 to Source.Width - 1 do
+      begin
+        if Row[X] = 0 then
+          Dest^ := 0
+        else
+          Dest^ := Color565ToArgb(Row[X]);
+        Inc(Dest);
+      end;
+    end;
+    ResidentBytes := Bitmap.PitchBytes * Bitmap.Height;
+  finally
+    Source.Free;
+  end;
 end;
 
 end.

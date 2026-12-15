@@ -25,10 +25,6 @@ type
   PMovingStarColorTable = PointerToTMovingStarColorTable;
 
   TMovingStarPixel = record
-    ByteOffset: Integer;
-    PreviousByteOffset: Integer;
-    Gap8: array[0..7] of Byte;
-    SavedPixel: Word;
     Position: TPointF;
     Velocity: TPointF;
     Acceleration: TPointF;
@@ -60,9 +56,6 @@ type
     procedure Invalidate; override;
     procedure Draw(ClipRect: TRect); override;
     procedure DrawUpdateRects(ClipRect: TRect); override;
-    procedure CommitFrameDraw; override;
-    procedure ErasePreviousFrame; override;
-    procedure PrepareFrameDraw; override;
     constructor Create(Owner: TObjectGI);
     destructor Destroy; override;
     procedure ClearStars;
@@ -342,61 +335,6 @@ procedure TStarFieldMGI.Invalidate;
 begin
 end;
 
-procedure TStarFieldMGI.ErasePreviousFrame;
-var
-  Star: PMovingStarPixel;
-  Buffer: Pointer;
-  I: Integer;
-begin
-  if not HardwareRenderingEnabled then
-  begin
-    Buffer := ScreenRenderBuffer.GetPixels;
-    if not SkipSavedPixelRestore then
-    begin
-      if not BGImage then
-      begin
-        Star := Stars;
-        for I := 0 to StarCount - 1 do
-        begin
-          WriteWordEC(AddPointerOffset(Buffer, Star.PreviousByteOffset), 0);
-          Star := AddPointerOffset(Star, SizeOf(TMovingStarPixel));
-        end;
-      end
-      else
-      begin
-        Star := Stars;
-        for I := 0 to StarCount - 1 do
-        begin
-          WriteWordEC(AddPointerOffset(Buffer, Star.PreviousByteOffset), Star.SavedPixel);
-          Star := AddPointerOffset(Star, SizeOf(TMovingStarPixel));
-        end;
-      end;
-    end;
-  end;
-end;
-
-procedure TStarFieldMGI.PrepareFrameDraw;
-var
-  Star: PMovingStarPixel;
-  I: Integer;
-  Buffer: Pointer;
-begin
-  if not HardwareRenderingEnabled then
-  begin
-    Buffer := ScreenRenderBuffer.GetPixels;
-    Star := Stars;
-    I := StarCount;
-    while I > 0 do
-    begin
-      Star.ByteOffset := Star.PixelPosition.X * 2 + Star.PixelPosition.Y * ScreenRenderBuffer.PitchBytes;
-      if BGImage then
-        Star.SavedPixel := ReadWordEC(AddPointerOffset(Buffer, Star.ByteOffset));
-      Star := AddPointerOffset(Star, SizeOf(TMovingStarPixel));
-      Dec(I);
-    end;
-  end;
-end;
-
 procedure TStarFieldMGI.DrawUpdateRects(ClipRect: TRect);
 begin
   Draw(Classes.Rect(0, 0, GameScreenWidth, GameScreenHeight));
@@ -406,48 +344,16 @@ procedure TStarFieldMGI.Draw(ClipRect: TRect);
 var
   Pixel: PMovingStarPixel;
   Count: Integer;
-  Buffer: Pointer;
 begin
   Pixel := Stars;
   Count := StarCount;
-  if HardwareRenderingEnabled then
+  while Count > 0 do
   begin
-    while Count > 0 do
-    begin
-      QueueDrawPoint(Pixel.PixelPosition.X, Pixel.PixelPosition.Y, Color565ToArgb(Pixel.Color), 255);
-      Pixel := AddPointerOffset(Pixel, SizeOf(TMovingStarPixel));
-      Dec(Count);
-    end;
-    FlushDrawPoints(nil);
-  end
-  else
-  begin
-    Buffer := ScreenRenderBuffer.GetPixels;
-    while Count > 0 do
-    begin
-      WriteWordEC(AddPointerOffset(Buffer, Pixel.ByteOffset), Pixel.Color);
-      Pixel := AddPointerOffset(Pixel, SizeOf(TMovingStarPixel));
-      Dec(Count);
-    end;
+    QueueDrawPoint(Pixel.PixelPosition.X, Pixel.PixelPosition.Y, Color565ToArgb(Pixel.Color), 255);
+    Pixel := AddPointerOffset(Pixel, SizeOf(TMovingStarPixel));
+    Dec(Count);
   end;
-end;
-
-procedure TStarFieldMGI.CommitFrameDraw;
-var
-  Star: PMovingStarPixel;
-  I: Integer;
-begin
-  if not HardwareRenderingEnabled then
-  begin
-    Star := Stars;
-    I := StarCount;
-    while I > 0 do
-    begin
-      Star.PreviousByteOffset := Star.ByteOffset;
-      Star := AddPointerOffset(Star, SizeOf(TMovingStarPixel));
-      Dec(I);
-    end;
-  end;
+  FlushDrawPoints(nil);
 end;
 
 end.

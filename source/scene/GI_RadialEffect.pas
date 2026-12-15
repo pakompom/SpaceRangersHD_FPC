@@ -339,48 +339,6 @@ var
 
 var
   Edge: Integer;
-
-  procedure BlendRadiationOctants(X, Y: Integer);
-  var
-    PixelColor: Cardinal;
-    PixelAlpha: Integer;
-
-    procedure BlendRadiationPoint(X, Y: Integer);
-    begin
-      if (ClipRect.Left <= X) and (ClipRect.Right > X) and (ClipRect.Top <= Y) and (ClipRect.Bottom > Y) then
-        ScreenRenderBuffer.BlendPixel16(X, Y, PixelColor, PixelAlpha);
-    end;
-
-  var
-    Distance: Single;
-  begin
-    Distance := Sqrt(DistanceSquared);
-    PixelAlpha := RadiationRingAlpha(Round(Distance) - FadeRadius);
-    if PixelAlpha > 0 then
-    begin
-      PixelColor := RadiationRingColor(PixelAlpha);
-      Edge := 0;
-      BlendRadiationPoint(X + CenterX, Y + CenterY);
-      BlendRadiationPoint(-X + CenterX, -Y + CenterY);
-      if (X > 0) and (Y > 0) then
-      begin
-        BlendRadiationPoint(-X + CenterX, Y + CenterY);
-        BlendRadiationPoint(X + CenterX, -Y + CenterY);
-      end;
-      if X <> Y then
-      begin
-        BlendRadiationPoint(Y + CenterX, X + CenterY);
-        BlendRadiationPoint(-Y + CenterX, -X + CenterY);
-        if (X > 0) and (Y > 0) then
-        begin
-          BlendRadiationPoint(-Y + CenterX, X + CenterY);
-          BlendRadiationPoint(Y + CenterX, -X + CenterY);
-        end;
-      end;
-    end;
-  end;
-
-var
   Particle: PRadiationParticle;
   OuterRadius, InnerRadius, OuterSquared, InnerSquared, X, Y: Integer;
 begin
@@ -391,91 +349,45 @@ begin
   InnerSquared := Sqr(InnerRadius);
   CenterX := AbsolutePosition.X;
   CenterY := AbsolutePosition.Y;
-  if HardwareRenderingEnabled then
+  Particle := FirstParticle;
+  while Particle <> nil do
   begin
-    Particle := FirstParticle;
-    while Particle <> nil do
-    begin
-      for Edge := Low(Particle.Alpha) to High(Particle.Alpha) do
-        if Particle.Alpha[Edge] > 0 then
-          DrawAlphaLine(
-              AbsolutePosition.X + Particle.Position.X + RadiationEdgeStarts[Edge].X,
-              AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeStarts[Edge].Y,
-              AbsolutePosition.X + Particle.Position.X + RadiationEdgeEnds[Edge].X,
-              AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeEnds[Edge].Y,
-              Color565ToArgb(Particle.Color),
-              Particle.Alpha[Edge],
-              @ClipRect
-          );
-      Particle := Particle.Next;
-    end;
-    Y := 0;
-    X := 0;
-    while True do
-    begin
-      DistanceSquared := Sqr(X) + Sqr(Y);
-      if DistanceSquared < InnerSquared then
-      begin
-        Inc(X);
-        Continue;
-      end;
-      if DistanceSquared > OuterSquared then
-      begin
-        Inc(Y);
-        X := Y;
-        DistanceSquared := Sqr(X) + Sqr(Y);
-        if DistanceSquared > OuterSquared then
-          Break;
-        Continue;
-      end;
-      QueueRadiationOctants(X, Y);
-      Inc(X);
-    end;
-    FlushDrawPoints(@ClipRect);
-  end
-  else
-  begin
-    Particle := FirstParticle;
-    while Particle <> nil do
-    begin
-      for Edge := Low(Particle.Alpha) to High(Particle.Alpha) do
-        if Particle.Alpha[Edge] > 0 then
-          // The native software path retains this second, identical test.
-          if Particle.Alpha[Edge] > 0 then
-            ScreenRenderBuffer.DrawAntialiasedLine16(
-                AbsolutePosition.X + Particle.Position.X + RadiationEdgeStarts[Edge].X,
-                AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeStarts[Edge].Y,
-                AbsolutePosition.X + Particle.Position.X + RadiationEdgeEnds[Edge].X,
-                AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeEnds[Edge].Y,
-                Particle.Color,
-                Particle.Alpha[Edge],
-                ClipRect
-            );
-      Particle := Particle.Next;
-    end;
-    Y := 0;
-    X := 0;
-    while True do
-    begin
-      DistanceSquared := Sqr(X) + Sqr(Y);
-      if DistanceSquared < InnerSquared then
-      begin
-        Inc(X);
-        Continue;
-      end;
-      if DistanceSquared > OuterSquared then
-      begin
-        Inc(Y);
-        X := Y;
-        DistanceSquared := Sqr(X) + Sqr(Y);
-        if DistanceSquared > OuterSquared then
-          Break;
-        Continue;
-      end;
-      BlendRadiationOctants(X, Y);
-      Inc(X);
-    end;
+    for Edge := Low(Particle.Alpha) to High(Particle.Alpha) do
+      if Particle.Alpha[Edge] > 0 then
+        DrawAlphaLine(
+            AbsolutePosition.X + Particle.Position.X + RadiationEdgeStarts[Edge].X,
+            AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeStarts[Edge].Y,
+            AbsolutePosition.X + Particle.Position.X + RadiationEdgeEnds[Edge].X,
+            AbsolutePosition.Y + Particle.Position.Y + RadiationEdgeEnds[Edge].Y,
+            Color565ToArgb(Particle.Color),
+            Particle.Alpha[Edge],
+            @ClipRect
+        );
+    Particle := Particle.Next;
   end;
+  Y := 0;
+  X := 0;
+  while True do
+  begin
+    DistanceSquared := Sqr(X) + Sqr(Y);
+    if DistanceSquared < InnerSquared then
+    begin
+      Inc(X);
+      Continue;
+    end;
+    if DistanceSquared > OuterSquared then
+    begin
+      Inc(Y);
+      X := Y;
+      DistanceSquared := Sqr(X) + Sqr(Y);
+      if DistanceSquared > OuterSquared then
+        Break;
+      Continue;
+    end;
+    QueueRadiationOctants(X, Y);
+    Inc(X);
+  end;
+  FlushDrawPoints(@ClipRect);
 end;
 
 procedure LoadRadiationPalettes;

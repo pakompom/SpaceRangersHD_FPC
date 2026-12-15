@@ -191,7 +191,7 @@ begin
     FindByNameRecursive('BGBuf').SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
     with FindByNameRecursive('ButExit').Parent do
       // The map also supplies the save preview in unscaled coordinates.
-      if GameMobileUiEnabled and HardwareRenderingEnabled then
+      if GameMobileUiEnabled then
         SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, Max(0, (MainPanel.ContentBounds.Bottom - ClientSize.Y) div 2)))
       else
         SetPosition(Classes.Point(LocalPosition.X + ExtraScreenWidth div 2, LocalPosition.Y + MainPanel.VerticalContentOffset));
@@ -254,7 +254,7 @@ var
 begin
   inherited OnOpen;
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if (GetPlayer <> nil) and not CapturePreviewOnOpen then
     GetPlayer.ScriptItemsAct(satOnEnteringForm, nil, nil, 0);
@@ -737,30 +737,18 @@ begin
       First.Y := MapPanel.HitTestBounds.Top;
     if First.Y + SecondarySavePreviewGraph.Height >= MapPanel.HitTestBounds.Bottom then
       First.Y := MapPanel.HitTestBounds.Bottom - SecondarySavePreviewGraph.Height;
-    if HardwareRenderingEnabled then
-    begin
-      CaptureBuffer := TGraphBufGR.Create(False);
-      CaptureBuffer.LoadFromScreen(1);
-      CopyBgraToRgb24(
-          SecondarySavePreviewGraph.GetPixels,
-          SecondarySavePreviewGraph.PitchBytes,
-          AddPointerOffset(CaptureBuffer.GetPixels, CaptureBuffer.PitchBytes * First.Y + First.X * 4),
-          CaptureBuffer.PitchBytes,
-          SecondarySavePreviewGraph.Width,
-          SecondarySavePreviewGraph.Height
-      );
-      CaptureBuffer.Free;
-      CaptureBuffer := nil;
-    end
-    else
-      Ex_OKGF_Convert565toRGB(
-          PAnsiChar(ScreenRenderBuffer.GetPixels) + First.X * 2 + First.Y * ScreenRenderBuffer.PitchBytes,
-          ScreenRenderBuffer.PitchBytes,
-          SecondarySavePreviewGraph.GetPixels,
-          SecondarySavePreviewGraph.PitchBytes,
-          SavePreviewGraph.Width,
-          SavePreviewGraph.Height
-      );
+    CaptureBuffer := TGraphBufGR.Create(False);
+    CaptureBuffer.LoadFromScreen(False);
+    CopyBgraToRgb24(
+        SecondarySavePreviewGraph.GetPixels,
+        SecondarySavePreviewGraph.PitchBytes,
+        AddPointerOffset(CaptureBuffer.GetPixels, CaptureBuffer.PitchBytes * First.Y + First.X * 4),
+        CaptureBuffer.PitchBytes,
+        SecondarySavePreviewGraph.Width,
+        SecondarySavePreviewGraph.Height
+    );
+    CaptureBuffer.Free;
+    CaptureBuffer := nil;
     RequestClose(1);
   end;
   Galaxy.PrimeIntegrityChecksum(1111);

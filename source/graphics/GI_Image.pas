@@ -55,7 +55,7 @@ type
     procedure RestartPlayback;
     procedure StopPlayback;
     procedure LoadImageProperties(Block: TBlockParEC);
-    procedure SetHardwareMirrorHorizontal(Value: Boolean);
+    procedure SetMirrorHorizontal(Value: Boolean);
   end;
 
 implementation
@@ -422,12 +422,12 @@ begin
     GaiImageControl.QueueImageLoad(PendingLoads);
 end;
 
-procedure TImageGI.SetHardwareMirrorHorizontal(Value: Boolean);
+procedure TImageGI.SetMirrorHorizontal(Value: Boolean);
 begin
   if GaiImageControl <> nil then
-    GaiImageControl.SetHardwareMirrorHorizontal(Value)
+    GaiImageControl.SetMirrorHorizontal(Value)
   else if GiImageControl <> nil then
-    GiImageControl.SetHardwareMirrorHorizontal(Value);
+    GiImageControl.SetMirrorHorizontal(Value);
 end;
 
 end.

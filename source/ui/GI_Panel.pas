@@ -14,7 +14,7 @@ type
   TPanelGI = class;
 
   {$Z1}
-  TPanelScrollTypeGI = (pstSimple = 0, pstAll = 1, pstObj = 2, pstView = 3);
+  TPanelScrollTypeGI = (pstSimple = 0, pstAll = 1, pstObj = 2);
 
   {$Z1}
   TPanelScrollAxisGI = (psaHorizontal = 0, psaVertical = 1, psaBoth = 2);
@@ -122,8 +122,6 @@ end;
 procedure TPanelGI.SetScrollOffset(Offset: TPoint);
 var
   Child: TObjectGI;
-  Delta: TPoint;
-  DestRect, SourceRect: TRect;
 begin
   if (ScrollOffset.X = Offset.X) and (ScrollOffset.Y = Offset.Y) then
     Exit;
@@ -161,60 +159,6 @@ begin
         Child.Invalidate;
       Child := Child.NextSibling;
     end;
-  end
-  else if ScrollType = pstView then
-  begin
-    Delta.X := ScrollOffset.X - Offset.X;
-    Delta.Y := ScrollOffset.Y - Offset.Y;
-    if (Abs(Delta.X) > ClientSize.X div 2) or (Abs(Delta.Y) > ClientSize.Y div 2) then
-    begin
-      ScrollOffset := Offset;
-      UpdateAbsolutePosition;
-      UpdateSubtreeHitBounds;
-      Invalidate;
-      Exit;
-    end;
-    MessageLoop.DrawQueuedUpdateRects;
-    ScrollOffset := Offset;
-    UpdateAbsolutePosition;
-    UpdateSubtreeHitBounds;
-    MessageLoop.RootUiObject.InvalidateScrollOverlap(HitTestBounds, Delta, Self);
-    DestRect := GetLocalBounds;
-    SourceRect := DestRect;
-    if Delta.X > 0 then
-    begin
-      InvalidateRect(Classes.Rect(DestRect.Left, DestRect.Top, DestRect.Left + Delta.X, DestRect.Bottom));
-      Inc(DestRect.Left, Delta.X);
-      Dec(SourceRect.Right, Delta.X);
-    end
-    else if Delta.X < 0 then
-    begin
-      InvalidateRect(Classes.Rect(DestRect.Right + Delta.X, DestRect.Top, DestRect.Right, DestRect.Bottom));
-      Inc(DestRect.Right, Delta.X);
-      Dec(SourceRect.Left, Delta.X);
-    end;
-    if Delta.Y > 0 then
-    begin
-      InvalidateRect(Classes.Rect(DestRect.Left, DestRect.Top, DestRect.Right, DestRect.Top + Delta.Y));
-      Inc(DestRect.Top, Delta.Y);
-      Dec(SourceRect.Bottom, Delta.Y);
-    end
-    else if Delta.Y < 0 then
-    begin
-      InvalidateRect(Classes.Rect(DestRect.Left, DestRect.Bottom + Delta.Y, DestRect.Right, DestRect.Bottom));
-      Inc(DestRect.Bottom, Delta.Y);
-      Dec(SourceRect.Top, Delta.Y);
-    end;
-    Ex_OKGR_CopySingleBuf_XY_XY_WORD(
-        ScreenRenderBuffer.GetPixels,
-        ScreenRenderBuffer.PitchBytes,
-        DestRect.Left,
-        DestRect.Top,
-        SourceRect.Left,
-        SourceRect.Top,
-        SourceRect.Right - SourceRect.Left,
-        SourceRect.Bottom - SourceRect.Top
-    );
   end;
 end;
 
@@ -371,12 +315,10 @@ begin
     Text := Block.GetParam('TypeScroll');
     if Text = 'Simple' then
       ScrollType := pstSimple
-    else if Text = 'All' then
+    else if (Text = 'All') or (Text = 'View') then
       ScrollType := pstAll
     else if Text = 'Obj' then
-      ScrollType := pstObj
-    else if Text = 'View' then
-      ScrollType := pstView;
+      ScrollType := pstObj;
   end;
 end;
 

@@ -50,6 +50,7 @@ const
   SDL_BLENDFACTOR_DST_COLOR = 7;
   SDL_ScaleModeNearest = 0;
   SDL_ScaleModeLinear = 1;
+  SDL_FLIP_HORIZONTAL = 1;
   SDL_QUIT_EVENT = $100;
   SDL_APP_WILLENTERBACKGROUND = $103;
   SDL_APP_DIDENTERBACKGROUND = $104;
@@ -263,6 +264,8 @@ function SDL_CreateTexture(Renderer: PSDL_Renderer; Format: Cardinal; Access, W,
 procedure SDL_DestroyTexture(Texture: PSDL_Texture); cdecl; external SDL2Library;
 function SDL_UpdateTexture(Texture: PSDL_Texture; Rect: PSDL_Rect; Pixels: Pointer; Pitch: Integer): Integer; cdecl; external SDL2Library;
 function SDL_SetTextureBlendMode(Texture: PSDL_Texture; Mode: Integer): Integer; cdecl; external SDL2Library;
+function SDL_SetTextureColorMod(Texture: PSDL_Texture; R, G, B: Byte): Integer; cdecl; external SDL2Library;
+function SDL_SetTextureAlphaMod(Texture: PSDL_Texture; A: Byte): Integer; cdecl; external SDL2Library;
 function SDL_SetTextureScaleMode(Texture: PSDL_Texture; Mode: Integer): Integer; cdecl; external SDL2Library;
 function SDL_GetTextureScaleMode(Texture: PSDL_Texture; out Mode: Integer): Integer; cdecl; external SDL2Library;
 function SDL_GL_BindTexture(Texture: PSDL_Texture; TexWidth, TexHeight: PSingle): Integer; cdecl; external SDL2Library;
@@ -283,6 +286,14 @@ function SDL_SetRenderDrawBlendMode(Renderer: PSDL_Renderer; Mode: Integer): Int
 function SDL_RenderClear(Renderer: PSDL_Renderer): Integer; cdecl; external SDL2Library;
 function SDL_RenderFillRect(Renderer: PSDL_Renderer; Rect: PSDL_Rect): Integer; cdecl; external SDL2Library;
 function SDL_RenderCopy(Renderer: PSDL_Renderer; Texture: PSDL_Texture; Source, Dest: PSDL_Rect): Integer; cdecl; external SDL2Library;
+function SDL_RenderCopyEx(
+    Renderer: PSDL_Renderer;
+    Texture: PSDL_Texture;
+    Source, Dest: PSDL_Rect;
+    Angle: Double;
+    Center: Pointer;
+    Flip: Integer
+): Integer; cdecl; external SDL2Library;
 function SDL_RenderGeometry(
     Renderer: PSDL_Renderer;
     Texture: PSDL_Texture;

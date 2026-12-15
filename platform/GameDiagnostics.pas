@@ -195,6 +195,7 @@ end;
 
 function FormatLogRecord(Level: TGameLogLevel; const Subsystem, Text: UnicodeString; const AThread: ShortString): UTF8String;
 var
+  LocalTime: TSystemTime;
   Prefix, Area: UnicodeString;
   PrefixBytes, Segment: UTF8String;
   Used, Start, Finish, Limit: SizeInt;
@@ -223,8 +224,12 @@ var
 begin
   Area := UnicodeStringReplace(UnicodePrefix(Subsystem, 128), #10, ' ', [rfReplaceAll]);
   Area := UnicodeStringReplace(Area, #13, ' ', [rfReplaceAll]);
+  // The game's x87 single-precision mode rounds TDateTime to several
+  // minutes on Win32. Keep the clock fields as integers.
+  GetLocalTime(LocalTime);
   Prefix :=
-      UnicodeString(FormatDateTime('yyyy-mm-dd"T"hh:nn:ss.zzz', Now))
+      UnicodeString(Format('%.4d-%.2d-%.2dT%.2d:%.2d:%.2d.%.3d',
+          [LocalTime.Year, LocalTime.Month, LocalTime.Day, LocalTime.Hour, LocalTime.Minute, LocalTime.Second, LocalTime.MilliSecond]))
           + ' ['
           + LevelName(Level)
           + '] ['

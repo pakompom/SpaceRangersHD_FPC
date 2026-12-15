@@ -22,7 +22,7 @@ type
     ImageKindX: TImageKindXGI;
     ImageKindY: TImageKindYGI;
     Alpha: Byte;
-    HardwareMirrorHorizontal: Boolean;
+    MirrorHorizontal: Boolean;
     procedure Clear; override;
     procedure QueueImageLoad(PendingLoads: TList); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
@@ -40,7 +40,7 @@ type
     function HitTestPixel(Point: TPoint): Boolean;
     function GetVisualCenter: TPoint;
     procedure LoadImageProperties(Block: TBlockParEC);
-    procedure SetHardwareMirrorHorizontal(Value: Boolean);
+    procedure SetMirrorHorizontal(Value: Boolean);
   end;
 
 procedure LoadGiByPathIntoGraphBuf(const GiPath: WideString; Destination: TGraphBufGR);
@@ -190,7 +190,7 @@ begin
         X := Tiles.Left;
         while X < Tiles.Right do
         begin
-          Image.Image.DrawToGraphBuf(Buffer, X, Y, Clip, 0, 255);
+          Image.Image.DrawTo565(Buffer.GetPixels, Buffer.PitchBytes, X, Y, Clip);
           Inc(X, Width);
         end;
         Inc(Y, Height);
@@ -229,9 +229,9 @@ begin
     SetImageKindY(ParseImageKindYName(Block.GetParam('AlignY')));
 end;
 
-procedure TgiGI.SetHardwareMirrorHorizontal(Value: Boolean);
+procedure TgiGI.SetMirrorHorizontal(Value: Boolean);
 begin
-  HardwareMirrorHorizontal := Value;
+  MirrorHorizontal := Value;
 end;
 
 procedure TgiGI.Draw(ClipRect: TRect);
@@ -252,10 +252,7 @@ begin
       X := Tiles.Left;
       while X < Tiles.Right do
       begin
-        if HardwareRenderingEnabled then
-          Image.Draw(X, Y, Alpha, ClipRect, HardwareMirrorHorizontal)
-        else
-          Image.Image.DrawToGraphBuf(ScreenRenderBuffer, X, Y, ClipRect, 0, Alpha);
+        Image.Draw(X, Y, Alpha, ClipRect, MirrorHorizontal);
         Inc(X, Width);
       end;
       Inc(Y, Height);

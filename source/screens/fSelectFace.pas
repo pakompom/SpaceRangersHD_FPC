@@ -125,7 +125,7 @@ end;
 
 procedure TfSelectFace.OnOpen;
 begin
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   SelectRace(GetByName('Race' + OwnerToSys(RaceToOwner(PlayerRace))));
   (GetByName('PlayerName') as TEditGI).SetText(PlayerName);

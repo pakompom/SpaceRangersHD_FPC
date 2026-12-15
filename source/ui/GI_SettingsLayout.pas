@@ -116,7 +116,7 @@ const
   ConfirmNames: array[0..1] of string = ('Ok', 'Cancel');
 begin
   Result := 0;
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled then
+  if not GameMobileUiEnabled then
     Exit;
   Panel := MainPanel.FindByNameRecursive('PanelSet') as TPanelScrollBarGI;
   Body := Panel.Parent;

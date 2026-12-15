@@ -4,7 +4,6 @@ VideoMode=0,0
 SkipIntro=True
 Window=False
 VSync=True
-HardwareRender=True
 DisableTextureManager=False
 SimpleCalc=False
 MultiThread=False

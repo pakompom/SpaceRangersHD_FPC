@@ -1185,7 +1185,7 @@ begin
   RefreshEquipmentSlotControls;
   Galaxy.PrimeIntegrityChecksum1(420);
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   BackgroundBuffer.BindExternalGraphBuf(AuxRenderBuffer);
   PreserveSpaceMusic := ArcadeBattleScreen = ParentLoop;
   ShipStateChanged := False;

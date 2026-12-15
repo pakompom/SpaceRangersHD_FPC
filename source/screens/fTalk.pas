@@ -328,7 +328,7 @@ var
 begin
   TalkDialogActive := True;
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(False, 0);
+    CaptureScreenBackground(False);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if SlideTimer <> nil then
   begin

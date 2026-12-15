@@ -30,6 +30,8 @@ type
   {$Z1}
   TTextAlignYGI = (tayTop = 0, tayCenter = 1, tayCenterEx = 2, tayBottom = 3, tayAuto = 4);
 
+procedure DrawBeveledBorder(const Bounds, Clip: TRect; Light, Dark: Cardinal);
+
 function ImageTileBounds(
     const Bounds, Clip: TRect;
     Width, Height: Integer;
@@ -93,7 +95,7 @@ uses
   EC_CacheRotateBuf,
   EC_CachePlanetTempl,
   EC_CacheLightPal,
-  EC_CacheTBitmap,
+  GR_DX,
   EC_CacheBitmap,
   GI_StarFieldM,
   GI_StarField,
@@ -139,6 +141,19 @@ uses
   GlobalsV,
   EC_Str,
   Classes;
+
+procedure DrawBeveledBorder(const Bounds, Clip: TRect; Light, Dark: Cardinal);
+begin
+  Light := Color565ToArgb(Light);
+  Dark := Color565ToArgb(Dark);
+  with Bounds do
+  begin
+    DrawAlphaLine(Left, Top, Right - 1, Top, Light, 255, @Clip);
+    DrawAlphaLine(Left, Top, Left, Bottom - 1, Light, 255, @Clip);
+    DrawAlphaLine(Left, Bottom - 1, Right - 1, Bottom - 1, Dark, 255, @Clip);
+    DrawAlphaLine(Right - 1, Top, Right - 1, Bottom - 1, Dark, 255, @Clip);
+  end;
+end;
 
 function ImageTileBounds(
     const Bounds, Clip: TRect;
@@ -493,7 +508,7 @@ var
   Scale: Single;
   Position: TPointF;
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled or (Control = nil) then
+  if not GameMobileUiEnabled or (Control = nil) then
     Exit;
   // Inactive panels defer geometry updates until shown, but still need fitting.
   Control.UpdateAbsolutePosition;

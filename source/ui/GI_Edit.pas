@@ -533,31 +533,16 @@ begin
   try
     Font := AcquireCachedFont(FontCache);
     Font.ResetTextMeasureState;
-    Font.DefaultColor := TextColor;
     if BackgroundCache <> nil then
     begin
       Bitmap := AcquireOrCreateBitmap(BackgroundCache);
-      if HardwareRenderingEnabled then
-        DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False)
-      else
-        Ex_OKGR_Copy_XY_XY_WORD(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            ClipRect.Left,
-            ClipRect.Top,
-            Bitmap.Bitmap.GetPixels,
-            Bitmap.Bitmap.PitchBytes,
-            ClipRect.Left - HitTestBounds.Left,
-            ClipRect.Top - HitTestBounds.Top,
-            ClipRect.Right - ClipRect.Left,
-            ClipRect.Bottom - ClipRect.Top
-        );
+      DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
     end;
-    X := HitTestBounds.Left + 2;
+    X := 2;
     with Font.MeasureTaggedTextBounds(Text, 0, 0, nil) do
       if TextAlignX = taxCenter then
-        X := HitTestBounds.Left + (HitTestBounds.Right - HitTestBounds.Left) div 2 - (Right - Left) div 2;
-    Y := (HitTestBounds.Top + HitTestBounds.Bottom) div 2 - (Font.AboveBaseline + Font.BelowBaseline) div 2 + Font.AboveBaseline;
+        X := (HitTestBounds.Right - HitTestBounds.Left) div 2 - (Right - Left) div 2;
+    Y := (HitTestBounds.Bottom - HitTestBounds.Top) div 2 - (Font.AboveBaseline + Font.BelowBaseline) div 2 + Font.AboveBaseline;
     N := Length(Text);
     FirstCharacter := 0;
     if AutoScrollText then
@@ -576,124 +561,38 @@ begin
       end;
     end;
     ShowCaret := HasFocus and MessageLoop.CaretBlinkOn;
-    if HardwareRenderingEnabled and ((N > 0) or ShowCaret) then
+    if (N > 0) or ShowCaret then
     begin
       Buffer := TGraphBufGR.Create(True);
       Buffer.AllocateRgbaTight(HitTestBounds.Right - HitTestBounds.Left, HitTestBounds.Bottom - HitTestBounds.Top);
       Buffer.ClearPixels;
       BufferBounds := Classes.Rect(0, 0, Buffer.Width, Buffer.Height);
-      Dec(X, HitTestBounds.Left);
-      Dec(Y, HitTestBounds.Top);
-      Font.UseARGBColors := True;
-      Font.DefaultColor := ColorWithAlpha(Color565ToArgb(TextColor), 255);
-    end;
-    CaretTop := Y - Font.AboveBaseline + 1;
-    CaretHeight := Font.AboveBaseline + Font.BelowBaseline;
-    // Edit fields display literal characters, even when the input resembles a font tag.
-    SetLength(CharacterText, 1);
-    for I := FirstCharacter to N do
-    begin
-      Advance := 0;
-      if I < N then
+      Font.DefaultColor := Color565ToArgb(TextColor);
+      CaretTop := Y - Font.AboveBaseline + 1;
+      CaretHeight := Font.AboveBaseline + Font.BelowBaseline;
+      // Edit fields display literal characters, even when the input resembles a font tag.
+      SetLength(CharacterText, 1);
+      for I := FirstCharacter to N do
       begin
-        CharacterText[1] := Text[I + 1];
-        Advance := Font.GetGlyphAdvance(CharacterText[1]);
-        if Buffer <> nil then
-          Font.DrawTaggedText32(Buffer.GetPixels, Buffer.PitchBytes, X, Y, CharacterText, BufferBounds)
-        else
-          Font.DrawTaggedText16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, CharacterText, ClipRect);
-      end;
-      if ShowCaret and (CaretPosition = I) then
-      begin
-        if Buffer <> nil then
+        Advance := 0;
+        if I < N then
+        begin
+          CharacterText[1] := Text[I + 1];
+          Advance := Font.GetGlyphAdvance(CharacterText[1]);
+          Font.DrawTaggedText32(Buffer.GetPixels, Buffer.PitchBytes, X, Y, CharacterText, BufferBounds);
+        end;
+        if ShowCaret and (CaretPosition = I) then
         begin
           Caret := Classes.Rect(X, CaretTop, X + 2, CaretTop + CaretHeight + 1);
           if IntersectRects(Visible, Caret, BufferBounds) then
-            Buffer.FillRect32(Visible, ColorWithAlpha(Color565ToArgb(CaretColor), 255));
-        end
-        else
-        begin
-          ScreenRenderBuffer.DrawVerticalLine16Clipped(X, CaretTop, CaretHeight, CaretColor, ClipRect);
-          ScreenRenderBuffer.DrawVerticalLine16Clipped(X + 1, CaretTop, CaretHeight, CaretColor, ClipRect);
+            Buffer.FillRect32(Visible, Color565ToArgb(CaretColor));
         end;
+        Inc(X, Advance);
       end;
-      Inc(X, Advance);
-    end;
-    if Buffer <> nil then
       DrawTexture(Buffer.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
-    if BorderEnabled then
-    begin
-      if HardwareRenderingEnabled then
-      begin
-        DrawAlphaLine(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Right - 1,
-            HitTestBounds.Top,
-            Color565ToArgb(BorderLightColor),
-            255,
-            @ClipRect
-        );
-        DrawAlphaLine(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Left,
-            HitTestBounds.Bottom - 1,
-            Color565ToArgb(BorderLightColor),
-            255,
-            @ClipRect
-        );
-        DrawAlphaLine(
-            HitTestBounds.Left,
-            HitTestBounds.Bottom - 1,
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            Color565ToArgb(BorderDarkColor),
-            255,
-            @ClipRect
-        );
-        DrawAlphaLine(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Top,
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            Color565ToArgb(BorderDarkColor),
-            255,
-            @ClipRect
-        );
-      end
-      else
-      begin
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Right - HitTestBounds.Left,
-            BorderLightColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Bottom - HitTestBounds.Top,
-            BorderLightColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Right - HitTestBounds.Left - 1),
-            BorderDarkColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Bottom - HitTestBounds.Top - 1),
-            BorderDarkColor,
-            ClipRect
-        );
-      end;
     end;
+    if BorderEnabled then
+      DrawBeveledBorder(HitTestBounds, ClipRect, BorderLightColor, BorderDarkColor);
   finally
     Buffer.Free;
     if Font <> nil then

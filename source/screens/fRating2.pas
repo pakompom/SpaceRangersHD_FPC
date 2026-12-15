@@ -150,7 +150,7 @@ procedure TfRating2.OnOpen;
 begin
   inherited OnOpen;
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if GetPlayer <> nil then
     GetPlayer.ScriptItemsAct(satOnEnteringForm, nil, nil, 0);
@@ -1165,7 +1165,6 @@ begin
       Animation.SetImagePath(Ranger.GetCaptainPortraitResourceBase + 'a');
       Animation.SequenceIndex := 0;
       Animation.UpdateAutoGeometry;
-      Animation.TransparentColor := CurrentPixelFormat.PackRgbBytes(255, 0, 255);
       Animation.SetImageKindX(ikxCenter);
       Animation.SetImageKindY(ikyCenter);
       if GiResourceVariant = 1 then

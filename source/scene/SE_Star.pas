@@ -155,7 +155,7 @@ end;
 
 procedure TStarSE.DrawMap;
 begin
-  MapImage.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+  DrawMinimapIcon(MapImage);
 end;
 
 procedure TStarSE.LoadTemplate(Block: TBlockParEC);

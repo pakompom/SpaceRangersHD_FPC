@@ -215,7 +215,7 @@ begin
       ArtefactZones[I] := GetByName('Art' + IntToStr(I) + 'z') as TZoneGI;
     Stage := 1;
     if AuxRenderBuffer.GetPixels = nil then
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
     BackgroundBuffer.BindExternalGraphBuf(AuxRenderBuffer);
     Stage := 2;
     ShipToInspect := ScannerTarget as TShip;

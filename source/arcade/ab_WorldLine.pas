@@ -119,7 +119,7 @@ begin
     FirstWorldLine := Line.Next;
   if Line.Segment <> nil then
   begin
-    ArcadeBattleScreen.WorldLines.RetireSegment(Line.Segment);
+    ArcadeBattleScreen.WorldLines.RemoveSegment(Line.Segment);
     Line.Segment := nil;
   end;
   if WorldLineHeap <> 0 then
@@ -162,7 +162,7 @@ begin
     Line.Kind := Kind;
     if Line.Segment <> nil then
     begin
-      ArcadeBattleScreen.WorldLines.RetireSegment(Line.Segment);
+      ArcadeBattleScreen.WorldLines.RemoveSegment(Line.Segment);
       Line.Segment := nil;
     end;
   end;
@@ -192,7 +192,7 @@ begin
     begin
       if Line.Segment <> nil then
       begin
-        ArcadeBattleScreen.WorldLines.RetireSegment(Line.Segment);
+        ArcadeBattleScreen.WorldLines.RemoveSegment(Line.Segment);
         Line.Segment := nil;
       end;
     end
@@ -218,7 +218,6 @@ begin
         Line.Segment.First.Y := Round(First.Y);
         Line.Segment.Last.X := Round(Last.X);
         Line.Segment.Last.Y := Round(Last.Y);
-        ArcadeBattleScreen.WorldLines.UpdateSegmentLength(Line.Segment);
       end;
       if Behind then
       begin

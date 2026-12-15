@@ -83,23 +83,15 @@ end;
 
 procedure TLineGI.Draw(ClipRect: TRect);
 begin
-  if HardwareRenderingEnabled then
-    DrawAlphaLine(
-        HitTestBounds.Left,
-        HitTestBounds.Top,
-        HitTestBounds.Right - 1,
-        HitTestBounds.Bottom - 1,
-        Color565ToArgb(Color),
-        255,
-        @ClipRect
-    )
-  else
-    ScreenRenderBuffer.DrawLine16Clipped(
-        Classes.Point(HitTestBounds.Left, HitTestBounds.Top),
-        Classes.Point(HitTestBounds.Right - 1, HitTestBounds.Bottom - 1),
-        Color,
-        ClipRect
-    );
+  DrawAlphaLine(
+      HitTestBounds.Left,
+      HitTestBounds.Top,
+      HitTestBounds.Right - 1,
+      HitTestBounds.Bottom - 1,
+      Color565ToArgb(Color),
+      255,
+      @ClipRect
+  );
 end;
 
 end.

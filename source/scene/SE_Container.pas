@@ -130,7 +130,7 @@ var
 begin
   CurrentProcess := Space.Process as TProcessSE;
   if PointDistanceSquared(Position, CurrentProcess.RadarCenter) < Sqr(CurrentProcess.RadarRange) then
-    MinimapImage.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+    DrawMinimapIcon(MinimapImage);
 end;
 
 procedure TContainerSE.LoadTemplate(Block: TBlockParEC);

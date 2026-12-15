@@ -41,7 +41,8 @@ type
     Color: Cardinal;
     U, V: Single;
   end;
-  TGamePrimitive = (gpPoints, gpLineStrip, gpTriangles, gpQuad);
+  // gpImage is a full texture on an axis-aligned quad, optionally mirrored.
+  TGamePrimitive = (gpPoints, gpLineStrip, gpTriangles, gpQuad, gpImage);
 
   TGameGraphicsTransform = record
     ScaleX, ScaleY, OffsetX, OffsetY: Single;
@@ -514,6 +515,9 @@ procedure TGameRenderer.Draw(
 );
 const
   QuadOrder: array[0..5] of Integer = (0, 1, 2, 0, 2, 3);
+  // SDL's triangle blitter stores the last texel coordinate times the
+  // triangle area in a signed int. End both sprite triangles at UV (0, 0).
+  SpriteOrder: array[0..5] of Integer = (1, 2, 0, 2, 3, 0);
 var
   Handle: PSDL_Texture;
   Transform: TGameGraphicsTransform;
@@ -529,7 +533,7 @@ var
     J, Next: Integer;
   begin
     Result := False;
-    if not Transform.PixelAligned or (Primitive <> gpQuad) then
+    if not Transform.PixelAligned or not (Primitive in [gpQuad, gpImage]) then
       Exit;
     // Keep linear filtering on rotated or skewed sprites even at integer zoom.
     for J := 0 to 3 do
@@ -546,6 +550,27 @@ var
   procedure SetColor(const C: TSDL_Color);
   begin
     CheckGameSDL(SDL_SetRenderDrawColor(GameSDLRenderer, C.R, C.G, C.B, C.A), 'SDL_SetRenderDrawColor');
+  end;
+
+  procedure CopyImage;
+  var
+    Dest: TSDL_Rect;
+    Color: TSDL_Color;
+    Flip: Integer;
+  begin
+    // SDL2-compat can miss SDL's rectangle fast path. Submit full-image
+    // copies directly and snap both edges just like the clip rectangle.
+    Dest.X := Ceil(Raster[0].Position.X - 0.5);
+    Dest.Y := Ceil(Raster[0].Position.Y - 0.5);
+    Dest.W := Ceil(Raster[2].Position.X - 0.5) - Dest.X;
+    Dest.H := Ceil(Raster[2].Position.Y - 0.5) - Dest.Y;
+    if (Dest.W <= 0) or (Dest.H <= 0) then
+      Exit;
+    Color := Raster[0].Color;
+    CheckGameSDL(SDL_SetTextureColorMod(Handle, Color.R, Color.G, Color.B), 'SDL_SetTextureColorMod');
+    CheckGameSDL(SDL_SetTextureAlphaMod(Handle, Color.A), 'SDL_SetTextureAlphaMod');
+    Flip := Ord(Vertices[0].U = 1) * SDL_FLIP_HORIZONTAL;
+    CheckGameSDL(SDL_RenderCopyEx(GameSDLRenderer, Handle, nil, @Dest, 0, nil, Flip), 'SDL_RenderCopyEx');
   end;
 
   procedure DrawPoints;
@@ -635,7 +660,8 @@ begin
   Count := Length(Vertices);
   if Count = 0 then
     Exit;
-  Assert((Primitive <> gpQuad) or (Count = 4));
+  Assert(not (Primitive in [gpQuad, gpImage]) or (Count = 4));
+  Assert((Primitive <> gpImage) or (Texture <> nil));
   Assert((Primitive <> gpTriangles) or (Count mod 3 = 0));
   PrepareTarget;
   Transform := RasterTransform;
@@ -682,7 +708,13 @@ begin
       for I := 1 to Count - 1 do
         DrawEdge(Raster[I - 1], Raster[I]);
     gpTriangles: CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, Count, nil, 0), 'SDL_RenderGeometry');
-    gpQuad: CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, 4, @QuadOrder, 6), 'SDL_RenderGeometry');
+    gpQuad, gpImage:
+      if Accelerated or (Handle = nil) then
+        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, 4, @QuadOrder, 6), 'SDL_RenderGeometry')
+      else if Primitive = gpImage then
+        CopyImage
+      else
+        CheckGameSDL(SDL_RenderGeometry(GameSDLRenderer, Handle, Raster, 4, @SpriteOrder, 6), 'SDL_RenderGeometry');
   end;
 end;
 

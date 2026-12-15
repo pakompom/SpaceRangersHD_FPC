@@ -6,8 +6,9 @@ interface
 
 uses
   Classes,
+  EC_CacheTBitmap,
+  GR_DX,
   EC_BlockPar,
-  EC_CacheBitmap,
   EC_CacheRotateBuf,
   GI_MessageLoop,
   Types;
@@ -17,7 +18,7 @@ type
   TRotateImageGI = class;
 
   TRotateImageGI = class(TObjectGI)
-    ImageCache: TCBitmapControlEC;
+    ImageCache: TCTBitmapControlEC;
     RotationCache: TCRotateBufControlEC;
     Angle: Byte;
     procedure Clear; override;
@@ -44,7 +45,7 @@ uses
 constructor TRotateImageGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
-  ImageCache := TCBitmapControlEC.Create;
+  ImageCache := TCTBitmapControlEC.Create;
   RotationCache := TCRotateBufControlEC.Create;
 end;
 
@@ -113,10 +114,10 @@ end;
 
 procedure TRotateImageGI.SetImage(Path: WideString; ImageSize: TPoint);
 var
-  Bitmap: TCBitmapEC;
+  Bitmap: TCTBitmapEC;
 begin
   ImageCache.SetCacheKey(Path);
-  Bitmap := AcquireOrCreateBitmap(ImageCache);
+  Bitmap := AcquireCachedTransBitmap(ImageCache);
   try
     RotationCache.SetCacheKey(
         IntToStr(ImageSize.X)
@@ -161,43 +162,13 @@ end;
 
 procedure TRotateImageGI.Draw(ClipRect: TRect);
 var
-  Bitmap: TCBitmapEC;
-  Rotation: TCRotateBufEC;
-  Rect: TRect;
+  Bitmap: TCTBitmapEC;
 begin
-  if HitTestBounds.Left + ClientSize.X < 0 then
-    Exit;
-  if HitTestBounds.Left - ClientSize.X div 2 > GameScreenWidth then
-    Exit;
-  if HitTestBounds.Top + ClientSize.Y < 0 then
-    Exit;
-  if HitTestBounds.Top - ClientSize.Y div 2 > GameScreenHeight then
-    Exit;
-  Bitmap := nil;
-  Rotation := nil;
+  Bitmap := AcquireCachedTransBitmap(ImageCache);
   try
-    Bitmap := AcquireOrCreateBitmap(ImageCache);
-    Rotation := AcquireOrCreateRotateBuf(RotationCache);
-    Rect.Left := ClipRect.Left;
-    Rect.Top := ClipRect.Top;
-    Rect.Right := ClipRect.Right - 1;
-    Rect.Bottom := ClipRect.Bottom - 1;
-    Ex_OKGR_RotateBuf_DrawTransClip_WORD(
-        ScreenRenderBuffer.GetPixels,
-        ScreenRenderBuffer.PitchBytes,
-        Bitmap.Bitmap.GetPixels,
-        Bitmap.Bitmap.PitchBytes,
-        AbsolutePosition.X,
-        AbsolutePosition.Y,
-        Angle,
-        Rotation.Buffer,
-        Rect
-    );
+    DrawRotatedTexture(Bitmap.Bitmap.GetTexture, AbsolutePosition, ClientSize, OriginPoint, Angle, 255, ClipRect);
   finally
-    if Bitmap <> nil then
-      ImageCache.Release;
-    if Rotation <> nil then
-      RotationCache.Release;
+    ImageCache.Release;
   end;
 end;
 

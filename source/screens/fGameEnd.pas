@@ -482,7 +482,7 @@ begin
   ShowControlHelp(nil, False);
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   SaveManagerReturnScreenId := FormToId(Self);
   SaveManagerMode := smmLoad;

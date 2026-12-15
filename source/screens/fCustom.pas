@@ -77,7 +77,7 @@ begin
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
-  CaptureScreenBackground(False, 0);
+  CaptureScreenBackground(False);
   Dialog := TfCustomLoop.Create;
   Dialog.ParentLoop := Parent;
   Parent.ChildLoop := Dialog;
@@ -100,7 +100,7 @@ begin
     Background := Dialog.FindControlByPath('BGBuf');
     if Background <> nil then
     begin
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
       (Background as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
     end;
     Result := Dialog.Run;

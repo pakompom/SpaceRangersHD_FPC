@@ -341,7 +341,7 @@ begin
   for Index := 0 to 3 do
     if Zone.Segments[Index] <> nil then
     begin
-      ArcadeBattleScreen.WorldLines.RetireSegment(Zone.Segments[Index]);
+      ArcadeBattleScreen.WorldLines.RemoveSegment(Zone.Segments[Index]);
       Zone.Segments[Index] := nil;
     end;
 end;
@@ -492,7 +492,7 @@ begin
   for Index := 0 to 1 do
     if Link.Segments[Index] <> nil then
     begin
-      ArcadeBattleScreen.WorldLines.RetireSegment(Link.Segments[Index]);
+      ArcadeBattleScreen.WorldLines.RemoveSegment(Link.Segments[Index]);
       Link.Segments[Index] := nil;
     end;
 end;

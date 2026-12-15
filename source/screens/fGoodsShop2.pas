@@ -69,7 +69,6 @@ type
     procedure MenuClicked(Sender: TObjectGI);
     procedure ShipClicked(Sender: TObjectGI);
     procedure FinishModalTrade;
-    procedure CaptureMerchantBackground(Sender: TObjectGI);
     procedure MerchantAnimationComplete(Sender: TObjectGI);
     procedure CloseClicked(Sender: TObjectGI);
     procedure RefreshMoneyWarning;
@@ -344,7 +343,7 @@ begin
   begin
     with GetByName('FaceA') as TgaiGI do
     begin
-      SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+      SetMirrorHorizontal(True);
       RestartPlayback;
     end;
     with GetByName('CaptainA') as TgaiGI do
@@ -357,7 +356,7 @@ begin
       with GetByName('FaceI') as TImageGI do
       begin
         SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'ShopBot1i');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
         SetActive(True);
@@ -366,7 +365,7 @@ begin
       begin
         FirstFrameOnly := not AnimCaptain;
         SetImagePath('Bm.Captain.' + GiResourceSuffix + 'ShopBot1a');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SequenceIndex := 0;
         UpdateAutoGeometry;
         SetSequenceFrame(RandomIntRange(0, SequenceFrameCount - 1));
@@ -383,7 +382,7 @@ begin
       with GetByName('FaceI') as TImageGI do
       begin
         SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'ShopBot1i');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
         SetActive(True);
@@ -392,7 +391,7 @@ begin
       begin
         FirstFrameOnly := not AnimCaptain;
         SetImagePath('Bm.Captain.' + GiResourceSuffix + 'ShopBot1a');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SequenceIndex := 0;
         UpdateAutoGeometry;
         SetSequenceFrame(RandomIntRange(0, SequenceFrameCount - 1));
@@ -409,7 +408,7 @@ begin
       with GetByName('FaceI') as TImageGI do
       begin
         SetImagePath('GI,' + TalkShip.GetCaptainPortraitResourceBase + 'i');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
         SetActive(True);
@@ -418,7 +417,7 @@ begin
       begin
         FirstFrameOnly := not AnimCaptain;
         SetImagePath(TalkShip.GetCaptainPortraitResourceBase + 'a');
-        SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+        SetMirrorHorizontal(True);
         SequenceIndex := 0;
         UpdateAutoGeometry;
         SetSequenceFrame(RandomIntRange(0, SequenceFrameCount - 1));
@@ -429,8 +428,6 @@ begin
         CycleCompleteCallback := nil;
       end;
     end;
-    with GetByName('FaceA') as TgaiGI do
-      FrameAdvancedCallback := CaptureMerchantBackground;
     GetByName('FaceGB').SetActive(False);
     with GetByName('CaptainI') as TImageGI do
     begin
@@ -521,7 +518,7 @@ begin
     if GetPlayer.InNormalSpace then
     begin
       if AuxRenderBuffer.GetPixels = nil then
-        CaptureScreenBackground(True, 0);
+        CaptureScreenBackground(True);
       BindExternalGraphBuf(AuxRenderBuffer);
       SetActive(True);
     end
@@ -530,7 +527,6 @@ begin
   GetByName('BGShrLight').SetActive(GetPlayer.InNormalSpace and not BackgroundShade);
   MainPanel.RebuildMessageButtons(False);
   RefreshGoodsDisplay;
-  CaptureMerchantBackground(nil);
   MoneyWarningActive := False;
   CargoWarningActive := False;
   RefreshMoneyWarning;
@@ -1418,7 +1414,7 @@ begin
   AmbientSound.SetVolume(0);
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   ShipScreen.PlayTransitionSounds := True;
   if not GetPlayer.InNormalSpace then
@@ -1433,7 +1429,7 @@ begin
       Break;
     SetCursorActive(False);
     DrawQueuedUpdateRects;
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
     SetCursorActive(True);
   end;
   if not GetPlayer.InNormalSpace then
@@ -1455,38 +1451,6 @@ begin
     RequestClose(1);
     BreakUiMessage;
   end;
-end;
-
-procedure TfGoodsShop2.CaptureMerchantBackground(Sender: TObjectGI);
-var
-  Position: TPoint;
-begin
-  if not HardwareRenderingEnabled then
-    with GetByName('FaceGB') as TGraphBufGI do
-    begin
-      SetActive(False);
-      if not ShowSystemMouse then
-        SetCursorActive(False);
-      DrawQueuedUpdateRects;
-      if not ShowSystemMouse then
-        SetCursorActive(True);
-      Position := ToAbsolutePoint(Classes.Point(0, 0));
-      GraphBuf.AllocateNative(ClientSize.X, ClientSize.Y);
-      Ex_OKGR_Copy_XY_XY_WORD(
-          GraphBuf.GetPixels,
-          GraphBuf.PitchBytes,
-          0,
-          0,
-          PAnsiChar(ScreenRenderBuffer.GetPixels) + Position.X * 2 + Position.Y * ScreenRenderBuffer.PitchBytes,
-          ScreenRenderBuffer.PitchBytes,
-          0,
-          0,
-          ClientSize.X,
-          ClientSize.Y
-      );
-      GraphBuf.FlipHorizontal16;
-      SetActive(True);
-    end;
 end;
 
 procedure TfGoodsShop2.MerchantAnimationComplete(Sender: TObjectGI);
@@ -1513,7 +1477,7 @@ begin
     with GetByName('FaceI') as TImageGI do
     begin
       SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'ShopBot' + IntToStr(Cardinal(Sender.UserValue)) + 'i');
-      SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+      SetMirrorHorizontal(True);
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
       SetActive(True);
@@ -1522,7 +1486,7 @@ begin
     begin
       FirstFrameOnly := not AnimCaptain;
       SetImagePath('Bm.Captain.' + GiResourceSuffix + 'ShopBot' + IntToStr(Cardinal(Sender.UserValue)) + 'a');
-      SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+      SetMirrorHorizontal(True);
       SequenceIndex := 0;
       UpdateAutoGeometry;
       SetSequenceFrame(0);

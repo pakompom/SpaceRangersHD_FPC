@@ -63,7 +63,7 @@ type
     function AddParticle: PDesintegratorParticle;
     procedure RemoveParticle(Particle: PDesintegratorParticle);
     procedure ClearParticles;
-    procedure AdvanceImpactSparks(ClipRect: TRect);
+    procedure AdvanceImpactSparks;
   end;
 
 procedure LoadDesintegratorPalettes;
@@ -315,16 +315,10 @@ begin
   Dec(RemainingTicks);
 end;
 
-procedure TPSWeapon11Desintegrator.AdvanceImpactSparks(ClipRect: TRect);
+procedure TPSWeapon11Desintegrator.AdvanceImpactSparks;
 var
-  TargetX, TargetY, X, Y: Integer;
   Particle, Current: PDesintegratorParticle;
-  DX, DY: Double;
-  Minimum, Brightness: Integer;
-  Uniform: Boolean;
 begin
-  TargetX := TargetPoint.X - LocalPosition.X + AbsolutePosition.X;
-  TargetY := TargetPoint.Y - LocalPosition.Y + AbsolutePosition.Y;
   Particle := FirstParticle;
   while Particle <> nil do
   begin
@@ -336,96 +330,6 @@ begin
         Dec(Current.Alpha, 4);
       Current.Position.X := Current.Position.X + Current.Velocity.X;
       Current.Position.Y := Current.Position.Y + Current.Velocity.Y;
-      X := Round(TargetX + Current.Position.X);
-      Y := Round(TargetY + Current.Position.Y);
-      DX := 0;
-      DY := 0;
-      Minimum := 94;
-      Uniform := True;
-      if HardwareRenderingEnabled then
-      begin
-        DX := -0.25;
-        DY := 0;
-      end
-      else
-      begin
-        Brightness := ScreenRenderBuffer.GetBrightness16(X - 1, Y);
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := -0.25;
-          DY := 0;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X - 1, Y - 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := -0.25;
-          DY := -0.25;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X - 1, Y - 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := 0;
-          DY := -0.25;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X + 1, Y - 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := 0.25;
-          DY := -0.25;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X + 1, Y);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := 0.25;
-          DY := 0;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X + 1, Y + 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := 0.25;
-          DY := 0.25;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X, Y + 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          Minimum := Brightness;
-          DX := 0;
-          DY := 0.25;
-        end;
-        Brightness := ScreenRenderBuffer.GetBrightness16(X - 1, Y + 1);
-        if Brightness <> Minimum then
-          Uniform := False;
-        if Brightness < Minimum then
-        begin
-          DX := -0.25;
-          DY := 0.25;
-        end;
-      end;
-      if Uniform then
-      begin
-        DX := 0;
-        DY := 0;
-      end;
-      Current.Velocity.X := Current.Velocity.X + DX;
-      Current.Velocity.Y := Current.Velocity.Y + DY;
       Dec(Current.RemainingTicks);
       if Current.RemainingTicks = 0 then
         RemoveParticle(Current);
@@ -441,7 +345,7 @@ var
   I: Integer;
 begin
   for I := 1 to PendingSparkSteps do
-    AdvanceImpactSparks(Classes.Rect(0, 0, GameScreenWidth, GameScreenHeight));
+    AdvanceImpactSparks;
   PendingSparkSteps := 0;
   TargetX := TargetPoint.X - LocalPosition.X + AbsolutePosition.X;
   TargetY := TargetPoint.Y - LocalPosition.Y + AbsolutePosition.Y;
@@ -452,48 +356,24 @@ begin
   Sine := Sin(Angle);
   Cosine := Cos(Angle);
   Particle := FirstParticle;
-  if HardwareRenderingEnabled then
+  while Particle <> nil do
   begin
-    while Particle <> nil do
+    if Particle.State = 2 then
     begin
-      if Particle.State = 2 then
-      begin
-        X := TargetX + Trunc(Particle.Position.X);
-        Y := TargetY + Trunc(Particle.Position.Y);
-      end
-      else
-      begin
-        PX := Particle.Position.X;
-        PY := Particle.Position.Y * LengthScale;
-        X := AbsolutePosition.X + Trunc(PX * Cosine + PY * Sine);
-        Y := AbsolutePosition.Y + Trunc(PX * Sine - PY * Cosine);
-      end;
-      QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
-      Particle := Particle.Next;
-    end;
-    FlushDrawPoints(@ClipRect);
-  end
-  else
-  begin
-    while Particle <> nil do
+      X := TargetX + Trunc(Particle.Position.X);
+      Y := TargetY + Trunc(Particle.Position.Y);
+    end
+    else
     begin
-      if Particle.State = 2 then
-      begin
-        X := TargetX + Trunc(Particle.Position.X);
-        Y := TargetY + Trunc(Particle.Position.Y);
-      end
-      else
-      begin
-        PX := Particle.Position.X;
-        PY := Particle.Position.Y * LengthScale;
-        X := AbsolutePosition.X + Trunc(PX * Cosine + PY * Sine);
-        Y := AbsolutePosition.Y + Trunc(PX * Sine - PY * Cosine);
-      end;
-      if (X >= ClipRect.Left) and (X < ClipRect.Right) and (Y >= ClipRect.Top) and (Y < ClipRect.Bottom) then
-        ScreenRenderBuffer.BlendPixel16(X, Y, Particle.Color, Particle.Alpha);
-      Particle := Particle.Next;
+      PX := Particle.Position.X;
+      PY := Particle.Position.Y * LengthScale;
+      X := AbsolutePosition.X + Trunc(PX * Cosine + PY * Sine);
+      Y := AbsolutePosition.Y + Trunc(PX * Sine - PY * Cosine);
     end;
+    QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
+    Particle := Particle.Next;
   end;
+  FlushDrawPoints(@ClipRect);
 end;
 
 procedure LoadDesintegratorPalettes;

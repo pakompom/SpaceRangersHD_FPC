@@ -49,7 +49,6 @@ type
     procedure ExecuteUiCode(Block: TBlockParEC; Key: Cardinal); override;
     constructor Create;
     destructor Destroy; override;
-    procedure CaptureDispatcherMirror(Sender: TObjectGI);
     procedure DispatcherAnimationComplete(Sender: TObjectGI);
     function TryTakeOff: Boolean;
     procedure EndTurnClicked(Sender: TObjectGI);
@@ -341,7 +340,7 @@ begin
   with GetByName('FaceI') as TImageGI do
   begin
     SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'Dispatcheri');
-    SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+    SetMirrorHorizontal(True);
     SetImageKindX(ikxCenter);
     SetImageKindY(ikyCenter);
     SetActive(True);
@@ -351,7 +350,7 @@ begin
     UserValue := 0;
     FirstFrameOnly := not AnimCaptain;
     SetImagePath('Bm.Captain.' + GiResourceSuffix + 'Dispatchera');
-    SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+    SetMirrorHorizontal(True);
     SequenceIndex := 0;
     UpdateAutoGeometry;
     SetSequenceFrame(RandomIntRange(0, SequenceFrameCount - 1));
@@ -361,8 +360,6 @@ begin
     CycleCompleteCallback := Self.DispatcherAnimationComplete;
     RestartPlayback;
   end;
-  with GetByName('FaceA') as TgaiGI do
-    FrameAdvancedCallback := CaptureDispatcherMirror;
   GetByName('FaceGB').SetActive(False);
   with GetByName('CaptainI') as TImageGI do
   begin
@@ -382,7 +379,6 @@ begin
     SetActive(True);
     RestartPlayback;
   end;
-  CaptureDispatcherMirror(nil);
   for I := Low(ShipSlots) to High(ShipSlots) do
   begin
     ShipSlots[I].AnimationState := 0;
@@ -437,43 +433,6 @@ begin
     StationPanel.OnClose;
 end;
 
-procedure TfHangar.CaptureDispatcherMirror(Sender: TObjectGI);
-var
-  Position: TPoint;
-  WasActive: Boolean;
-begin
-  if HardwareRenderingEnabled then
-    Exit;
-  WasActive := ShipInfoWindow.Active;
-  ShipInfoWindow.SetActive(False);
-  with GetByName('FaceGB') as TGraphBufGI do
-  begin
-    SetActive(False);
-    if not ShowSystemMouse then
-      SetCursorActive(False);
-    DrawQueuedUpdateRects;
-    if not ShowSystemMouse then
-      SetCursorActive(True);
-    Position := ToAbsolutePoint(Classes.Point(0, 0));
-    GraphBuf.AllocateNative(ClientSize.X, ClientSize.Y);
-    Ex_OKGR_Copy_XY_XY_WORD(
-        GraphBuf.GetPixels,
-        GraphBuf.PitchBytes,
-        0,
-        0,
-        Pointer(PtrInt(ScreenRenderBuffer.GetPixels) + PtrInt(Position.X) * 2 + PtrInt(Position.Y) * ScreenRenderBuffer.PitchBytes),
-        ScreenRenderBuffer.PitchBytes,
-        0,
-        0,
-        ClientSize.X,
-        ClientSize.Y
-    );
-    GraphBuf.FlipHorizontal16;
-    SetActive(True);
-  end;
-  ShipInfoWindow.SetActive(WasActive);
-end;
-
 procedure TfHangar.DispatcherAnimationComplete(Sender: TObjectGI);
 var
   Alternate: Integer;
@@ -489,7 +448,7 @@ begin
       SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'Dispatcheri')
     else
       SetImagePath('GI,Bm.Captain.' + GiResourceSuffix + 'Dispatcher2i');
-    SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+    SetMirrorHorizontal(True);
     SetImageKindX(ikxCenter);
     SetImageKindY(ikyCenter);
     SetActive(True);
@@ -502,7 +461,7 @@ begin
       SetImagePath('Bm.Captain.' + GiResourceSuffix + 'Dispatchera')
     else
       SetImagePath('Bm.Captain.' + GiResourceSuffix + 'Dispatcher2a');
-    SetHardwareMirrorHorizontal(HardwareRenderingEnabled);
+    SetMirrorHorizontal(True);
     SequenceIndex := 0;
     UpdateAutoGeometry;
     SetSequenceFrame(0);
@@ -1388,7 +1347,7 @@ begin
         SoundManager.PlaySound('Sound.Scan');
         SetCursorActive(False);
         Present;
-        CaptureScreenBackground(True, 0);
+        CaptureScreenBackground(True);
         SetCursorActive(True);
         ScannerTarget := Ship;
         ScannerReturnScreenId := FormToId(Self);

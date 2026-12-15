@@ -95,7 +95,7 @@ begin
   Ship := AwardSubject as TShip;
   if Ship.AwardVisibleCount = 0 then
     Ship.AwardVisibleCount := Ship.AwardIds.Count;
-  CaptureScreenBackground(False, 0);
+  CaptureScreenBackground(False);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('PTable') as TPanelScrollBarGI do
   begin

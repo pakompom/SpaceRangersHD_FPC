@@ -1000,7 +1000,7 @@ begin
   HideItemInfo(nil, 0);
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   ShipScreen.PlayTransitionSounds := True;
   Galaxy.CheckIntegrityChecksum(194);
@@ -1016,7 +1016,7 @@ begin
       Break;
     SetCursorActive(False);
     DrawQueuedUpdateRects;
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
     SetCursorActive(True);
   end;
   Galaxy.PrimeIntegrityChecksum(195);

@@ -526,7 +526,7 @@ var
   Info: TModInfo;
 begin
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   for I := 0 to TabCount - 1 do
   begin
@@ -1667,7 +1667,7 @@ begin
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   if ModsManagerScreen = nil then
   begin
     ModsManagerScreen := TfModsManager.Create;

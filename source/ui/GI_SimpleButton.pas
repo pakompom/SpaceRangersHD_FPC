@@ -36,6 +36,7 @@ implementation
 
 uses
   GR_Main,
+  GR_DX,
   GI_Main;
 
 constructor TSimpleButtonGI.Create(Owner: TObjectGI);
@@ -135,18 +136,7 @@ begin
   begin
     Bitmap := AcquireOrCreateBitmap(CurrentImage);
     try
-      Ex_OKGR_Copy_XY_XY_WORD(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          ClipRect.Left,
-          ClipRect.Top,
-          Bitmap.Bitmap.GetPixels,
-          Bitmap.Bitmap.PitchBytes,
-          ClipRect.Left - HitTestBounds.Left,
-          ClipRect.Top - HitTestBounds.Top,
-          ClipRect.Right - ClipRect.Left,
-          ClipRect.Bottom - ClipRect.Top
-      );
+      DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
     finally
       CurrentImage.Release;
     end;

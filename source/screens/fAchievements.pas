@@ -89,7 +89,7 @@ procedure TfAchievements.OnOpen;
 begin
   inherited OnOpen;
   if (PreviousScreenId <> screenArcadeBattle) and (AuxRenderBuffer.GetPixels = nil) then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   RebuildAchievementList;
 end;

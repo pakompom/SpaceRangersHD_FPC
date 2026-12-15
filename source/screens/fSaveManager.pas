@@ -167,7 +167,7 @@ begin
   if not DirectoryExists(NativeGamePath(Directory)) then
     CreateDir(NativeGamePath(Directory));
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('Anim') as TgaiGI do
     RestartPlayback;

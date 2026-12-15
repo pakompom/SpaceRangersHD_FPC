@@ -111,7 +111,7 @@ begin
   Image.SetAngle(Angle + 128);
   Image.SetAlpha(255);
   ImageSize := GiScalePixels(Min(200, Size.X));
-  Image.SetImage('Bm.Gate2.00?NoConvertPF', Classes.Point(ImageSize, ImageSize), Classes.Point(ImageSize div 2, ImageSize div 2));
+  Image.SetImage('Bm.Gate2.00', Classes.Point(ImageSize, ImageSize), Classes.Point(ImageSize div 2, ImageSize div 2));
   TextLabel := TLabelGI.Create(Space.MapPanel);
   TextLabel.SetActive(False);
   TextLabel.SetFontName(NormalFontName);
@@ -359,7 +359,7 @@ begin
   Image.SetAlpha(255);
   Image.SetActive(True);
   ImageSize := GiScalePixels(Min(200, Size.X));
-  Image.SetImage('Bm.Gate2.GateEffect?NoConvertPF', Classes.Point(ImageSize, ImageSize), Classes.Point(ImageSize div 2, ImageSize div 2));
+  Image.SetImage('Bm.Gate2.GateEffect', Classes.Point(ImageSize, ImageSize), Classes.Point(ImageSize div 2, ImageSize div 2));
   RebuildStateGraphics;
 end;
 

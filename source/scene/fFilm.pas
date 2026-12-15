@@ -846,7 +846,7 @@ begin
   InvalidateAnimatedControls;
   StarField := GetByName('StarField') as TStarFieldGI;
   StarField.UpdateBackgroundBounds;
-  if SkipSavedPixelRestore or FullFrameRedrawRequested then
+  if FullFrameRedrawRequested then
   begin
     UpdateRects.Clear;
     UpdateRectsEnabled := True;
@@ -854,19 +854,14 @@ begin
     UpdateRectsEnabled := False;
   end;
   FullFrameRedrawRequested := False;
-  RestoreSavedPixels16;
-  ErasePreviousFrame;
   RectNode := UpdateRects.FirstRect;
   while RectNode <> nil do
   begin
     StarField.DrawBackground(RectNode.Bounds);
     RectNode := RectNode.Next;
   end;
-  PrepareFrameDraw;
   DrawQueuedControlRects;
   FinishQueuedDraw;
-  CommitFrameDraw;
-  ResetSecondaryPixelCount;
   PresentFrameIfDue;
   InvalidateAnimatedControls;
 end;

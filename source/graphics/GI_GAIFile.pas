@@ -43,10 +43,8 @@ type
     SequenceFrameCount: Integer;
     SequenceFrames: Pointer;
     FrameDelays: Pointer;
-    UsePlaybackBuffer: Boolean;
     PlaybackBuffer: TGraphBufGR;
     LastBufferedFrame: Integer;
-    TransparentColor: Cardinal;
     CycleCompleteCallback: TObjectNotifyEventGI;
     Stopped: Boolean;
     AutoUpdateFlags: Cardinal;
@@ -63,7 +61,6 @@ type
     procedure CloseImage;
     function GetFrameData(FrameIndex: Integer): Pointer;
     procedure TrimFrameCache;
-    function GetFrameCount: Integer;
     function GetContentSize: TPoint;
     function GetContentOrigin: TPoint;
     procedure SetImageKindX(Value: TImageKindXGI);
@@ -78,10 +75,11 @@ type
 implementation
 
 uses
+  GR_Main,
   Classes,
   EC_Mem,
   EC_Str,
-  GR_Main,
+  GR_DX,
   EC_Struct;
 
 function ReadGaiFrameSize(const Directory: Pointer; const Index: Integer): Cardinal; inline;
@@ -106,16 +104,16 @@ begin
     Index := Owner.CurrentFrame;
     Owner.FrameLock.Leave;
     Count := 0;
-    while Count < Owner.GetFrameCount do
+    while Count < Owner.SequenceFrameCount do
     begin
       if PPointer(AddPointerOffset(Owner.FrameBuffers, Owner.GetSequenceFrame(Index) * SizeOf(Pointer)))^ = nil then
         Break;
       Inc(Index);
-      if Index >= Owner.GetFrameCount then
+      if Index >= Owner.SequenceFrameCount then
         Index := 0;
       Inc(Count);
     end;
-    if Count >= Owner.GetFrameCount then
+    if Count >= Owner.SequenceFrameCount then
       Break;
     SourceFrame := Owner.GetSequenceFrame(Index);
     if IsStopRequested then
@@ -123,7 +121,6 @@ begin
     Data := AllocEC(ReadGaiFrameSize(Owner.FrameDirectory, SourceFrame));
     Owner.ImageFile.SetPointer(ReadDWordEC(AddPointerOffset(Owner.FrameDirectory, SourceFrame * SizeOf(TGaiFrameEntry))), fsFromBeginning);
     Owner.ImageFile.ReadBuffer(Data, ReadGaiFrameSize(Owner.FrameDirectory, SourceFrame));
-    PrepareRawGiColorCache(Data);
     if IsStopRequested then
     begin
       FreeEC(Data);
@@ -148,7 +145,6 @@ begin
   ImageKindY := ikyCenter;
   Stopped := False;
   PreloadCount := 10;
-  TransparentColor := 0;
 end;
 
 destructor TGAIFileGI.Destroy;
@@ -222,6 +218,7 @@ var
   Data: Pointer;
   I: Integer;
 begin
+  LastBufferedFrame := -1;
   if (LoaderThread <> nil) and LoaderThread.IsRunning then
   begin
     LoaderThread.RequestStop;
@@ -274,7 +271,6 @@ begin
     Data := AllocEC(ReadGaiFrameSize(FrameDirectory, FrameIndex));
     ImageFile.SetPointer(ReadDWordEC(AddPointerOffset(FrameDirectory, FrameIndex * SizeOf(TGaiFrameEntry))), fsFromBeginning);
     ImageFile.ReadBuffer(Data, ReadGaiFrameSize(FrameDirectory, FrameIndex));
-    PrepareRawGiColorCache(Data);
     PPointer(AddPointerOffset(FrameBuffers, FrameIndex * SizeOf(Pointer)))^ := Data;
     LoaderThread.Start;
   end;
@@ -317,18 +313,6 @@ begin
       end;
     end;
     LoaderThread.Start;
-  end;
-end;
-
-function TGAIFileGI.GetFrameCount: Integer;
-begin
-  if ImageFile.GetFileName = '' then
-    Result := 0
-  else
-  begin
-    if ImageFile.OpenDepth < 1 then
-      OpenImage;
-    Result := Header.FrameCount;
   end;
 end;
 
@@ -399,6 +383,7 @@ begin
     FreeEC(FrameDelays);
     FrameDelays := nil;
   end;
+  LastBufferedFrame := -1;
   CurrentFrame := 0;
   SequenceFrameCount := 0;
   Count := (CountDelimitedPartsW(Sequence, '[]') - 1) div 2;
@@ -422,7 +407,7 @@ begin
         Dec(First);
     end;
   end;
-  if not Stopped then
+  if not Stopped and (SequenceFrameCount > 0) then
     FrameTimer := MessageLoop.ScheduleCallbackTimer(GetFrameDelay(CurrentFrame), $FFFFFF, AdvanceFrame);
 end;
 
@@ -471,16 +456,12 @@ begin
     SetImageKindX(ParseImageKindXName(Block.GetParam('AlignX')));
   if Block.CountParams('AlignY') > 0 then
     SetImageKindY(ParseImageKindYName(Block.GetParam('AlignY')));
-  if Block.CountParams('PBuf') > 0 then
-    UsePlaybackBuffer := ParseEnabledNameGI(Block.GetParam('PBuf'));
   if Block.CountParams('Stop') > 0 then
     Stopped := ParseEnabledNameGI(Block.GetParam('Stop'));
   if Block.CountParams('Frame') > 0 then
     SetFrameSequence(Block.GetParam('Frame'));
   if Block.CountParams('Auto') > 0 then
     AutoUpdateFlags := ParseAutoGeometryFlagsGI(Block.GetParam('Auto'));
-  if Block.CountParams('TransColor') > 0 then
-    TransparentColor := GetColorGI(Block.GetParam('TransColor'));
 end;
 
 procedure TGAIFileGI.UpdateAutoGeometry;
@@ -509,7 +490,7 @@ begin
     MessageLoop.CancelCallbackTimer(FrameTimer);
     FrameTimer := nil;
   end;
-  if not Stopped then
+  if not Stopped and (SequenceFrameCount > 0) then
     FrameTimer := MessageLoop.ScheduleCallbackTimer(GetFrameDelay(CurrentFrame), $FFFFFF, AdvanceFrame);
   Invalidate;
 end;
@@ -518,8 +499,7 @@ procedure TGAIFileGI.Draw(ClipRect: TRect);
 var
   Data: Pointer;
   Tiles: TRect;
-  Width, Height, X, Y, Frame, SourceFrame: Integer;
-  Bounds: TRect;
+  Width, Height, Frame, SourceFrame: Integer;
 begin
   if (CurrentFrame < 0) or (CurrentFrame >= SequenceFrameCount) then
     Exit;
@@ -531,86 +511,36 @@ begin
   Height := GetContentSize.Y;
   if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
     Exit;
-  Bounds := Header.Bounds;
-  if Header.Flags = 0 then
+  if PlaybackBuffer = nil then
+    PlaybackBuffer := TGraphBufGR.Create(True);
+  if (PlaybackBuffer.Width <> Width) or (PlaybackBuffer.Height <> Height) then
   begin
-    SourceFrame := GetSequenceFrame(CurrentFrame);
-    Data := GetFrameData(SourceFrame);
-    FrameImage.LoadRawGiBytes(Data, ReadGaiFrameSize(FrameDirectory, SourceFrame));
-    TrimFrameCache;
-    Y := Tiles.Top;
-    while Y < Tiles.Bottom do
-    begin
-      X := Tiles.Left;
-      while X < Tiles.Right do
-      begin
-        FrameImage.DrawToGraphBuf(
-            ScreenRenderBuffer,
-            X + FrameImage.GetBoundsRect.Left - Bounds.Left,
-            Y + FrameImage.GetBoundsRect.Top - Bounds.Top,
-            ClipRect,
-            0,
-            255
-        );
-        X := X + Width;
-      end;
-      Y := Y + Height;
-    end;
-  end
-  else if UsePlaybackBuffer then
-  begin
-    if (PlaybackBuffer = nil) or (PlaybackBuffer.Width <> Width) or (PlaybackBuffer.Height <> Height) then
-    begin
-      LastBufferedFrame := -1;
-      if PlaybackBuffer = nil then
-        PlaybackBuffer := TGraphBufGR.Create(False);
-      PlaybackBuffer.AllocateNative(Width, Height);
-    end;
-    if LastBufferedFrame <> CurrentFrame then
-    begin
-      Frame := LastBufferedFrame + 1;
-      if Frame > CurrentFrame then
-        Frame := 0;
-      if Frame = 0 then
-        PlaybackBuffer.FillPixels16(TransparentColor);
-      while Frame <= CurrentFrame do
-      begin
-        SourceFrame := GetSequenceFrame(Frame);
-        Data := GetFrameData(SourceFrame);
-        FrameImage.LoadRawGiBytes(Data, ReadGaiFrameSize(FrameDirectory, SourceFrame));
-        FrameImage.DrawToGraphBuf(
-            PlaybackBuffer,
-            FrameImage.GetBoundsRect.Left - Bounds.Left,
-            FrameImage.GetBoundsRect.Top - Bounds.Top,
-            Classes.Rect(0, 0, PlaybackBuffer.Width, PlaybackBuffer.Height),
-            0,
-            255
-        );
-        Inc(Frame);
-      end;
-      TrimFrameCache;
-      LastBufferedFrame := CurrentFrame;
-    end;
-    Y := Tiles.Top;
-    while Y < Tiles.Bottom do
-    begin
-      X := Tiles.Left;
-      while X < Tiles.Right do
-      begin
-        CopyTransparentGraphBuffer16Clipped(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            X,
-            Y,
-            PlaybackBuffer,
-            ClipRect,
-            TransparentColor
-        );
-        X := X + Width;
-      end;
-      Y := Y + Height;
-    end;
+    PlaybackBuffer.AllocateRgbaTight(Width, Height);
+    LastBufferedFrame := -1;
   end;
+  if LastBufferedFrame <> CurrentFrame then
+  begin
+    // Independent frames replace the canvas. Delta frames build on the last one.
+    if Header.Flags = 0 then
+      Frame := CurrentFrame
+    else if LastBufferedFrame > CurrentFrame then
+      Frame := 0
+    else
+      Frame := LastBufferedFrame + 1;
+    if (Frame = 0) or (Header.Flags = 0) then
+      PlaybackBuffer.ClearPixels;
+    while Frame <= CurrentFrame do
+    begin
+      SourceFrame := GetSequenceFrame(Frame);
+      Data := GetFrameData(SourceFrame);
+      FrameImage.LoadFrameBytes(Data, ReadGaiFrameSize(FrameDirectory, SourceFrame));
+      FrameImage.DecodeFrame(PlaybackBuffer, Header.Bounds.TopLeft);
+      Inc(Frame);
+    end;
+    TrimFrameCache;
+    LastBufferedFrame := CurrentFrame;
+  end;
+  DrawTextureTiles(PlaybackBuffer.GetTexture, Tiles, ClipRect, 255);
 end;
 
 end.

@@ -2173,7 +2173,7 @@ begin
   GetByName('PM_WinMsg').SetActive(False);
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   GalaxyScreen.ViewMode := 3;
   GalaxyReturnScreenId := FormToId(Self);

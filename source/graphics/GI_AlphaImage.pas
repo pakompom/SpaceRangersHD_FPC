@@ -190,31 +190,11 @@ procedure TAlphaImageGI.Draw(ClipRect: TRect);
 var
   Bitmap: TCAlphaBitmapEC;
   Tiles: TRect;
-  Texture: IGameImage;
-  Width, Height, X, Y: Integer;
 begin
   Bitmap := AcquireOrCreateAlphaBitmap(ImageCache);
   try
-    Width := Bitmap.PixelSize.X;
-    Height := Bitmap.PixelSize.Y;
-    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
-      Exit;
-    if HardwareRenderingEnabled then
-      Texture := Bitmap.GetTexture;
-    Y := Tiles.Top;
-    while Y < Tiles.Bottom do
-    begin
-      X := Tiles.Left;
-      while X < Tiles.Right do
-      begin
-        if HardwareRenderingEnabled then
-          DrawTexture(Texture, X, Y, 255, RgbWhite, @ClipRect, False)
-        else
-          Bitmap.Draw16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, ClipRect);
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
-    end;
+    if ImageTileBounds(HitTestBounds, ClipRect, Bitmap.PixelSize.X, Bitmap.PixelSize.Y, ImageKindX, ImageKindY, Tiles) then
+      DrawTextureTiles(Bitmap.GetTexture, Tiles, ClipRect, 255);
   finally
     ImageCache.Release;
   end;

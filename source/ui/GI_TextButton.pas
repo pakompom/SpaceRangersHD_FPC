@@ -56,6 +56,8 @@ implementation
 uses
   SysUtils,
   EC_Str,
+  GameGraphics,
+  GR_DX,
   GR_Main,
   GI_Main;
 
@@ -344,112 +346,36 @@ procedure TTextButtonGI.Draw(ClipRect: TRect);
 var
   Font: TCFontEC;
   Bitmap: TCBitmapEC;
-  Bounds: TRect;
+  Texture: IGameImage;
 begin
-  Font := nil;
-  Bitmap := nil;
-  if FontCache <> nil then
+  if (ImageCache <> nil) and (ImageCache.CacheKey <> '') then
   begin
+    Bitmap := AcquireOrCreateBitmap(ImageCache);
     try
-      Font := AcquireCachedFont(FontCache);
-      Font.ResetTextMeasureState;
-      if (ImageCache <> nil) and (ImageCache.CacheKey <> '') then
-        Bitmap := AcquireOrCreateBitmap(ImageCache);
-      Bounds := Font.MeasureTaggedTextBounds(Caption, 0, 0, nil);
-      if Bitmap <> nil then
-        Ex_OKGR_Copy_XY_XY_WORD(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            ClipRect.Left,
-            ClipRect.Top,
-            Bitmap.Bitmap.GetPixels,
-            Bitmap.Bitmap.PitchBytes,
-            ClipRect.Left - HitTestBounds.Left,
-            ClipRect.Top - HitTestBounds.Top,
-            ClipRect.Right - ClipRect.Left,
-            ClipRect.Bottom - ClipRect.Top
-        );
-      if Hover = True then
-        Font.DefaultColor := CaptionActiveColor
-      else
-        Font.DefaultColor := CaptionColor;
-      Font.DrawTaggedText16(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          (HitTestBounds.Left + HitTestBounds.Right) div 2 - (Bounds.Right - Bounds.Left) div 2,
-          (HitTestBounds.Top + HitTestBounds.Bottom) div 2 - (Bounds.Bottom - Bounds.Top) div 2 - Bounds.Top,
-          Caption,
-          ClipRect
-      );
-      if not (Down or TouchPreview) then
-      begin
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Right - HitTestBounds.Left,
-            BorderLightColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Bottom - HitTestBounds.Top,
-            BorderLightColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Right - HitTestBounds.Left - 1),
-            BorderDarkColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Bottom - HitTestBounds.Top - 1),
-            BorderDarkColor,
-            ClipRect
-        );
-      end
-      else
-      begin
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Right - HitTestBounds.Left - 1,
-            BorderDarkColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Left,
-            HitTestBounds.Top,
-            HitTestBounds.Bottom - HitTestBounds.Top - 1,
-            BorderDarkColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Right - HitTestBounds.Left),
-            BorderLightColor,
-            ClipRect
-        );
-        ScreenRenderBuffer.DrawVerticalLine16Clipped(
-            HitTestBounds.Right - 1,
-            HitTestBounds.Bottom - 1,
-            -(HitTestBounds.Bottom - HitTestBounds.Top),
-            BorderLightColor,
-            ClipRect
-        );
-      end;
+      DrawTexture(Bitmap.Bitmap.GetTexture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
     finally
-      if Font <> nil then
-        FontCache.Release;
-      if Bitmap <> nil then
-        ImageCache.Release;
+      ImageCache.Release;
     end;
   end;
+  if (Caption <> '') and (ClientSize.X > 0) and (ClientSize.Y > 0) then
+  begin
+    Font := AcquireCachedFont(FontCache);
+    try
+      Font.ResetTextMeasureState;
+      if Hover then
+        Font.DefaultColor := Color565ToArgb(CaptionActiveColor)
+      else
+        Font.DefaultColor := Color565ToArgb(CaptionColor);
+      Font.RenderTaggedTextToTexture(Caption, ClientSize.X, ClientSize.Y, Ord(taxCenter), Ord(tayCenter), False, nil, Texture);
+      DrawTexture(Texture, HitTestBounds.Left, HitTestBounds.Top, 255, RgbWhite, @ClipRect, False);
+    finally
+      FontCache.Release;
+    end;
+  end;
+  if Down or TouchPreview then
+    DrawBeveledBorder(HitTestBounds, ClipRect, BorderDarkColor, BorderLightColor)
+  else
+    DrawBeveledBorder(HitTestBounds, ClipRect, BorderLightColor, BorderDarkColor);
   inherited Draw(ClipRect);
 end;
 

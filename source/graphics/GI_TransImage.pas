@@ -176,25 +176,11 @@ procedure TTransImageGI.Draw(ClipRect: TRect);
 var
   Bitmap: TCTBitmapEC;
   Tiles: TRect;
-  Width, Height, X, Y: Integer;
 begin
   Bitmap := AcquireCachedTransBitmap(ImageCache);
   try
-    Width := Bitmap.PixelSize.X;
-    Height := Bitmap.PixelSize.Y;
-    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
-      Exit;
-    Y := Tiles.Top;
-    while (Y < Tiles.Bottom) do
-    begin
-      X := Tiles.Left;
-      while (X < Tiles.Right) do
-      begin
-        DrawTransparentBuffer16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, Bitmap.TransBuffer, ClipRect, HalfAlpha);
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
-    end;
+    if ImageTileBounds(HitTestBounds, ClipRect, Bitmap.PixelSize.X, Bitmap.PixelSize.Y, ImageKindX, ImageKindY, Tiles) then
+      DrawTextureTiles(Bitmap.Bitmap.GetTexture, Tiles, ClipRect, 255 - (Ord(HalfAlpha) shl 7));
   finally
     ImageCache.Release;
   end;

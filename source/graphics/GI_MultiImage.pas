@@ -522,10 +522,7 @@ begin
             begin
               Data := AcquireCachedGi(Image.ImageCache);
               try
-                if HardwareRenderingEnabled then
-                  Data.Draw(Bounds.Left, Bounds.Top, 255, ClipRect)
-                else
-                  Data.Image.DrawToGraphBuf(ScreenRenderBuffer, Bounds.Left, Bounds.Top, ClipRect, 0, 255);
+                Data.Draw(Bounds.Left, Bounds.Top, 255, ClipRect);
               finally
                 Image.ImageCache.Release;
               end;

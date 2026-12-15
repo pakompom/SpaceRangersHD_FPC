@@ -37,7 +37,7 @@ def cmake_options(config: BuildConfig, toolchain: Path, prefix: Path) -> list[st
     def driver(name: str) -> str:
         return require_tool(str(toolchain / "bin" / f"{triple}-{name}")).as_posix()
 
-    return [
+    options = [
         "-DCMAKE_SYSTEM_NAME=Windows",
         f"-DCMAKE_SYSTEM_PROCESSOR={config.cpu}",
         f"-DCMAKE_C_COMPILER={driver('clang')}",
@@ -52,6 +52,12 @@ def cmake_options(config: BuildConfig, toolchain: Path, prefix: Path) -> list[st
         "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
         "-DBUILD_TESTING=OFF",
     ]
+    if config.cpu == "i386":
+        # LLVM-MinGW defaults to no unwind tables on i386. Without them a
+        # hardware fault in SDL or a codec cannot reach the Pascal handler.
+        flags = os.environ.get("CFLAGS", "")
+        options.append(f"-DCMAKE_C_FLAGS={flags} -fasynchronous-unwind-tables")
+    return options
 
 
 def prepare_native(config: BuildConfig, toolchain: Path, rebuild: bool) -> tuple[Path, Path]:

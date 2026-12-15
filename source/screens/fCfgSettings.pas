@@ -371,23 +371,20 @@ begin
   AddOptionLabel('ViewFollowShip', LocalizedText('FormCfgSettings.ViewFollowShip'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ViewFollowShip, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ViewFollowShip, False);
-  if HardwareRenderingEnabled then
-  begin
-    ValueLabel :=
-        AddOptionLabel(
-            'SpaceZoomPercent',
-            OptionCaption('SpaceZoomPercent', 'Space zoom: <Value>%', 'Масштаб в космосе: <Value>%'),
-            False
-        );
-    AddOptionSlider(ValueLabel, MinSpaceZoomPercent, MaxSpaceZoomPercent, SpaceZoomPercent, 1, FormatInteger);
-    AddOptionLabel(
-        'SpacePinchZoom',
-        OptionCaption('SpacePinchZoom', 'Pinch to zoom in space', 'Масштабирование двумя пальцами'),
-        False
-    );
-    AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SpacePinchZoom, False);
-    AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SpacePinchZoom, False);
-  end;
+  ValueLabel :=
+      AddOptionLabel(
+          'SpaceZoomPercent',
+          OptionCaption('SpaceZoomPercent', 'Space zoom: <Value>%', 'Масштаб в космосе: <Value>%'),
+          False
+      );
+  AddOptionSlider(ValueLabel, MinSpaceZoomPercent, MaxSpaceZoomPercent, SpaceZoomPercent, 1, FormatInteger);
+  AddOptionLabel(
+      'SpacePinchZoom',
+      OptionCaption('SpacePinchZoom', 'Pinch to zoom in space', 'Масштабирование двумя пальцами'),
+      False
+  );
+  AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SpacePinchZoom, False);
+  AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SpacePinchZoom, False);
   AddOptionLabel('ViewPathLength', LocalizedText('FormCfgSettings.ViewPathLength'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ViewPathLength, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ViewPathLength, False);
@@ -461,9 +458,6 @@ begin
     AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), WindowedModeRequested, False);
     AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not WindowedModeRequested, False);
   end;
-  AddOptionLabel('HardwareRender', LocalizedText('FormCfgSettings.HardwareRender'), False);
-  AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), HardwareRenderingRequested, False);
-  AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not HardwareRenderingRequested, False);
   AddOptionLabel('UseTablesForGov', LocalizedText('FormCfgSettings.UseTablesForGov'), True);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), UseTablesForGov, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not UseTablesForGov, False);
@@ -1900,13 +1894,10 @@ begin
   UserSettingsConfig.SetOrAddParam('RightClickOnShip', WideString(IntToStr(RightClickOnShip)));
   ViewFollowShip := Boolean(GetOptionValue('ViewFollowShip'));
   UserSettingsConfig.SetOrAddParam('ViewFollowShip', BoolToWideString(ViewFollowShip));
-  if HardwareRenderingEnabled then
-  begin
-    SpaceZoomPercent := GetOptionValue('SpaceZoomPercent');
-    UserSettingsConfig.SetOrAddParam('SpaceZoomPercent', WideString(IntToStr(SpaceZoomPercent)));
-    SpacePinchZoom := Boolean(GetOptionValue('SpacePinchZoom'));
-    UserSettingsConfig.SetOrAddParam('SpacePinchZoom', BoolToWideString(SpacePinchZoom));
-  end;
+  SpaceZoomPercent := GetOptionValue('SpaceZoomPercent');
+  UserSettingsConfig.SetOrAddParam('SpaceZoomPercent', WideString(IntToStr(SpaceZoomPercent)));
+  SpacePinchZoom := Boolean(GetOptionValue('SpacePinchZoom'));
+  UserSettingsConfig.SetOrAddParam('SpacePinchZoom', BoolToWideString(SpacePinchZoom));
   ViewPathLength := Boolean(GetOptionValue('ViewPathLength'));
   UserSettingsConfig.SetOrAddParam('ViewPathLength', BoolToWideString(ViewPathLength));
   ActionDoubleClick := Boolean(GetOptionValue('ActionDoubleClick'));
@@ -1975,12 +1966,6 @@ begin
       RestartNeeded := True;
     WindowedModeRequested := Boolean(GetOptionValue('Window'));
     UserSettingsConfig.SetOrAddParam('Window', BoolToWideString(WindowedModeRequested));
-  end;
-  if Boolean(GetOptionValue('HardwareRender')) <> HardwareRenderingRequested then
-  begin
-    // Keep the current renderer and its layout paired until the screens close.
-    UserSettingsConfig.SetOrAddParam('HardwareRender', BoolToWideString(not HardwareRenderingRequested));
-    RestartNeeded := True;
   end;
   ShowSystemMouse := GameWindowHasSystemCursor and Boolean(GetOptionValue('SoftwareCursor'));
   UserSettingsConfig.SetOrAddParam('ShowSystemMouse', BoolToWideString(ShowSystemMouse));

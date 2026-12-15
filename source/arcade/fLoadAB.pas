@@ -125,7 +125,7 @@ begin
   inherited OnOpen;
   KeyHistory := '';
   if (PreviousScreenId <> screenArcadeBattle) and (AuxRenderBuffer.GetPixels = nil) then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('ButGroup0') as TGraphButtonGI do
     SetDown(Category = 0);

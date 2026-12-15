@@ -114,6 +114,12 @@ procedure DrawAntialiasedCircle(X: Integer; Y: Integer; Radius: Integer; Color: 
 
 procedure DrawCircle(X: Integer; Y: Integer; Radius: Integer; Color: Cardinal; Alpha: Integer; Mode: Integer; ClipRect: PRect);
 
+procedure DrawRotatedTexture(
+    const Texture: IGameImage; Position, Size, Pivot: TPoint; Angle, Alpha: Byte; const ClipRect: TRect
+);
+
+procedure DrawTextureTiles(const Texture: IGameImage; const Tiles, ClipRect: TRect; Alpha: Byte);
+
 procedure DrawTexture(
     Texture: IGameImage;
     X: Integer;
@@ -561,6 +567,55 @@ begin
   GameRenderer.Draw(gpTriangles, Triangles, ClipRect);
 end;
 
+procedure DrawRotatedTexture(
+    const Texture: IGameImage; Position, Size, Pivot: TPoint; Angle, Alpha: Byte; const ClipRect: TRect
+);
+var
+  Quad: array[0..3] of TScreenVertexGR;
+  C, S: Single;
+  Color: Cardinal;
+
+  function Corner(U, V: Integer): TScreenVertexGR;
+  var
+    X, Y: Integer;
+  begin
+    X := U * Size.X - Pivot.X;
+    Y := V * Size.Y - Pivot.Y;
+    Result := ScreenVertex(Position.X + X * C - Y * S - 0.5, Position.Y + X * S + Y * C - 0.5, Color, U, V);
+  end;
+
+begin
+  if (Texture = nil) or (Alpha = 0) then
+    Exit;
+  Color := ColorWithAlpha(RgbWhite, Alpha);
+  C := Cos(Angle * (Pi / 128));
+  S := Sin(Angle * (Pi / 128));
+  Quad[0] := Corner(0, 0);
+  Quad[1] := Corner(1, 0);
+  Quad[2] := Corner(1, 1);
+  Quad[3] := Corner(0, 1);
+  GameRenderer.Draw(gpQuad, Quad, @ClipRect, Texture);
+end;
+
+procedure DrawTextureTiles(const Texture: IGameImage; const Tiles, ClipRect: TRect; Alpha: Byte);
+var
+  X, Y: Integer;
+begin
+  if (Texture = nil) or (Texture.Width <= 0) or (Texture.Height <= 0) then
+    Exit;
+  Y := Tiles.Top;
+  while Y < Tiles.Bottom do
+  begin
+    X := Tiles.Left;
+    while X < Tiles.Right do
+    begin
+      DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, False);
+      Inc(X, Texture.Width);
+    end;
+    Inc(Y, Texture.Height);
+  end;
+end;
+
 procedure DrawTexture(Texture: IGameImage; X, Y, Alpha: Integer; Color: Cardinal; ClipRect: PRect; MirrorHorizontal: Boolean);
 begin
   DrawTextureSized(Texture, X, Y, 0, 0, Alpha, Color, ClipRect, MirrorHorizontal);
@@ -590,7 +645,7 @@ begin
   Quad[1] := ScreenVertex(X + Width - 0.5, Y - 0.5, Color, RightU, 0);
   Quad[2] := ScreenVertex(X + Width - 0.5, Y + Height - 0.5, Color, RightU, 1);
   Quad[3] := ScreenVertex(X - 0.5, Y + Height - 0.5, Color, LeftU, 1);
-  GameRenderer.Draw(gpQuad, Quad, ClipRect, Texture);
+  GameRenderer.Draw(gpImage, Quad, ClipRect, Texture);
 end;
 
 function Color565ToArgb(Color: Cardinal): Cardinal;

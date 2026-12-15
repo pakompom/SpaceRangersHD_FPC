@@ -638,7 +638,7 @@ begin
   Screen.GetByName('PM_WinMsg').SetActive(False);
   Screen.SetCursorActive(False);
   Screen.Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   Screen.SetCursorActive(True);
   Changed := False;
   ShipScreen.PlayTransitionSounds := True;
@@ -659,7 +659,7 @@ begin
     FullFrameRedrawRequested := True;
     Screen.InvalidateViewport;
     Screen.DrawQueuedUpdateRects;
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
     Screen.SetCursorActive(True);
   end;
   Galaxy.PrimeIntegrityChecksum(110);
@@ -687,7 +687,7 @@ begin
   Screen.GetByName('PM_WinMsg').SetActive(False);
   Screen.SetCursorActive(False);
   Screen.Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   Screen.SetCursorActive(True);
   Galaxy.CheckIntegrityChecksum(107);
   ClearMessageButtons;
@@ -712,7 +712,7 @@ begin
   Screen.GetByName('PM_WinMsg').SetActive(False);
   Screen.SetCursorActive(False);
   Screen.Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   Screen.SetCursorActive(True);
   GalaxyScreen.ViewMode := 1;
   Galaxy.CheckIntegrityChecksum(140);
@@ -738,7 +738,7 @@ begin
   Screen.GetByName('PM_WinMsg').SetActive(False);
   Screen.SetCursorActive(False);
   Screen.Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   Screen.SetCursorActive(True);
   Galaxy.CheckIntegrityChecksum(102);
   ClearMessageButtons;
@@ -760,7 +760,7 @@ begin
     Exit;
   Screen.SetCursorActive(False);
   Screen.Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   CaptureSavePreview;
   Galaxy.CheckIntegrityChecksum(98);
   CaptureGalaxyPreview(Screen);

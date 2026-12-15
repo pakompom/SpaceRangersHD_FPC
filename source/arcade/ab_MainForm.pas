@@ -495,7 +495,7 @@ var
   end;
 
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled then
+  if not GameMobileUiEnabled then
     Exit;
   Margin := 12;
   ItemPanel.SetSize(Classes.Point(GiScalePixels(64) * 4, GiScalePixels(64) * 2));
@@ -563,7 +563,7 @@ var
   Content, Title, Items, Shade: TObjectGI;
   Width: Integer;
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled then
+  if not GameMobileUiEnabled then
     Exit;
   if Panel = VictoryPanel then
   begin
@@ -644,7 +644,7 @@ begin
   if GetPlayer <> nil then
     if GetPlayer.IsHealthEffectActive(heBlindness) then
       ArcadeSpaceProcess.Space.AlphaShift := 2;
-  SkipSavedPixelRestore := True;
+  FullFrameRedrawRequested := True;
   StarField.Stars.Clear;
   StarField.BackgroundScale := 8;
   WorldLines := TPolyLineGI.Create(MapPanel);
@@ -1389,7 +1389,7 @@ begin
   for Index := 0 to 3 do
     if OverlaySegments[Index] <> nil then
     begin
-      WorldLines.RetireSegment(OverlaySegments[Index]);
+      WorldLines.RemoveSegment(OverlaySegments[Index]);
       OverlaySegments[Index] := nil;
     end;
 end;
@@ -1692,7 +1692,7 @@ begin
     end;
     Height := GiScalePixels(64);
     BonusWidth := ItemPanel.ClientSize.X;
-    if GameMobileUiEnabled and HardwareRenderingEnabled then
+    if GameMobileUiEnabled then
       BonusWidth := Height;
     for Index := 0 to 7 do
     begin
@@ -1753,7 +1753,7 @@ begin
     for Index := Low(BonusIcons) to High(BonusIcons) do
       if PlayerArcadeShip.BonusTicks[Index] > 0 then
       begin
-        if GameMobileUiEnabled and HardwareRenderingEnabled then
+        if GameMobileUiEnabled then
           Position := Classes.Point((BonusIndex mod 4) * Height, (BonusIndex div 4) * Height)
         else
           Position := Classes.Point(0, Top);
@@ -3372,7 +3372,7 @@ begin
         TalkScripted := True;
         SetCursorActive(False);
         Present;
-        CaptureScreenBackground(True, 0);
+        CaptureScreenBackground(True);
         SetCursorActive(True);
         TalkReturnScreenId := FormToId(Self);
         RunTalk(Self);
@@ -3610,8 +3610,16 @@ procedure TfAB.DrawShipHealthBars;
 var
   Obj: TabObject;
   Ship: TabShip;
-  CenterY, CenterX, Width, FilledWidth, Height: Integer;
-  BottomLeft, BottomRight, TopRight, TopLeft: TPoint;
+  CenterY, CenterX, Width, FilledWidth: Integer;
+
+  procedure DrawBar(Left, Right, Top: Integer; Color: Cardinal);
+  const
+    Height = 3;
+  begin
+    DrawColoredTriangle(Left, Top, Color, Right, Top, Color, Left, Top + Height, $FFFFFFFF, True, @GameScreenRect);
+    DrawColoredTriangle(Right, Top, Color, Right, Top + Height, $FFFFFFFF, Left, Top + Height, $FFFFFFFF, True, @GameScreenRect);
+  end;
+
 begin
   Obj := FirstArcadeObject;
   while Obj <> nil do
@@ -3631,146 +3639,13 @@ begin
         CenterX := Round(Ship.Visual.Position.X) + WorldCenterX;
         CenterY := Round(Ship.Visual.Position.Y) + WorldCenterY;
         Width := Ship.EffectOriginSpread;
-        Height := 3;
         FilledWidth := Round(Ship.Health / Ship.MaxHealth * Width);
-        TopLeft.Y := CenterY + Ship.EffectOriginSpread div 2;
-        TopRight.Y := TopLeft.Y;
-        BottomRight.Y := TopRight.Y + Height;
-        BottomLeft.Y := TopLeft.Y + Height;
+        Dec(CenterX, Width div 2);
+        Inc(CenterY, Width div 2);
         if FilledWidth > 0 then
-        begin
-          TopLeft.X := CenterX - Width div 2;
-          TopRight.X := TopLeft.X + FilledWidth;
-          BottomRight.X := TopRight.X;
-          BottomLeft.X := TopLeft.X;
-          if HardwareRenderingEnabled then
-          begin
-            DrawColoredTriangle(
-                TopLeft.X,
-                TopLeft.Y,
-                $FFFF0000,
-                TopRight.X,
-                TopRight.Y,
-                $FFFF0000,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                True,
-                @GameScreenRect
-            );
-            DrawColoredTriangle(
-                TopRight.X,
-                TopRight.Y,
-                $FFFF0000,
-                BottomRight.X,
-                BottomRight.Y,
-                $FFFFFFFF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                True,
-                @GameScreenRect
-            );
-          end
-          else
-          begin
-            TriangleRasterizer16(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                TopLeft.X,
-                TopLeft.Y,
-                $FFFF0000,
-                TopRight.X,
-                TopRight.Y,
-                $FFFF0000,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                @GameScreenRect
-            );
-            TriangleRasterizer16(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                TopRight.X,
-                TopRight.Y,
-                $FFFF0000,
-                BottomRight.X,
-                BottomRight.Y,
-                $FFFFFFFF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                @GameScreenRect
-            );
-          end;
-        end;
+          DrawBar(CenterX, CenterX + FilledWidth, CenterY, $FFFF0000);
         if FilledWidth < Width then
-        begin
-          TopLeft.X := CenterX - Width div 2 + FilledWidth;
-          TopRight.X := TopLeft.X + Width - FilledWidth;
-          BottomRight.X := TopRight.X;
-          BottomLeft.X := TopLeft.X;
-          if HardwareRenderingEnabled then
-          begin
-            DrawColoredTriangle(
-                TopLeft.X,
-                TopLeft.Y,
-                $FF0000FF,
-                TopRight.X,
-                TopRight.Y,
-                $FF0000FF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                True,
-                @GameScreenRect
-            );
-            DrawColoredTriangle(
-                TopRight.X,
-                TopRight.Y,
-                $FF0000FF,
-                BottomRight.X,
-                BottomRight.Y,
-                $FFFFFFFF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                True,
-                @GameScreenRect
-            );
-          end
-          else
-          begin
-            TriangleRasterizer16(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                TopLeft.X,
-                TopLeft.Y,
-                $FF0000FF,
-                TopRight.X,
-                TopRight.Y,
-                $FF0000FF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                @GameScreenRect
-            );
-            TriangleRasterizer16(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                TopRight.X,
-                TopRight.Y,
-                $FF0000FF,
-                BottomRight.X,
-                BottomRight.Y,
-                $FFFFFFFF,
-                BottomLeft.X,
-                BottomLeft.Y,
-                $FFFFFFFF,
-                @GameScreenRect
-            );
-          end;
-        end;
+          DrawBar(CenterX + FilledWidth, CenterX + Width, CenterY, $FF0000FF);
       end;
     end;
   end;
@@ -4235,7 +4110,6 @@ procedure TfAB.DrawFrame;
 var
   Rect: TRectGR;
   Background: TStarFieldGI;
-  PreviousSkipRestore: Boolean;
 begin
   UpdateMobileControls;
   if ExitCode <> 0 then
@@ -4257,10 +4131,8 @@ begin
     SysUtils.Sleep(10);
   InvalidateFrame;
   Background := GetByName('StarField') as TStarFieldGI;
-  PreviousSkipRestore := SkipSavedPixelRestore;
   Background.UpdateBackgroundBounds;
-  SkipSavedPixelRestore := SkipSavedPixelRestore or PreviousSkipRestore;
-  if SkipSavedPixelRestore or FullFrameRedrawRequested then
+  if FullFrameRedrawRequested then
   begin
     UpdateRects.Clear;
     UpdateRectsEnabled := True;
@@ -4268,15 +4140,12 @@ begin
     UpdateRectsEnabled := False;
   end;
   FullFrameRedrawRequested := False;
-  RestoreSavedPixels16;
-  ErasePreviousFrame;
   Rect := UpdateRects.FirstRect;
   while Rect <> nil do
   begin
     Background.DrawBackground(Rect.Bounds);
     Rect := Rect.Next;
   end;
-  PrepareFrameDraw;
   if (ArcadeViewMode = 2) or ((ArcadeViewMode = 5) and (ViewModeBeforeDefeat = 2)) then
     ab_SpaceLink_Draw
   else
@@ -4287,11 +4156,8 @@ begin
   end;
   DrawQueuedControlRects;
   FinishQueuedDraw;
-  CommitFrameDraw;
-  ResetSecondaryPixelCount;
   PresentFrameIfDue;
   InvalidateFrame;
-  SkipSavedPixelRestore := False;
 end;
 
 procedure TfAB.WorldImageCycleComplete(Sender: TObjectGI);
@@ -5048,7 +4914,7 @@ begin
     GetPlayer.GetHull.HullPoints := PlayerArcadeShip.Health;
     SetCursorActive(False);
     Present;
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
     SetCursorActive(True);
     RunShipEquipment(Self);
     SyncWeaponInventory;

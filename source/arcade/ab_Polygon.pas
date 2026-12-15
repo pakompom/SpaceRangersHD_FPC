@@ -331,35 +331,19 @@ begin
     for PolygonIndex := 0 to PolygonCount - 1 do
     begin
       Polygon := Group.Polygons[PolygonIndex];
-      if HardwareRenderingEnabled then
-        DrawColoredTriangle(
-            Polygon.Vertices[0].Point.ScreenX,
-            Polygon.Vertices[0].Point.ScreenY,
-            Polygon.Vertices[0].Color^,
-            Polygon.Vertices[1].Point.ScreenX,
-            Polygon.Vertices[1].Point.ScreenY,
-            Polygon.Vertices[1].Color^,
-            Polygon.Vertices[2].Point.ScreenX,
-            Polygon.Vertices[2].Point.ScreenY,
-            Polygon.Vertices[2].Color^,
-            True,
-            @GameScreenRect
-        )
-      else
-        TriangleRasterizer16(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Polygon.Vertices[0].Point.ScreenX,
-            Polygon.Vertices[0].Point.ScreenY,
-            Polygon.Vertices[0].Color^,
-            Polygon.Vertices[1].Point.ScreenX,
-            Polygon.Vertices[1].Point.ScreenY,
-            Polygon.Vertices[1].Color^,
-            Polygon.Vertices[2].Point.ScreenX,
-            Polygon.Vertices[2].Point.ScreenY,
-            Polygon.Vertices[2].Color^,
-            @GameScreenRect
-        );
+      DrawColoredTriangle(
+          Polygon.Vertices[0].Point.ScreenX,
+          Polygon.Vertices[0].Point.ScreenY,
+          Polygon.Vertices[0].Color^,
+          Polygon.Vertices[1].Point.ScreenX,
+          Polygon.Vertices[1].Point.ScreenY,
+          Polygon.Vertices[1].Color^,
+          Polygon.Vertices[2].Point.ScreenX,
+          Polygon.Vertices[2].Point.ScreenY,
+          Polygon.Vertices[2].Color^,
+          True,
+          @GameScreenRect
+      );
     end;
   end;
 end;

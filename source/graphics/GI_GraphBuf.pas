@@ -34,9 +34,7 @@ type
     procedure SetImageKindX(Value: TImageKindXGI);
     procedure SetImageKindY(Value: TImageKindYGI);
     procedure SetHalfAlpha(Value: Boolean);
-    procedure AllocateBuffer(Width: Integer; Height: Integer; UseTexture: Boolean);
     procedure ClearOwnedBuffer;
-    procedure CopyScreenRectToBuffer(ScreenRect: TRect; BufferRect: TRect);
     procedure LoadBitmapPathAsRgba(const BitmapPath: WideString);
     procedure LoadBitmapPathAsRgb(const BitmapPath: WideString);
     function HitTestPixel(Point: TPoint): Boolean;
@@ -118,74 +116,10 @@ begin
   end;
 end;
 
-procedure TGraphBufGI.AllocateBuffer(Width, Height: Integer; UseTexture: Boolean);
-begin
-  if UsesExternalGraphBuf then
-    GraphBuf := TGraphBufGR.Create(UseTexture);
-  GraphBuf.AllocateNative(Width, Height);
-  SourceHasPerPixelAlpha := False;
-  UsesExternalGraphBuf := False;
-end;
-
 procedure TGraphBufGI.ClearOwnedBuffer;
 begin
   if not UsesExternalGraphBuf then
     GraphBuf.Clear;
-end;
-
-procedure TGraphBufGI.CopyScreenRectToBuffer(ScreenRect, BufferRect: TRect);
-begin
-  if SourceHasPerPixelAlpha then
-    Exit;
-  if GraphBuf.GetPixels = nil then
-    Exit;
-  if ScreenRect.Right - ScreenRect.Left <> BufferRect.Right - BufferRect.Left then
-    Exit;
-  if ScreenRect.Bottom - ScreenRect.Top <> BufferRect.Bottom - BufferRect.Top then
-    Exit;
-  if ScreenRect.Right = ScreenRect.Left then
-    Exit;
-  if ScreenRect.Bottom = ScreenRect.Top then
-    Exit;
-  if ScreenRect.Left < 0 then
-    Exit;
-  if ScreenRect.Top < 0 then
-    Exit;
-  if GameScreenWidth < ScreenRect.Right then
-    Exit;
-  if GameScreenHeight < ScreenRect.Bottom then
-    Exit;
-  if BufferRect.Left < 0 then
-    Exit;
-  if BufferRect.Top < 0 then
-    Exit;
-  if GraphBuf.Width < BufferRect.Right then
-    Exit;
-  if GraphBuf.Height < BufferRect.Bottom then
-    Exit;
-  if HardwareRenderingEnabled then
-    GraphBuf.LoadFromScreen(
-        0,
-        (ScreenRect.Left = 0)
-            and (ScreenRect.Top = 0)
-            and (ScreenRect.Right = GameScreenWidth)
-            and (ScreenRect.Bottom = GameScreenHeight)
-            and (BufferRect.Left = 0)
-            and (BufferRect.Top = 0)
-    )
-  else
-    Ex_OKGR_Copy_XY_XY_WORD(
-        GraphBuf.GetPixels,
-        GraphBuf.PitchBytes,
-        BufferRect.Left,
-        BufferRect.Top,
-        ScreenRenderBuffer.GetPixels,
-        ScreenRenderBuffer.PitchBytes,
-        ScreenRect.Left,
-        ScreenRect.Top,
-        BufferRect.Right - BufferRect.Left,
-        BufferRect.Bottom - BufferRect.Top
-    );
 end;
 
 procedure TGraphBufGI.LoadBitmapPathAsRgba(const BitmapPath: WideString);
@@ -244,10 +178,7 @@ begin
     Exit((GraphBuf.GetPixel32(X, Y) shr 24) <> 0);
   Pixel := 0;
   Clip := Classes.Rect(0, 0, 1, 1);
-  if SourceHasPerPixelAlpha then
-    DrawAlphaGraphBuffer16Clipped(@Pixel, SizeOf(Pixel), -X, -Y, GraphBuf, Clip)
-  else
-    CopyGraphBuffer16Clipped(@Pixel, SizeOf(Pixel), -X, -Y, GraphBuf, Clip, HalfAlpha, False);
+  DrawBitmapTo565(@Pixel, SizeOf(Pixel), -X, -Y, GraphBuf, Clip, HalfAlpha);
   Result := Pixel <> 0;
 end;
 
@@ -261,10 +192,7 @@ begin
     X := Tiles.Left;
     while X < Tiles.Right do
     begin
-      if SourceHasPerPixelAlpha then
-        DrawAlphaGraphBuffer16Clipped(Dest.GetPixels, Dest.PitchBytes, X, Y, GraphBuf, Clip)
-      else
-        CopyGraphBuffer16Clipped(Dest.GetPixels, Dest.PitchBytes, X, Y, GraphBuf, Clip, HalfAlpha, False);
+      DrawBitmapTo565(Dest.GetPixels, Dest.PitchBytes, X, Y, GraphBuf, Clip, HalfAlpha);
       Inc(X, GraphBuf.Width);
     end;
     Inc(Y, GraphBuf.Height);
@@ -353,39 +281,34 @@ begin
     Exit;
   Width := GraphBuf.Width;
   Height := GraphBuf.Height;
-  if HardwareRenderingEnabled and (GraphBuf.ScreenSnapshotSize.X > 0) then
+  if GraphBuf.ScreenSnapshotSize.X > 0 then
   begin
     Width := GraphBuf.ScreenSnapshotSize.X;
     Height := GraphBuf.ScreenSnapshotSize.Y;
   end;
   if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
     Exit;
-  if HardwareRenderingEnabled then
+  Y := Tiles.Top;
+  while Y < Tiles.Bottom do
   begin
-    Y := Tiles.Top;
-    while Y < Tiles.Bottom do
+    X := Tiles.Left;
+    while X < Tiles.Right do
     begin
-      X := Tiles.Left;
-      while X < Tiles.Right do
-      begin
-        DrawTextureSized(
-            GraphBuf.GetTexture,
-            X,
-            Y,
-            GraphBuf.ScreenSnapshotSize.X,
-            GraphBuf.ScreenSnapshotSize.Y,
-            255 - (Ord(HalfAlpha) shl 7),
-            RgbWhite,
-            @ClipRect,
-            False
-        );
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
+      DrawTextureSized(
+          GraphBuf.GetTexture,
+          X,
+          Y,
+          GraphBuf.ScreenSnapshotSize.X,
+          GraphBuf.ScreenSnapshotSize.Y,
+          255 - (Ord(HalfAlpha) shl 7),
+          RgbWhite,
+          @ClipRect,
+          False
+      );
+      Inc(X, Width);
     end;
-  end
-  else
-    DrawTiles16(ScreenRenderBuffer, Tiles, ClipRect);
+    Inc(Y, Height);
+  end;
 end;
 
 procedure TGraphBufGI.BindExternalGraphBuf(Buffer: TGraphBufGR);

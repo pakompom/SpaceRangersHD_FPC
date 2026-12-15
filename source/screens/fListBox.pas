@@ -279,7 +279,7 @@ begin
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
-  CaptureScreenBackground(False, 0);
+  CaptureScreenBackground(False);
   Dialog := TfListBox.Create;
   Dialog.ParentLoop := Parent;
   Parent.ChildLoop := Dialog;

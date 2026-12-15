@@ -558,10 +558,7 @@ begin
   for Index := 0 to Font.ObjectCount - 1 do
   begin
     Item := Font.GetEmbeddedObject(Index);
-    if HardwareRenderingEnabled then
-      Position := Classes.Point(Item.X, Item.Y)
-    else
-      Position := LogicalToLocalPoint(Classes.Point(Item.X, Item.Y));
+    Position := Classes.Point(Item.X, Item.Y);
     Child := FirstChild;
     while Child <> nil do
     begin
@@ -742,11 +739,8 @@ end;
 procedure TLabelGI.Draw(ClipRect: TRect);
 var
   Font: TCFontEC;
-  Y: Integer;
-  Lines: TStringsEC;
   Color: Cardinal;
   Texture: IGameImage;
-  Bounds: TRect;
 
   procedure SwitchLabelDrawFont(FontName: WideString); { Nested Draw helper; caller removes the parent-frame argument. }
   begin
@@ -784,554 +778,65 @@ begin
     try
       Font := AcquireCachedFont(FontCache);
       Font.ResetTextMeasureState;
-      if HardwareRenderingEnabled then
+      if TextTexture = nil then
+        TextTexture := CreateTextureCache;
+      Texture := TextTexture.GetSurface(1);
+      if (Texture = nil) and ((TextShadowOffset > 0) or (TextBorderWidth > 0)) then
       begin
-        if TextTexture = nil then
-          TextTexture := CreateTextureCache;
-        Texture := TextTexture.GetSurface(1);
-        if (Texture = nil) and ((TextShadowOffset > 0) or (TextBorderWidth > 0)) then
-        begin
-          Font.ColorTagsEnabled := False;
-          Font.DefaultColor := $FFFFFFFF;
-          Font.RenderTaggedTextToTexture(
-              TextLines.GetText,
-              ClientSize.X,
-              ClientSize.Y,
-              Ord(TextAlignX),
-              Ord(TextAlignY),
-              WordWrapEnabled,
-              nil,
-              Texture
-          );
-          TextTexture.SetSurface(Texture, 1);
-        end;
-        if TextShadowOffset > 0 then
-          DrawTexture(
-              Texture,
-              AbsolutePosition.X + TextShadowOffset,
-              AbsolutePosition.Y + TextShadowOffset,
-              255,
-              Color565ToArgb(TextShadowColor),
-              @ClipRect,
-              False
-          );
-        if TextBorderWidth > 0 then
-        begin
-          Color := Color565ToArgb(TextBorderColor);
-          DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
-          DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
-          DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
-          DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
-        end;
-        Texture := TextTexture.GetSurface(0);
-        if Texture = nil then
-        begin
-          Font.ColorTagsEnabled := True;
-          Font.DefaultColor := Color565ToArgb(TextColor);
-          Font.RenderTaggedTextToTexture(
-              TextLines.GetText,
-              ClientSize.X,
-              ClientSize.Y,
-              Ord(TextAlignX),
-              Ord(TextAlignY),
-              WordWrapEnabled,
-              nil,
-              Texture
-          );
-          UpdateEmbeddedControls(Font);
-          RemoveUnusedEmbeddedControls(Font);
-          TextTexture.SetSurface(Texture, 0);
-        end;
-        DrawTexture(Texture, AbsolutePosition.X, AbsolutePosition.Y, 255, RgbWhite, @ClipRect, False);
-        if BorderEnabled then
-        begin
-          Color := Color565ToArgb(BorderLightColor);
-          DrawAlphaLine(HitTestBounds.Left, HitTestBounds.Top, HitTestBounds.Right - 1, HitTestBounds.Top, Color, 255, @ClipRect);
-          DrawAlphaLine(HitTestBounds.Left, HitTestBounds.Top, HitTestBounds.Left, HitTestBounds.Bottom - 1, Color, 255, @ClipRect);
-          Color := Color565ToArgb(BorderDarkColor);
-          DrawAlphaLine(
-              HitTestBounds.Left,
-              HitTestBounds.Bottom - 1,
-              HitTestBounds.Right - 1,
-              HitTestBounds.Bottom - 1,
-              Color,
-              255,
-              @ClipRect
-          );
-          DrawAlphaLine(
-              HitTestBounds.Right - 1,
-              HitTestBounds.Top,
-              HitTestBounds.Right - 1,
-              HitTestBounds.Bottom - 1,
-              Color,
-              255,
-              @ClipRect
-          );
-        end;
-      end
-      else
+        Font.ColorTagsEnabled := False;
+        Font.DefaultColor := $FFFFFFFF;
+        Font.RenderTaggedTextToTexture(
+            TextLines.GetText,
+            ClientSize.X,
+            ClientSize.Y,
+            Ord(TextAlignX),
+            Ord(TextAlignY),
+            WordWrapEnabled,
+            nil,
+            Texture
+        );
+        TextTexture.SetSurface(Texture, 1);
+      end;
+      if TextShadowOffset > 0 then
+        DrawTexture(
+            Texture,
+            AbsolutePosition.X + TextShadowOffset,
+            AbsolutePosition.Y + TextShadowOffset,
+            255,
+            Color565ToArgb(TextShadowColor),
+            @ClipRect,
+            False
+        );
+      if TextBorderWidth > 0 then
       begin
-        if not WordWrapEnabled then
-        begin
-          if TextAlignY = tayCenterEx then
-            Y :=
-                HitTestBounds.Top
-                    + ClientSize.Y div 2
-                    - (Font.GetLineHeight * (TextLines.GetCount - 1) + Font.GetCenteringHeight) div 2
-                    + Font.GetCenteringHeight
-          else
-            Y := TextTop + Font.AboveBaseline - 2;
-          TextLines.First;
-          while not TextLines.IsAtEnd do
-          begin
-            Font.ColorTagsEnabled := False;
-            if TextShadowOffset > 0 then
-            begin
-              Font.DefaultColor := TextShadowColor;
-              Font.DrawTaggedText16(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  TextLeft + TextShadowOffset,
-                  Y + TextShadowOffset,
-                  TextLines.GetCurrentText,
-                  ClipRect
-              );
-            end;
-            if TextBorderWidth > 0 then
-            begin
-              Font.DefaultColor := TextBorderColor;
-              Font.DrawTaggedText16(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  TextLeft - TextBorderWidth,
-                  Y - TextBorderWidth,
-                  TextLines.GetCurrentText,
-                  ClipRect
-              );
-              Font.DrawTaggedText16(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  TextLeft + TextBorderWidth,
-                  Y - TextBorderWidth,
-                  TextLines.GetCurrentText,
-                  ClipRect
-              );
-              Font.DrawTaggedText16(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  TextLeft - TextBorderWidth,
-                  Y + TextBorderWidth,
-                  TextLines.GetCurrentText,
-                  ClipRect
-              );
-              Font.DrawTaggedText16(
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  TextLeft + TextBorderWidth,
-                  Y + TextBorderWidth,
-                  TextLines.GetCurrentText,
-                  ClipRect
-              );
-            end;
-            Font.ColorTagsEnabled := True;
-            Font.DefaultColor := TextColor;
-            Font.DrawTaggedText16(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                TextLeft,
-                Y,
-                TextLines.GetCurrentText,
-                ClipRect
-            );
-            Inc(Y, Font.GetLineHeight);
-            TextLines.Next;
-          end;
-        end
-        else
-        begin
-          Lines := TStringsEC.Create;
-          Y := TextTop + Font.AboveBaseline - 2;
-          TextLines.First;
-          while not TextLines.IsAtEnd do
-          begin
-            Font.WrapTaggedTextIntoLines(Lines, TextLines.GetCurrentText, ClientSize.X - 4);
-            Lines.First;
-            while not Lines.IsAtEnd do
-            begin
-              if TextAlignX = taxLeft then
-              begin
-                Font.ColorTagsEnabled := False;
-                if TextShadowOffset > 0 then
-                begin
-                  Font.DefaultColor := TextShadowColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextShadowOffset,
-                      Y + TextShadowOffset,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                if TextBorderWidth > 0 then
-                begin
-                  Font.DefaultColor := TextBorderColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                Font.ColorTagsEnabled := True;
-                Font.DefaultColor := TextColor;
-                Font.DrawTaggedText16(
-                    ScreenRenderBuffer.GetPixels,
-                    ScreenRenderBuffer.PitchBytes,
-                    TextLeft,
-                    Y,
-                    Lines.GetCurrentText,
-                    ClipRect
-                );
-              end
-              else if TextAlignX = taxRight then
-              begin
-                Font.ColorTagsEnabled := False;
-                Bounds := Font.MeasureTaggedTextBounds(Lines.GetCurrentText, 0, 0, nil);
-                if TextShadowOffset > 0 then
-                begin
-                  Font.DefaultColor := TextShadowColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2 + TextShadowOffset,
-                      Y + TextShadowOffset,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                if TextBorderWidth > 0 then
-                begin
-                  Font.DefaultColor := TextBorderColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2 - TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2 + TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2 - TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2 + TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                Font.ColorTagsEnabled := True;
-                Font.DefaultColor := TextColor;
-                Font.DrawTaggedText16(
-                    ScreenRenderBuffer.GetPixels,
-                    ScreenRenderBuffer.PitchBytes,
-                    HitTestBounds.Right - (Bounds.Right - Bounds.Left) - 2,
-                    Y,
-                    Lines.GetCurrentText,
-                    ClipRect
-                );
-              end
-              else if TextAlignX = taxCenter then
-              begin
-                Font.ColorTagsEnabled := False;
-                Bounds := Font.MeasureTaggedTextBounds(Lines.GetCurrentText, 0, 0, nil);
-                if TextShadowOffset > 0 then
-                begin
-                  Font.DefaultColor := TextShadowColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      (HitTestBounds.Right - HitTestBounds.Left) div 2
-                          + HitTestBounds.Left
-                          - (Bounds.Right - Bounds.Left) div 2
-                          + TextShadowOffset,
-                      Y + TextShadowOffset,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                if TextBorderWidth > 0 then
-                begin
-                  Font.DefaultColor := TextBorderColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      (HitTestBounds.Right - HitTestBounds.Left) div 2
-                          + HitTestBounds.Left
-                          - (Bounds.Right - Bounds.Left) div 2
-                          - TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      (HitTestBounds.Right - HitTestBounds.Left) div 2
-                          + HitTestBounds.Left
-                          - (Bounds.Right - Bounds.Left) div 2
-                          + TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      (HitTestBounds.Right - HitTestBounds.Left) div 2
-                          + HitTestBounds.Left
-                          - (Bounds.Right - Bounds.Left) div 2
-                          - TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      (HitTestBounds.Right - HitTestBounds.Left) div 2
-                          + HitTestBounds.Left
-                          - (Bounds.Right - Bounds.Left) div 2
-                          + TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                Font.ColorTagsEnabled := True;
-                Font.DefaultColor := TextColor;
-                Font.DrawTaggedText16(
-                    ScreenRenderBuffer.GetPixels,
-                    ScreenRenderBuffer.PitchBytes,
-                    (HitTestBounds.Right - HitTestBounds.Left) div 2 + HitTestBounds.Left - (Bounds.Right - Bounds.Left) div 2,
-                    Y,
-                    Lines.GetCurrentText,
-                    ClipRect
-                );
-              end
-              else if (TextAlignX = taxAuto) and (not Lines.IsAtLast) then
-              begin
-                Font.ColorTagsEnabled := False;
-                if TextShadowOffset > 0 then
-                begin
-                  Font.DefaultColor := TextShadowColor;
-                  Font.DrawJustifiedTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextShadowOffset,
-                      Y + TextShadowOffset,
-                      Lines.GetCurrentText,
-                      ClientSize.X - 4,
-                      ClipRect
-                  );
-                end;
-                if TextBorderWidth > 0 then
-                begin
-                  Font.DefaultColor := TextBorderColor;
-                  Font.DrawJustifiedTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClientSize.X - 4,
-                      ClipRect
-                  );
-                  Font.DrawJustifiedTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClientSize.X - 4,
-                      ClipRect
-                  );
-                  Font.DrawJustifiedTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClientSize.X - 4,
-                      ClipRect
-                  );
-                  Font.DrawJustifiedTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClientSize.X - 4,
-                      ClipRect
-                  );
-                end;
-                Font.ColorTagsEnabled := True;
-                Font.DefaultColor := TextColor;
-                Font.DrawJustifiedTaggedText16(
-                    ScreenRenderBuffer.GetPixels,
-                    ScreenRenderBuffer.PitchBytes,
-                    TextLeft,
-                    Y,
-                    Lines.GetCurrentText,
-                    ClientSize.X - 4,
-                    ClipRect
-                );
-              end
-              else
-              begin
-                Font.ColorTagsEnabled := False;
-                if TextShadowOffset > 0 then
-                begin
-                  Font.DefaultColor := TextShadowColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextShadowOffset,
-                      Y + TextShadowOffset,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                if TextBorderWidth > 0 then
-                begin
-                  Font.DefaultColor := TextBorderColor;
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y - TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft - TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                  Font.DrawTaggedText16(
-                      ScreenRenderBuffer.GetPixels,
-                      ScreenRenderBuffer.PitchBytes,
-                      TextLeft + TextBorderWidth,
-                      Y + TextBorderWidth,
-                      Lines.GetCurrentText,
-                      ClipRect
-                  );
-                end;
-                Font.ColorTagsEnabled := True;
-                Font.DefaultColor := TextColor;
-                Font.DrawTaggedText16(
-                    ScreenRenderBuffer.GetPixels,
-                    ScreenRenderBuffer.PitchBytes,
-                    TextLeft,
-                    Y,
-                    Lines.GetCurrentText,
-                    ClipRect
-                );
-              end;
-              Inc(Y, Font.GetLineHeight);
-              Lines.Next;
-            end;
-            TextLines.Next;
-          end;
-          Lines.Free;
-        end;
-        if BorderEnabled then
-        begin
-          ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-              HitTestBounds.Left,
-              HitTestBounds.Top,
-              HitTestBounds.Right - HitTestBounds.Left,
-              BorderLightColor,
-              ClipRect
-          );
-          ScreenRenderBuffer.DrawVerticalLine16Clipped(
-              HitTestBounds.Left,
-              HitTestBounds.Top,
-              HitTestBounds.Bottom - HitTestBounds.Top,
-              BorderLightColor,
-              ClipRect
-          );
-          ScreenRenderBuffer.DrawHorizontalLine16Clipped(
-              HitTestBounds.Right - 1,
-              HitTestBounds.Bottom - 1,
-              -(HitTestBounds.Right - HitTestBounds.Left - 1),
-              BorderDarkColor,
-              ClipRect
-          );
-          ScreenRenderBuffer.DrawVerticalLine16Clipped(
-              HitTestBounds.Right - 1,
-              HitTestBounds.Bottom - 1,
-              -(HitTestBounds.Bottom - HitTestBounds.Top - 1),
-              BorderDarkColor,
-              ClipRect
-          );
-        end;
+        Color := Color565ToArgb(TextBorderColor);
+        DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
+        DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y - TextBorderWidth, 255, Color, @ClipRect, False);
+        DrawTexture(Texture, AbsolutePosition.X - TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
+        DrawTexture(Texture, AbsolutePosition.X + TextBorderWidth, AbsolutePosition.Y + TextBorderWidth, 255, Color, @ClipRect, False);
+      end;
+      Texture := TextTexture.GetSurface(0);
+      if Texture = nil then
+      begin
+        Font.ColorTagsEnabled := True;
+        Font.DefaultColor := Color565ToArgb(TextColor);
+        Font.RenderTaggedTextToTexture(
+            TextLines.GetText,
+            ClientSize.X,
+            ClientSize.Y,
+            Ord(TextAlignX),
+            Ord(TextAlignY),
+            WordWrapEnabled,
+            nil,
+            Texture
+        );
         UpdateEmbeddedControls(Font);
         RemoveUnusedEmbeddedControls(Font);
+        TextTexture.SetSurface(Texture, 0);
       end;
+      DrawTexture(Texture, AbsolutePosition.X, AbsolutePosition.Y, 255, RgbWhite, @ClipRect, False);
+      if BorderEnabled then
+        DrawBeveledBorder(HitTestBounds, ClipRect, BorderLightColor, BorderDarkColor);
     finally
       if Font <> nil then
         FontCache.Release;
@@ -1357,7 +862,6 @@ begin
     Control.SetCacheKey(FontName);
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;
-    Font.UseARGBColors := True;
     Font.ColorTagsEnabled := False;
     Result := Font.MeasureTaggedTextBounds(Text, 0, 0, nil);
   finally
@@ -1469,7 +973,6 @@ begin
     Control.SetCacheKey(FontName);
     Font := AcquireCachedFont(Control);
     Font.ResetTextMeasureState;
-    Font.UseARGBColors := True;
     Font.ColorTagsEnabled := False;
     InnerWidth := Width - BorderWidth - Max(BorderWidth, ShadowOffset);
     with MeasureWrappedLabelBounds(InnerWidth, Lines, Font) do

@@ -8,9 +8,7 @@ uses
   Classes,
   EC_BlockPar,
   EC_CacheHSAI,
-  EC_CacheRotateBuf,
   GI_MessageLoop,
-  GR_GraphBufPal,
   Types,
   GameGraphics,
   GR_DX;
@@ -21,15 +19,12 @@ type
 
   TRotateImage5GI = class(TObjectGI)
     ImageCache: TCHSAIControlEC;
-    RotationCache: TCRotateBufControlEC;
-    RotatedImage: TGraphBufPalGR;
     RenderedAngle: Byte;
     RenderedFrameIndex: Cardinal;
     FrameIndex: Cardinal;
     Angle: Byte;
     Alpha: Byte;
     ImageDirty: Boolean;
-    Unknown13C: TObject;
     RenderedAlpha: Byte;
     FrameTexture: IGameImage;
     TopLeftX: array[0..256] of Single;
@@ -57,81 +52,31 @@ type
     procedure QueueImagePath(PendingLoads: TList; Path: WideString);
   end;
 
-var
-
-  RotateImageConstructionStage: Integer = -1;
-
 implementation
 
 uses
-  GameDiagnostics,
   GlobalsV,
   EC_Struct,
   SysUtils,
   Math,
   EC_Cache,
-  EC_Str,
   GR_Main,
   GI_Main,
-  GR_GraphBuf,
-  EC_Mem,
   aMyFunction;
 
 constructor TRotateImage5GI.Create(Owner: TObjectGI);
 begin
-  RotateImageConstructionStage := 0;
-  try
-    inherited Create(Owner);
-    ImageDirty := True;
-    RotateImageConstructionStage := 1;
-    ImageCache := TCHSAIControlEC.Create;
-    RotateImageConstructionStage := 3;
-    RotationCache := TCRotateBufControlEC.Create;
-    RotateImageConstructionStage := 5;
-    RotatedImage := TGraphBufPalGR.Create;
-    RotateImageConstructionStage := 6;
-    RenderedAngle := 0;
-    RenderedFrameIndex := 0;
-    Angle := 0;
-    FrameIndex := 0;
-    Alpha := 255;
-    ImageDirty := True;
-    Unknown13C := nil;
-    FrameTexture := nil;
-  except
-    on E: Exception do
-    begin
-      AddGameExceptionContext(
-          E,
-          'TRotateImage5GI.Create; stage='
-              + IntToStr(RotateImageConstructionStage)
-              + ', image cache=$'
-              + IntToHex(PtrUInt(ImageCache), SizeOf(Pointer) * 2)
-              + ', rotation cache=$'
-              + IntToHex(PtrUInt(RotationCache), SizeOf(Pointer) * 2)
-              + ', rotated image=$'
-              + IntToHex(PtrUInt(RotatedImage), SizeOf(Pointer) * 2)
-      );
-      raise;
-    end;
-  end;
-  RotateImageConstructionStage := -1;
+  inherited Create(Owner);
+  ImageCache := TCHSAIControlEC.Create;
+  Alpha := 255;
+  ImageDirty := True;
 end;
 
 destructor TRotateImage5GI.Destroy;
 begin
-  if Unknown13C <> nil then
-  begin
-    Unknown13C.Free;
-    Unknown13C := nil;
-  end;
   FrameTexture := nil;
   ImageCache.Free;
   ImageCache := nil;
-  RotationCache.Free;
-  RotationCache := nil;
-  RotatedImage.Free;
-  RotatedImage := nil;
   inherited Destroy;
 end;
 
@@ -175,68 +120,39 @@ end;
 
 procedure TRotateImage5GI.SetImage(Path: WideString; ImageSize, Pivot: TPoint);
 var
-  Data: TCHSAIEC;
   Radius: Double;
   I: Integer;
   Radians, C, S, LeftX, TopY, RightX, BottomY, CenterX, CenterY: Single;
 begin
   ImageCache.SetCacheKey(Path);
-  Data := AcquireCachedHSAI(ImageCache);
-  try
-    try
-      RotationCache.SetCacheKey(
-          IntToStr(ImageSize.X)
-              + ','
-              + IntToStr(ImageSize.Y)
-              + ','
-              + IntToStr(Data.Width)
-              + ','
-              + IntToStr(Data.Height)
-              + ','
-              + IntToStr(Pivot.X)
-              + ','
-              + IntToStr(Pivot.Y)
-      );
-    except
-      on E: Exception do
-      begin
-        AddGameExceptionContext(E, 'TRotateImage5GI.SetImage ' + Path);
-        raise;
-      end;
-    end;
-    Radius := SquaredDistanceToPoint(Pivot, 0, 0);
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, ImageSize.Y));
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, 0));
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, 0, ImageSize.Y));
-    Radius := Floor(Sqrt(Radius) * 2.0 + 2.0);
-    SetSize(Classes.Point(Trunc(Radius), Trunc(Radius)));
-    SetOrigin(Classes.Point(ClientSize.X div 2, ClientSize.Y div 2));
-    if (RotatedImage.Width <> ClientSize.X) or (RotatedImage.Height <> ClientSize.Y) then
-      RotatedImage.AllocateBuffer(ClientSize.X, ClientSize.Y, 256, ClientSize.X);
-    LeftX := -Pivot.X;
-    TopY := -Pivot.Y;
-    RightX := ImageSize.X - Pivot.X - 1;
-    BottomY := ImageSize.Y - Pivot.Y - 1;
-    CenterX := ClientSize.X / 2.0;
-    CenterY := ClientSize.Y / 2.0;
-    for I := 0 to 255 do
-    begin
-      Radians := I / 256.0 * 360.0 * GamePi / 180.0;
-      C := Cos(Radians);
-      S := Sin(Radians);
-      TopLeftX[I] := Trunc(LeftX * C - TopY * S) + CenterX;
-      TopLeftY[I] := Trunc(LeftX * S + TopY * C) + CenterY;
-      TopRightX[I] := Trunc(RightX * C - TopY * S) + CenterX;
-      TopRightY[I] := Trunc(RightX * S + TopY * C) + CenterY;
-      BottomRightX[I] := Trunc(RightX * C - BottomY * S) + CenterX;
-      BottomRightY[I] := Trunc(RightX * S + BottomY * C) + CenterY;
-      BottomLeftX[I] := Trunc(LeftX * C - BottomY * S) + CenterX;
-      BottomLeftY[I] := Trunc(LeftX * S + BottomY * C) + CenterY;
-    end;
-    ImageDirty := True;
-  finally
-    ImageCache.Release;
+  Radius := SquaredDistanceToPoint(Pivot, 0, 0);
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, ImageSize.Y));
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, 0));
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, 0, ImageSize.Y));
+  Radius := Floor(Sqrt(Radius) * 2.0 + 2.0);
+  SetSize(Classes.Point(Trunc(Radius), Trunc(Radius)));
+  SetOrigin(Classes.Point(ClientSize.X div 2, ClientSize.Y div 2));
+  LeftX := -Pivot.X;
+  TopY := -Pivot.Y;
+  RightX := ImageSize.X - Pivot.X - 1;
+  BottomY := ImageSize.Y - Pivot.Y - 1;
+  CenterX := ClientSize.X / 2.0;
+  CenterY := ClientSize.Y / 2.0;
+  for I := 0 to 255 do
+  begin
+    Radians := I / 256.0 * 360.0 * GamePi / 180.0;
+    C := Cos(Radians);
+    S := Sin(Radians);
+    TopLeftX[I] := Trunc(LeftX * C - TopY * S) + CenterX;
+    TopLeftY[I] := Trunc(LeftX * S + TopY * C) + CenterY;
+    TopRightX[I] := Trunc(RightX * C - TopY * S) + CenterX;
+    TopRightY[I] := Trunc(RightX * S + TopY * C) + CenterY;
+    BottomRightX[I] := Trunc(RightX * C - BottomY * S) + CenterX;
+    BottomRightY[I] := Trunc(RightX * S + BottomY * C) + CenterY;
+    BottomLeftX[I] := Trunc(LeftX * C - BottomY * S) + CenterX;
+    BottomLeftY[I] := Trunc(LeftX * S + BottomY * C) + CenterY;
   end;
+  ImageDirty := True;
   Invalidate;
 end;
 
@@ -295,9 +211,6 @@ begin
   if not inherited ContainsPoint(Point) then
     Exit(False);
   Point := ScreenToLogicalPoint(Point);
-  if not HardwareRenderingEnabled then
-    Exit(RotatedImage.GetPaletteColor(RotatedImage.GetPixelIndex(Point.X - HitTestBounds.Left, Point.Y - HitTestBounds.Top)).A > 8);
-
   if (FrameTexture = nil) or (RenderedAlpha = 0) then
     Exit(False);
   // Keep the displayed frame and angle but follow the current control position.
@@ -358,7 +271,6 @@ end;
 procedure TRotateImage5GI.Draw(ClipRect: TRect);
 var
   Data: TCHSAIEC;
-  Rotation: TCRotateBufEC;
   Vertices: TSpriteQuadGI;
 begin
   // Bounds and the incoming clip are in the same scaled control coordinates.
@@ -368,73 +280,22 @@ begin
       or (HitTestBounds.Bottom < ClipRect.Top)
       or (HitTestBounds.Top > ClipRect.Bottom) then
     Exit;
-  if HardwareRenderingEnabled then
+  if ImageDirty or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
   begin
-    if ImageDirty or (FrameIndex <> RenderedFrameIndex) or (FrameTexture = nil) then
-    begin
-      Data := AcquireCachedHSAI(ImageCache);
-      try
-        FrameTexture := Data.GetOrCreateFrameSurface(FrameIndex);
-        RenderedFrameIndex := FrameIndex;
-        ImageDirty := False;
-      finally
-        ImageCache.Release;
-      end;
-    end;
-    RenderedAngle := Angle;
-    RenderedAlpha := Alpha;
-    BuildQuad(Vertices);
-    if FrameTexture <> nil then
-      GameRenderer.Draw(gpQuad, Vertices, @ClipRect, FrameTexture);
-  end
-  else
-  begin
-    if ImageDirty
-        or (FrameTexture <> nil)
-        or (FrameIndex <> RenderedFrameIndex)
-        or (RenderedAngle <> Angle)
-        or (RenderedAlpha <> Alpha) then
-    begin
-      FrameTexture := nil;
-      ImageDirty := False;
-      RenderedAngle := Angle;
-      RenderedAlpha := Alpha;
+    Data := AcquireCachedHSAI(ImageCache);
+    try
+      FrameTexture := Data.GetOrCreateFrameSurface(FrameIndex);
       RenderedFrameIndex := FrameIndex;
-      Data := nil;
-      Rotation := nil;
-      try
-        Data := AcquireCachedHSAI(ImageCache);
-        Rotation := AcquireOrCreateRotateBuf(RotationCache);
-        RotatedImage.FillPixels(ReadByteEC(Data.GetFrameIndexPlane(RenderedFrameIndex)));
-        RotatedImage.SetPalette(Data.GetFramePalette(RenderedFrameIndex), 256);
-        Ex_OKGR_RotateBuf_Draw_BYTE(
-            RotatedImage.Pixels,
-            RotatedImage.PitchBytes,
-            Data.GetFrameIndexPlane(RenderedFrameIndex),
-            Data.GetSourcePitchBytes,
-            OriginPoint.X,
-            OriginPoint.Y,
-            Angle,
-            Rotation.Buffer
-        );
-        if Alpha <> 255 then
-          Ex_OKGR_Light_BYTE(AddPointerOffset(RotatedImage.Palette, 3), 4, 1024, 256, 1, Alpha);
-      finally
-        if Data <> nil then
-          ImageCache.Release;
-        if Rotation <> nil then
-          RotationCache.Release;
-      end;
+      ImageDirty := False;
+    finally
+      ImageCache.Release;
     end;
-    DrawPaletteAlphaBuffer16Clipped(
-        ScreenRenderBuffer.GetPixels,
-        ScreenRenderBuffer.PitchBytes,
-        HitTestBounds.Left,
-        HitTestBounds.Top,
-        RotatedImage,
-        ClipRect
-    );
   end;
+  RenderedAngle := Angle;
+  RenderedAlpha := Alpha;
+  BuildQuad(Vertices);
+  if FrameTexture <> nil then
+    GameRenderer.Draw(gpQuad, Vertices, @ClipRect, FrameTexture);
 end;
 
 function TRotateImage5GI.GetFrameCount: Cardinal;

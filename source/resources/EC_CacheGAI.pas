@@ -30,7 +30,6 @@ type
     Header: PGaiHeader;
     DecodedFrameGi: TgiGR;
     SequenceTableData: PGaiSequenceTableHeader;
-    SkipPalettedColorCacheBuild: Boolean;
     FrameSurfaceCache: TTextureGR;
     CachedFrameOrigins: array of TPoint;
     procedure LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString); override;
@@ -45,7 +44,6 @@ type
     procedure DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
     function GetFrameOrigin(FrameIndex: Integer): TPoint;
     function LoadFrameGi(FrameIndex: Integer): TgiGR;
-    function IsFrameCompressed(FrameIndex: Integer): Boolean;
     function GetSequenceCount: Integer;
     function GetSequenceFrameCount(SequenceIndex: Integer): Integer;
     procedure FillSequenceFrameIndexTable(SequenceIndex: Integer; DestTable: Pointer; EntryStride: Integer);
@@ -166,32 +164,17 @@ end;
 procedure TCGaiEC.DrawFrame(Index, X, Y: Integer; const Clip: TRect);
 var
   Texture: IGameImage;
-  Frame: TgiGR;
   Origin: TPoint;
-  Bounds, Visible: TRect;
 begin
-  if HardwareRenderingEnabled then
-  begin
-    // Loading a GI just for its bounds can decompress it on every draw.
-    Texture := GetOrCreateFrameSurface(Index);
-    if Texture = nil then
-      Exit;
-    Origin := CachedFrameOrigins[Index];
-    Inc(X, Origin.X + Header.Bounds.Left);
-    Inc(Y, Origin.Y + Header.Bounds.Top);
-    if (X < Clip.Right) and (Y < Clip.Bottom) and (X + Texture.Width > Clip.Left) and (Y + Texture.Height > Clip.Top) then
-      DrawTexture(Texture, X, Y, 255, RgbWhite, @Clip, False);
-  end
-  else
-  begin
-    Frame := LoadFrameGi(Index);
-    if Frame = nil then
-      Exit;
-    Bounds := Frame.GetBoundsRect;
-    OffsetRect(Bounds, X, Y);
-    if IntersectRects(Visible, Clip, Bounds) then
-      Frame.DrawToGraphBuf(ScreenRenderBuffer, Bounds.Left, Bounds.Top, Visible, 0, 255);
-  end;
+  // Loading a GI just for its bounds can decompress it on every draw.
+  Texture := GetOrCreateFrameSurface(Index);
+  if Texture = nil then
+    Exit;
+  Origin := CachedFrameOrigins[Index];
+  Inc(X, Origin.X + Header.Bounds.Left);
+  Inc(Y, Origin.Y + Header.Bounds.Top);
+  if (X < Clip.Right) and (Y < Clip.Bottom) and (X + Texture.Width > Clip.Left) and (Y + Texture.Height > Clip.Top) then
+    DrawTexture(Texture, X, Y, 255, RgbWhite, @Clip, False);
 end;
 
 function TCGaiEC.GetFrameOrigin(FrameIndex: Integer): TPoint;
@@ -208,37 +191,13 @@ begin
     Exit;
   Offset := ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader)));
   if Offset = 0 then
-  begin
-    Result := nil;
     Exit;
-  end;
-  if ReadWordEC(AddPointerOffset(RawGaiData, Offset)) = $4C5A then
-  begin
-    DecodedFrameGi.LoadCompressedGiBytes(
-        AddPointerOffset(RawGaiData, Offset),
-        ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader) + SizeOf(Integer)))
-    );
-    if not SkipPalettedColorCacheBuild then
-      DecodedFrameGi.BuildPalettedFormat4ColorCache;
-  end
-  else
-    DecodedFrameGi.LoadRawGiBytes(
-        AddPointerOffset(RawGaiData, Offset),
-        ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader) + SizeOf(Integer)))
-    );
+  DecodedFrameGi.LoadFrameBytes(
+      AddPointerOffset(RawGaiData, Offset),
+      ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader) + SizeOf(Integer)))
+  );
   if not DecodedFrameGi.IsEmpty then
     Result := DecodedFrameGi;
-end;
-
-function TCGaiEC.IsFrameCompressed(FrameIndex: Integer): Boolean;
-var
-  Offset: Integer;
-begin
-  Offset := ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader)));
-  if Offset = 0 then
-    Result := False
-  else
-    Result := ReadWordEC(AddPointerOffset(RawGaiData, Offset)) = $4C5A;
 end;
 
 function TCGaiEC.GetSequenceCount: Integer;
@@ -311,12 +270,7 @@ begin
 end;
 
 procedure TCGaiEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
-var
-  FrameIndex: Integer;
-  Frame: TgiGR;
 begin
-  if LoadOption = 'NoConvertPF' then
-    SkipPalettedColorCacheBuild := True;
   ApplyAB2BackgroundFixup(SourceBuffer, CacheKey);
   try
     RawGaiData := AllocEC(SourceBuffer.DataSize);
@@ -335,13 +289,6 @@ begin
   end;
   if Header.SequenceTableOffset <> 0 then
     SequenceTableData := AddPointerOffset(RawGaiData, Header.SequenceTableOffset);
-  for FrameIndex := 0 to Header.FrameCount - 1 do
-    if not IsFrameCompressed(FrameIndex) then
-    begin
-      Frame := LoadFrameGi(FrameIndex);
-      if (Frame <> nil) and not SkipPalettedColorCacheBuild then
-        Frame.BuildPalettedFormat4ColorCache;
-    end;
   SetLength(CachedFrameOrigins, Header.FrameCount);
 end;
 
@@ -369,29 +316,27 @@ begin
     if (Offset = 0) or (ByteCount = 0) then
       Exit;
     Image := TgiGR.Create;
-    if ReadWordEC(AddPointerOffset(SourceBuffer.Data, Offset)) = $4C5A then
-      Image.LoadCompressedGiBytes(AddPointerOffset(SourceBuffer.Data, Offset), ByteCount)
-    else
-      Image.LoadRawGiBytes(AddPointerOffset(SourceBuffer.Data, Offset), ByteCount);
-    if Image.IsEmpty then
-      Exit;
-    GraphBuf := TGraphBufGR.Create(False);
-    GraphBuf.AllocateRgbaTight(Image.GetContentSize.X, Image.GetContentSize.Y);
-    Image.DecodeToGraphBuf(GraphBuf, False);
-    Image.ClearData;
-    LayoutSize := GetNormalGameLayoutSize;
-    GraphBuf.RescaleRgbaLinear(LayoutSize.X, LayoutSize.Y, True, 1, 1);
-    Image.CreateFromGraphBuf(GraphBuf, 1);
-    GraphBuf.Clear;
-    OldHeader.Bounds.Right := LayoutSize.X;
-    OldHeader.Bounds.Bottom := LayoutSize.Y;
-    SourceBuffer.Clear;
-    SourceBuffer.AddBytes(@OldHeader, SizeOf(TGaiHeader));
-    SourceBuffer.AddDWord(SizeOf(TGaiHeader) + SizeOf(TGaiFrameEntry));
-    SourceBuffer.AddDWord(Image.DataSize);
-    SourceBuffer.AddBytes(Image.Data, Image.DataSize);
-    Image.ClearData;
-    Image.Free;
+    GraphBuf := nil;
+    try
+      Image.LoadFrameBytes(AddPointerOffset(SourceBuffer.Data, Offset), ByteCount);
+      if Image.IsEmpty then
+        Exit;
+      GraphBuf := TGraphBufGR.Create(False);
+      Image.DecodeToGraphBuf(GraphBuf, False);
+      LayoutSize := GetNormalGameLayoutSize;
+      GraphBuf.RescaleRgbaLinear(LayoutSize.X, LayoutSize.Y, True, 1, 1);
+      Image.CreateFromGraphBuf(GraphBuf, 1);
+      OldHeader.Bounds.Right := LayoutSize.X;
+      OldHeader.Bounds.Bottom := LayoutSize.Y;
+      SourceBuffer.Clear;
+      SourceBuffer.AddBytes(@OldHeader, SizeOf(TGaiHeader));
+      SourceBuffer.AddDWord(SizeOf(TGaiHeader) + SizeOf(TGaiFrameEntry));
+      SourceBuffer.AddDWord(Image.DataSize);
+      SourceBuffer.AddBytes(Image.Data, Image.DataSize);
+    finally
+      GraphBuf.Free;
+      Image.Free;
+    end;
     LogGaiRescaleDone;
   end;
 end;

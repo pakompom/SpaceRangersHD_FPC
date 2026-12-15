@@ -10,7 +10,7 @@ uses
   EC_BlockPar,
   EC_Buf,
   EC_Struct,
-  GI_Circle,
+  GR_GraphBuf,
   GI_GI,
   GI_MessageLoop,
   GI_Panel,
@@ -105,8 +105,7 @@ type
     MinimapViewportFrame: TFrameGI;
     Screen: TMessageLoopGI;
     MinimapBackground: TgiGI;
-    MinimapRangeShade: TCircleGI;
-    MinimapRangeCircle: TCircleGI;
+    MinimapMask: TGraphBufGR;
     StarField: TStarFieldGI;
     StarFieldM: TStarFieldMGI;
     SpaceImages: TSpaceImgGI;
@@ -137,6 +136,8 @@ type
     function ContainsMapPoint(Point: TPointF): Boolean;
   end;
 
+procedure DrawMinimapIcon(Control: TObjectGI);
+
 procedure RetainSpaceObject(var Dest; Source: TObjectSE);
 
 procedure ReleaseSpaceObject(var Obj);
@@ -159,7 +160,14 @@ uses
   aEFilmEnd,
   EC_Mem,
   GI_Main,
-  GR_GraphBuf,
+  GI_AlphaImage,
+  GI_SimpleImage,
+  GI_TransImage,
+  GI_GraphBuf,
+  EC_CacheAlphaBitmap,
+  EC_CacheBitmap,
+  EC_CacheTBitmap,
+  EC_CacheGI,
   SE_Star,
   SE_Planet,
   GI_GraphButton,
@@ -459,24 +467,8 @@ begin
   Screen := AScreen;
   MinimapScale := 0.125;
   MinimapViewportFrame := nil;
-  MinimapRangeShade := TCircleGI.Create(SpaceObjectUiLoop.ContentPanel);
-  with MinimapRangeShade do
-  begin
-    SetKind(ckShrLight);
-    SetPosition(Classes.Point(RenderScratchBuffer.Width shr 1, RenderScratchBuffer.Height shr 1));
-    SetOrigin(Classes.Point(RenderScratchBuffer.Width shr 1, RenderScratchBuffer.Height shr 1));
-    SetSize(Classes.Point(RenderScratchBuffer.Width, RenderScratchBuffer.Height));
-    SetShrLightInner(0);
-    SetShrLightOuter(1);
-  end;
-  MinimapRangeCircle := TCircleGI.Create(SpaceObjectUiLoop.ContentPanel);
-  with MinimapRangeCircle do
-  begin
-    SetKind(ckCircle);
-    SetPosition(Classes.Point(RenderScratchBuffer.Width shr 1, RenderScratchBuffer.Height shr 1));
-    SetOrigin(Classes.Point(RenderScratchBuffer.Width shr 1, RenderScratchBuffer.Height shr 1));
-    SetSize(Classes.Point(RenderScratchBuffer.Width, RenderScratchBuffer.Height));
-  end;
+  MinimapMask := TGraphBufGR.Create(False);
+  MinimapMask.AllocateGrayscale(RenderScratchBuffer.Width, RenderScratchBuffer.Height);
   MinimapBackground := TgiGI.Create(SpaceObjectUiLoop.ContentPanel);
   with MinimapBackground do
   begin
@@ -493,10 +485,7 @@ end;
 destructor TSpaceSE.Destroy;
 begin
   ClearPath;
-  MinimapRangeShade.Free;
-  MinimapRangeShade := nil;
-  MinimapRangeCircle.Free;
-  MinimapRangeCircle := nil;
+  MinimapMask.Free;
   MinimapBackground.Free;
   MinimapBackground := nil;
   StarField := nil;
@@ -622,25 +611,97 @@ begin
   System.Move(Pointer(Points)^, Pointer(PathPoints)^, Count * SizeOf(TPointF));
 end;
 
+// Radar icons are composited into one small texture alongside the orbit pixels.
+// They have their native size and never use the main screen transform.
+procedure DrawMinimapIcon(Control: TObjectGI);
+var
+  Clip, Tiles: TRect;
+  Gi: TCGiEC;
+  Alpha: TCAlphaBitmapEC;
+  Child: TObjectGI;
+  Bitmap: TGraphBufGR;
+  X, Y: Integer;
+
+  procedure CopyIcon;
+  begin
+    DrawBitmapTo565(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X, Y, Bitmap, Clip);
+  end;
+
+begin
+  Clip := Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height);
+  X := Control.HitTestBounds.Left;
+  Y := Control.HitTestBounds.Top;
+  if Control is TgiGI then
+  begin
+    Gi := AcquireCachedGi(TgiGI(Control).ImageCache);
+    try
+      if ImageTileBounds(Control.HitTestBounds, Clip, Gi.Image.GetContentSize.X, Gi.Image.GetContentSize.Y, ikxCenter, ikyCenter, Tiles) then
+        Gi.Image.DrawTo565(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, Tiles.Left, Tiles.Top, Clip);
+    finally
+      TgiGI(Control).ImageCache.Release;
+    end;
+  end
+  else if Control is TAlphaImageGI then
+  begin
+    Alpha := AcquireOrCreateAlphaBitmap(TAlphaImageGI(Control).ImageCache);
+    try
+      Alpha.Draw16(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X, Y, Clip);
+    finally
+      TAlphaImageGI(Control).ImageCache.Release;
+    end;
+  end
+  else if Control is TSimpleImageGI then
+  begin
+    Bitmap := AcquireOrCreateBitmap(TSimpleImageGI(Control).ImageCache).Bitmap;
+    try
+      CopyIcon;
+    finally
+      TSimpleImageGI(Control).ImageCache.Release;
+    end;
+  end
+  else if Control is TTransImageGI then
+  begin
+    Bitmap := AcquireCachedTransBitmap(TTransImageGI(Control).ImageCache).Bitmap;
+    try
+      CopyIcon;
+    finally
+      TTransImageGI(Control).ImageCache.Release;
+    end;
+  end
+  else if Control is TGraphBufGI then
+  begin
+    Bitmap := TGraphBufGI(Control).GraphBuf;
+    if (Bitmap <> nil) and Bitmap.HasPixels then
+      CopyIcon;
+  end
+  else
+  begin
+    Child := Control.FirstChild;
+    while Child <> nil do
+    begin
+      if Child.Active then
+        DrawMinimapIcon(Child);
+      Child := Child.NextSibling;
+    end;
+  end;
+end;
+
 procedure TSpaceSE.DrawMinimap;
 var
   Obj: TObjectSE;
-  SavedBuffer: TGraphBufGR;
   CurrentProcess: TProcessSE;
   Coordinate: PSingle;
   Index, X1, Y1, X2, Y2, CenterX, CenterY: Integer;
   Color: Cardinal;
-  SavedHardware: Boolean;
+  Center: TPoint;
+  Radius: Integer;
+  Frame: TRect;
   Clip: TRect;
 begin
-  SavedBuffer := ScreenRenderBuffer;
-  ScreenRenderBuffer := RenderScratchBuffer;
-  SavedHardware := HardwareRenderingEnabled;
-  HardwareRenderingEnabled := False;
   CurrentProcess := Process as TProcessSE;
   Clip := Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height);
   MinimapBackground.HitTestBounds := Clip;
-  MinimapBackground.Draw(Clip);
+  DrawMinimapIcon(MinimapBackground);
   Obj := FirstObject;
   while Obj <> nil do
   begin
@@ -682,36 +743,37 @@ begin
         Color := CurrentPixelFormat.PackRgbBytes($C3, $31, 0)
       else
         Color := CurrentPixelFormat.PackRgbBytes($8F, $C1, 0);
-      Ex_OKGR_Line_DrawClip_WORD(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X1, Y1, X2, Y2, Color, Clip);
+      Ex_OKGR_Line_DrawClip_WORD(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X1, Y1, X2, Y2, Color,
+          Classes.Rect(0, 0, Clip.Right - 1, Clip.Bottom - 1));
       X1 := X2;
       Y1 := Y2;
     end;
   end;
   if CurrentProcess.RadarRange > 0 then
   begin
-    MinimapRangeShade.SetCenter(
-        Classes.Point(
-            (RenderScratchBuffer.Width shr 1) + Round(CurrentProcess.RadarCenter.X * MinimapScale),
-            (RenderScratchBuffer.Height shr 1) + Round(CurrentProcess.RadarCenter.Y * MinimapScale)
-        )
+    Center := Classes.Point(
+        (RenderScratchBuffer.Width shr 1) + Round(CurrentProcess.RadarCenter.X * MinimapScale),
+        (RenderScratchBuffer.Height shr 1) + Round(CurrentProcess.RadarCenter.Y * MinimapScale)
     );
-    MinimapRangeShade.SetRadius(Round(CurrentProcess.ActionRange * MinimapScale));
-    MinimapRangeShade.HitTestBounds := Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height);
-    MinimapRangeShade.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
-    MinimapRangeCircle.SetCenter(
-        Classes.Point(
-            (RenderScratchBuffer.Width shr 1) + Round(CurrentProcess.RadarCenter.X * MinimapScale),
-            (RenderScratchBuffer.Height shr 1) + Round(CurrentProcess.RadarCenter.Y * MinimapScale)
-        )
+    Radius := Round(CurrentProcess.ActionRange * MinimapScale);
+    MinimapMask.FillPixels(1);
+    if Radius > 0 then
+      MinimapMask.DrawCircle8(Center, Radius, 0, 0, Clip);
+    Ex_OKGR_ShrLightMask_16(
+        RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes,
+        MinimapMask.GetPixels, MinimapMask.PitchBytes, Clip.Right, Clip.Bottom
     );
-    MinimapRangeCircle.SetRadius(Round(CurrentProcess.ActionRange * MinimapScale));
-    MinimapRangeCircle.SetColor(CurrentProcess.ActionColor);
-    MinimapRangeCircle.HitTestBounds := Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height);
-    MinimapRangeCircle.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+    if Radius > 0 then
+      RenderScratchBuffer.DrawAntialiasedCircle16(Center, Radius, CurrentProcess.ActionColor, Clip);
   end;
-  MinimapViewportFrame.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
-  HardwareRenderingEnabled := SavedHardware;
-  ScreenRenderBuffer := SavedBuffer;
+  Frame := MinimapViewportFrame.HitTestBounds;
+  Dec(Frame.Right);
+  Dec(Frame.Bottom);
+  Color := MinimapViewportFrame.Color;
+  RenderScratchBuffer.DrawLine16Clipped(Frame.TopLeft, Classes.Point(Frame.Right, Frame.Top), Color, Clip);
+  RenderScratchBuffer.DrawLine16Clipped(Classes.Point(Frame.Left, Frame.Bottom), Frame.BottomRight, Color, Clip);
+  RenderScratchBuffer.DrawLine16Clipped(Frame.TopLeft, Classes.Point(Frame.Left, Frame.Bottom), Color, Clip);
+  RenderScratchBuffer.DrawLine16Clipped(Classes.Point(Frame.Right, Frame.Top), Frame.BottomRight, Color, Clip);
 end;
 
 procedure TSpaceSE.CreateMinimapViewport;

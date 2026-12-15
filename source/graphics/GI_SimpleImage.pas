@@ -21,7 +21,6 @@ type
     ImageKindX: TImageKindXGI;
     ImageKindY: TImageKindYGI;
     HalfAlpha: Boolean;
-    SourceRGBA: Boolean;
     procedure Clear; override;
     procedure QueueImageLoad(PendingLoads: TList); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
@@ -67,7 +66,6 @@ begin
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
   HalfAlpha := False;
-  SourceRGBA := False;
   inherited Clear;
 end;
 
@@ -75,8 +73,6 @@ procedure TSimpleImageGI.SetImagePath(const ImagePath: WideString);
 begin
   Invalidate;
   ImageCache.SetCacheKey(ImagePath);
-  if Length(ImagePath) >= 4 then
-    SourceRGBA := Copy(ImagePath, Length(ImagePath) - 4 + 1, 4) = 'RGBA';
 end;
 
 function TSimpleImageGI.GetContentSize: TPoint;
@@ -179,39 +175,11 @@ procedure TSimpleImageGI.Draw(ClipRect: TRect);
 var
   Bitmap: TCBitmapEC;
   Tiles: TRect;
-  Width, Height, X, Y: Integer;
 begin
   Bitmap := AcquireOrCreateBitmap(ImageCache);
   try
-    Width := Bitmap.Bitmap.Width;
-    Height := Bitmap.Bitmap.Height;
-    if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
-      Exit;
-    Y := Tiles.Top;
-    while Y < Tiles.Bottom do
-    begin
-      X := Tiles.Left;
-      while X < Tiles.Right do
-      begin
-        if HardwareRenderingEnabled then
-          DrawTexture(Bitmap.Bitmap.GetTexture, X, Y, 255, RgbWhite, @ClipRect, False)
-        else if SourceRGBA then
-          DrawAlphaGraphBuffer16Clipped(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, Bitmap.Bitmap, ClipRect)
-        else
-          CopyGraphBuffer16Clipped(
-              ScreenRenderBuffer.GetPixels,
-              ScreenRenderBuffer.PitchBytes,
-              X,
-              Y,
-              Bitmap.Bitmap,
-              ClipRect,
-              HalfAlpha,
-              False
-          );
-        Inc(X, Width);
-      end;
-      Inc(Y, Height);
-    end;
+    if ImageTileBounds(HitTestBounds, ClipRect, Bitmap.Bitmap.Width, Bitmap.Bitmap.Height, ImageKindX, ImageKindY, Tiles) then
+      DrawTextureTiles(Bitmap.Bitmap.GetTexture, Tiles, ClipRect, 255 - (Ord(HalfAlpha) shl 7));
   finally
     ImageCache.Release;
   end;

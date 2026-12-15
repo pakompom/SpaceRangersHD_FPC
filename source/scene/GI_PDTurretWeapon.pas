@@ -201,40 +201,20 @@ begin
   Cosine := Cos(Angle);
   Particle := Particles;
   Count := ParticleCount;
-  if HardwareRenderingEnabled then
+  while Count > 0 do
   begin
-    while Count > 0 do
+    if Particle.Kind >= 2 then
     begin
-      if Particle.Kind >= 2 then
-      begin
-        PX := Particle.Position.X;
-        PY := Particle.Position.Y * Scale;
-        X := Trunc(PX * Cosine + PY * Sine) + AbsolutePosition.X;
-        Y := Trunc(PX * Sine - PY * Cosine) + AbsolutePosition.Y;
-        QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
-      end;
-      Particle := AddPointerOffset(Particle, SizeOf(TPDWeaponParticle));
-      Dec(Count);
+      PX := Particle.Position.X;
+      PY := Particle.Position.Y * Scale;
+      X := Trunc(PX * Cosine + PY * Sine) + AbsolutePosition.X;
+      Y := Trunc(PX * Sine - PY * Cosine) + AbsolutePosition.Y;
+      QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
     end;
-    FlushDrawPoints(@ClipRect);
-  end
-  else
-  begin
-    while Count > 0 do
-    begin
-      if Particle.Kind >= 2 then
-      begin
-        PX := Particle.Position.X;
-        PY := Particle.Position.Y * Scale;
-        X := Trunc(PX * Cosine + PY * Sine) + AbsolutePosition.X;
-        Y := Trunc(PX * Sine - PY * Cosine) + AbsolutePosition.Y;
-        if (X >= ClipRect.Left) and (X < ClipRect.Right) and (Y >= ClipRect.Top) and (Y < ClipRect.Bottom) then
-          ScreenRenderBuffer.BlendPixel16(X, Y, Particle.Color, Particle.Alpha);
-      end;
-      Particle := AddPointerOffset(Particle, SizeOf(TPDWeaponParticle));
-      Dec(Count);
-    end;
+    Particle := AddPointerOffset(Particle, SizeOf(TPDWeaponParticle));
+    Dec(Count);
   end;
+  FlushDrawPoints(@ClipRect);
 end;
 
 end.

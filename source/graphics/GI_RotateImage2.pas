@@ -7,9 +7,9 @@ interface
 uses
   EC_BlockPar,
   EC_CacheBitmap,
-  EC_CacheRotateBuf,
+  Classes,
+  GR_DX,
   GI_MessageLoop,
-  GR_GraphBuf,
   Types;
 
 type
@@ -18,13 +18,11 @@ type
 
   TRotateImage2GI = class(TObjectGI)
     ImageCache: TCBitmapControlEC;
-    RotationCache: TCRotateBufControlEC;
-    RotatedImage: TGraphBufGR;
-    RenderedAngle: Byte;
+    SpriteSize, SpritePivot: TPoint;
     Angle: Byte;
     Alpha: Byte;
-    ImageDirty: Boolean;
     procedure Clear; override;
+    procedure QueueImageLoad(PendingLoads: TList); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
     procedure Draw(ClipRect: TRect); override;
     procedure LoadFromBlock(Block: TBlockParEC); override;
@@ -39,43 +37,29 @@ type
 implementation
 
 uses
+  GR_Main,
   EC_Struct,
-  Classes,
   SysUtils,
   Math,
-  EC_Cache,
-  EC_Mem,
-  GR_Main,
   GI_Main;
 
 constructor TRotateImage2GI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
-  ImageDirty := True;
   ImageCache := TCBitmapControlEC.Create;
-  RotationCache := TCRotateBufControlEC.Create;
-  RotatedImage := TGraphBufGR.Create(False);
-  RenderedAngle := 0;
   Angle := 0;
   Alpha := 255;
-  ImageDirty := True;
 end;
 
 destructor TRotateImage2GI.Destroy;
 begin
   ImageCache.Free;
   ImageCache := nil;
-  RotationCache.Free;
-  RotationCache := nil;
-  RotatedImage.Free;
-  RotatedImage := nil;
   inherited Destroy;
 end;
 
 procedure TRotateImage2GI.Clear;
 begin
-  ImageDirty := True;
-  RenderedAngle := 255;
   Angle := 0;
   Alpha := 255;
   inherited Clear;
@@ -86,7 +70,6 @@ begin
   if Value <> Angle then
   begin
     Angle := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
@@ -96,45 +79,24 @@ begin
   if Value <> Alpha then
   begin
     Alpha := Value;
-    ImageDirty := True;
     Invalidate;
   end;
 end;
 
 procedure TRotateImage2GI.SetImage(Path: WideString; ImageSize, Pivot: TPoint);
 var
-  Image: TCBitmapEC;
   Radius: Double;
 begin
   ImageCache.SetCacheKey(Path + RgbaImagePathSuffix);
-  Image := AcquireOrCreateBitmap(ImageCache);
-  try
-    RotationCache.SetCacheKey(
-        IntToStr(ImageSize.X)
-            + ','
-            + IntToStr(ImageSize.Y)
-            + ','
-            + IntToStr(Cardinal(Image.Bitmap.Width))
-            + ','
-            + IntToStr(Cardinal(Image.Bitmap.Height))
-            + ','
-            + IntToStr(Pivot.X)
-            + ','
-            + IntToStr(Pivot.Y)
-    );
-    Radius := SquaredDistanceToPoint(Pivot, 0, 0);
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, ImageSize.Y));
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, 0));
-    Radius := Max(Radius, SquaredDistanceToPoint(Pivot, 0, ImageSize.Y));
-    Radius := Floor(Sqrt(Radius) * 2.0 + 2.0);
-    SetSize(Classes.Point(Trunc(Radius), Trunc(Radius)));
-    SetOrigin(Classes.Point(ClientSize.X div 2, ClientSize.Y div 2));
-    if (RotatedImage.Width <> ClientSize.X) or (RotatedImage.Height <> ClientSize.Y) then
-      RotatedImage.AllocateRgbaTight(ClientSize.X, ClientSize.Y);
-    ImageDirty := True;
-  finally
-    ImageCache.Release;
-  end;
+  SpriteSize := ImageSize;
+  SpritePivot := Pivot;
+  Radius := SquaredDistanceToPoint(Pivot, 0, 0);
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, ImageSize.Y));
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, ImageSize.X, 0));
+  Radius := Max(Radius, SquaredDistanceToPoint(Pivot, 0, ImageSize.Y));
+  Radius := Floor(Sqrt(Radius) * 2.0 + 2.0);
+  SetSize(Classes.Point(Trunc(Radius), Trunc(Radius)));
+  SetOrigin(Classes.Point(ClientSize.X div 2, ClientSize.Y div 2));
   Invalidate;
 end;
 
@@ -146,12 +108,10 @@ end;
 
 procedure TRotateImage2GI.LoadFromBlock(Block: TBlockParEC);
 begin
-  RenderedAngle := 255;
   Angle := 0;
   Alpha := 255;
   inherited LoadFromBlock(Block);
   LoadImageProperties(Block);
-  ImageDirty := True;
 end;
 
 procedure TRotateImage2GI.LoadImageProperties(Block: TBlockParEC);
@@ -167,57 +127,18 @@ end;
 procedure TRotateImage2GI.Draw(ClipRect: TRect);
 var
   Image: TCBitmapEC;
-  Rotation: TCRotateBufEC;
 begin
-  if (HitTestBounds.Left + ClientSize.X < 0)
-      or (HitTestBounds.Left - ClientSize.X div 2 > GameScreenWidth)
-      or (HitTestBounds.Top + ClientSize.Y < 0)
-      or (HitTestBounds.Top - ClientSize.Y div 2 > GameScreenHeight) then
-    Exit;
-  if (RenderedAngle <> Angle) or (ImageDirty = True) then
-  begin
-    ImageDirty := False;
-    RenderedAngle := Angle;
-    Image := nil;
-    Rotation := nil;
-    try
-      Image := AcquireOrCreateBitmap(ImageCache);
-      Rotation := AcquireOrCreateRotateBuf(RotationCache);
-      RotatedImage.ClearPixels;
-      Ex_OKGR_RotateBuf_Draw_DWORD(
-          RotatedImage.GetPixels,
-          RotatedImage.PitchBytes,
-          Image.Bitmap.GetPixels,
-          Image.Bitmap.PitchBytes,
-          OriginPoint.X,
-          OriginPoint.Y,
-          Angle,
-          Rotation.Buffer
-      );
-      if Alpha <> 255 then
-        Ex_OKGR_Light_BYTE(
-            AddPointerOffset(RotatedImage.GetPixels, 3),
-            4,
-            RotatedImage.PitchBytes - 4 * RotatedImage.Width,
-            RotatedImage.Width,
-            RotatedImage.Height,
-            Alpha
-        );
-    finally
-      if Image <> nil then
-        ImageCache.Release;
-      if Rotation <> nil then
-        RotationCache.Release;
-    end;
+  Image := AcquireOrCreateBitmap(ImageCache);
+  try
+    DrawRotatedTexture(Image.Bitmap.GetTexture, AbsolutePosition, SpriteSize, SpritePivot, Angle, Alpha, ClipRect);
+  finally
+    ImageCache.Release;
   end;
-  DrawAlphaGraphBuffer16Clipped(
-      ScreenRenderBuffer.GetPixels,
-      ScreenRenderBuffer.PitchBytes,
-      HitTestBounds.Left,
-      HitTestBounds.Top,
-      RotatedImage,
-      ClipRect
-  );
+end;
+
+procedure TRotateImage2GI.QueueImageLoad(PendingLoads: TList);
+begin
+  ImageCache.QueueLoadIfMissing(PendingLoads);
 end;
 
 end.

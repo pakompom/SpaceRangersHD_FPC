@@ -661,6 +661,13 @@ class WindowsToolchainFixture(BuildFixture):
 
 
 class WindowsBuildTests(WindowsToolchainFixture):
+    def test_win32_native_faults_have_unwind_tables(self):
+        with patch.dict(os.environ, {"CFLAGS": "-g"}):
+            options = windows.cmake_options(BuildConfig("win32"), self.sdk, self.work)
+            self.assertIn("-DCMAKE_C_FLAGS=-g -fasynchronous-unwind-tables", options)
+            options = windows.cmake_options(BuildConfig("win64"), self.sdk, self.work)
+            self.assertFalse(any(arg.startswith("-DCMAKE_C_FLAGS=") for arg in options))
+
     @unittest.skipIf(os.name == "nt", "Creating symbolic links needs Windows privileges")
     def test_prefixed_driver_symlink_keeps_its_target_selection(self):
         for cpu, triple in self.triples:

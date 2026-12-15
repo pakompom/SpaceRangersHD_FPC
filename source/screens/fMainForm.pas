@@ -121,7 +121,7 @@ var
   end;
 
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled then
+  if not GameMobileUiEnabled then
     Exit;
   RootUiObject.UpdateAbsolutePosition;
   RootUiObject.UpdateSubtreeHitBounds;
@@ -477,11 +477,6 @@ begin
     else
       SetText(IntToWideString(CountDelimitedPartsW(SelectedMods, ',')));
   end;
-  if ShowWineWarning then
-  begin
-    ShowWineWarning := False;
-    ShowMessageBoxGI(Self, LocalizedColorText('Warning.WeRunOnWine'), mbgCancel or mbgUnused04);
-  end;
   if ShowXonarWarning then
   begin
     ShowXonarWarning := False;
@@ -516,7 +511,7 @@ procedure TfMainForm.AchievementsClicked(Sender: TObjectGI);
 begin
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   AchievementsReturnScreenId := FormToId(Self);
   RequestedScreenId := screenAchievements;
@@ -527,7 +522,7 @@ procedure TfMainForm.LoadGameClicked(Sender: TObjectGI);
 begin
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   SaveManagerReturnScreenId := FormToId(Self);
   SaveManagerMode := smmLoad;
@@ -539,7 +534,7 @@ procedure TfMainForm.SettingsClicked(Sender: TObjectGI);
 begin
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   SettingsReturnScreenId := FormToId(Self);
   RequestedScreenId := screenSettings;
@@ -691,7 +686,7 @@ begin
     Exit;
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   RequestedScreenId := screenLoadRobot;
   RequestClose(1);
@@ -701,7 +696,7 @@ procedure TfMainForm.TextQuestClicked(Sender: TObjectGI);
 begin
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   RequestedScreenId := screenLoadQuest;
   RequestClose(1);
@@ -711,7 +706,7 @@ procedure TfMainForm.ArcadeBattleClicked(Sender: TObjectGI);
 begin
   SetCursorActive(False);
   Present;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
   RequestedScreenId := screenLoadArcade;
   RequestClose(1);

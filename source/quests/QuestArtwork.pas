@@ -151,7 +151,7 @@ begin
     LayoutDirty := False;
   end;
   inherited Draw(ClipRect);
-  if HardwareRenderingEnabled and (ControlBounds.Right > ControlBounds.Left) then
+  if ControlBounds.Right > ControlBounds.Left then
     DrawTextureSized(
         ControlBacking.GetTexture,
         ControlBounds.Left,

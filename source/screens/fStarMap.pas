@@ -373,9 +373,7 @@ type
 
 function SpaceMarkerScale: Single;
 begin
-  Result := 1;
-  if HardwareRenderingEnabled then
-    Result := Max(1, GetGameMobileUiScale);
+  Result := Max(1, GetGameMobileUiScale);
 end;
 
 function TSpaceMarkerGI.GetChildAbsolutePosition(LocalPosition: TPoint; ModeW: Boolean): TPoint;
@@ -405,8 +403,6 @@ var
   Scale: Single;
 begin
   Scale := SpaceMarkerScale;
-  if not HardwareRenderingEnabled then
-    Exit;
   Marker := TSpaceMarkerGI.Create(Control.Parent);
   Marker.SetDepth(Control.Depth);
   Marker.SetPositionModeW(Control.PositionModeW);
@@ -484,8 +480,6 @@ var
 begin
   if MapControls = nil then
     Exit;
-  if not HardwareRenderingEnabled then
-    Scale := 1;
   // StarField and SpaceImg keep their viewport geometry and project camera
   // movement as parallax. Only world-positioned children follow camera zoom.
   MapControls.ChildWorldScale := Scale;
@@ -955,7 +949,7 @@ begin
       MainPanel.RefreshMoneyAndCargo;
       FullFrameRedrawRequested := True;
       DrawFrame;
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
       ShipReturnScreenId := FormToId(Self);
       RequestedScreenId := screenShip;
       RequestClose(1);
@@ -2578,8 +2572,7 @@ procedure TfStarMap.RedrawMap;
 begin
   // Space queues damage both before and after drawing. A queued full frame
   // already covers every object, the cursor and the transient overlay.
-  if HardwareRenderingEnabled
-      and (UpdateRects.FirstRect <> nil)
+  if (UpdateRects.FirstRect <> nil)
       and (UpdateRects.FirstRect = UpdateRects.LastRect)
       and CompareMem(@UpdateRects.FirstRect.Bounds, @GameScreenRect, SizeOf(TRect)) then
   begin
@@ -2618,7 +2611,7 @@ begin
     Stage := 3;
     StarField.UpdateBackgroundBounds;
     Stage := 4;
-    if SkipSavedPixelRestore or FullFrameRedrawRequested then
+    if FullFrameRedrawRequested then
     begin
       UpdateRects.Clear;
       UpdateRectsEnabled := True;
@@ -2626,12 +2619,6 @@ begin
       UpdateRectsEnabled := False;
     end;
     FullFrameRedrawRequested := False;
-    Stage := 5;
-    RestoreSavedPixels16;
-    Stage := 6;
-    RestoreSavedLines;
-    Stage := 7;
-    ErasePreviousFrame;
     Stage := 8;
     RectNode := UpdateRects.FirstRect;
     while RectNode <> nil do
@@ -2649,9 +2636,6 @@ begin
       end;
       RectNode := RectNode.Next;
     end;
-    Stage := 9;
-    if not HardwareRenderingEnabled then
-      PrepareFrameDraw;
     Stage := 10;
     DrawQueuedControlRects;
     Stage := 11;
@@ -2659,12 +2643,6 @@ begin
     begin
       Stage := 12;
       FinishQueuedDraw;
-      Stage := 13;
-      CommitFrameDraw;
-      Stage := 14;
-      ResetSavedLineCount;
-      Stage := 15;
-      ResetSecondaryPixelCount;
       Stage := 16;
       PresentFrameIfDue;
     end;
@@ -2700,7 +2678,7 @@ begin
   end;
   if AuxRenderBuffer <> nil then
     AuxRenderBuffer.Clear;
-  CaptureScreenBackground(False, 0);
+  CaptureScreenBackground(False);
   SetCursorActive(True);
   Trading := 0;
   TalkScreen.PlayTransitionSounds := True;
@@ -2738,7 +2716,7 @@ begin
     if (TalkScreen.ModalTransition = tmtNone) and not GoodsShopScreen.ReopenRequested then
       Break;
     SetCursorActive(False);
-    CaptureScreenBackground(Trading <> 0, 1);
+    CaptureScreenBackground(Trading <> 0);
     SetCursorActive(True);
   end;
   if (SpaceProcess <> nil) and (SpaceProcess.Space <> nil) then
@@ -2775,7 +2753,7 @@ begin
       GetByName('PM_WinMsg').SetActive(False);
       SetCursorActive(False);
       Present;
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
       SetCursorActive(True);
       GalaxyScreen.ViewMode := 2;
       GalaxyReturnScreenId := FormToId(Self);
@@ -2799,7 +2777,7 @@ begin
       BuildShipPathOverlay(GetPlayer, False, '');
       SetCursorActive(False);
       Present;
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
       SetCursorActive(True);
       ShipScreen.ShipToInspect := ShipToInspect;
       if ShipToInspect = nil then
@@ -3442,7 +3420,7 @@ begin
           SoundManager.PlaySound('Sound.Scan');
           SetCursorActive(False);
           Present;
-          CaptureScreenBackground(True, 0);
+          CaptureScreenBackground(True);
           SetCursorActive(True);
           ScanUnresolved := False;
           ScannerTarget := CursorObject;
@@ -3976,7 +3954,7 @@ begin
               SoundManager.PlaySound('Sound.Scan');
               SetCursorActive(False);
               Present;
-              CaptureScreenBackground(True, 0);
+              CaptureScreenBackground(True);
               SetCursorActive(True);
               ScannerTarget := CursorObject;
               ScannerReturnScreenId := FormToId(Self);
@@ -6645,7 +6623,6 @@ var
   Center, Offset: TPoint;
 begin
   if not SpacePinchZoom
-      or not HardwareRenderingEnabled
       or not CanPanGesture(Point)
       or IsNan(Factor)
       or IsInfinite(Factor)
@@ -8764,7 +8741,7 @@ begin
   SpaceProcess.Space.DrawMinimap;
   SetCursorActive(False);
   DrawFrame;
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   SetCursorActive(True);
 end;
 

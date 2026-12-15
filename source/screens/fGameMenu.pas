@@ -95,7 +95,7 @@ end;
 procedure TfGameMenu.OnOpen;
 begin
   if AuxRenderBuffer.GetPixels = nil then
-    CaptureScreenBackground(True, 0);
+    CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   ContentPanel.KeyDownCallback := MainPanelKeyDown;
 end;

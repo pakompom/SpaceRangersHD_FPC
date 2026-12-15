@@ -342,74 +342,44 @@ begin
   X := TargetPoint.X - LocalPosition.X + AbsolutePosition.X;
   Y := TargetPoint.Y - LocalPosition.Y + AbsolutePosition.Y;
   Particle := FirstParticle;
-  if HardwareRenderingEnabled then
+  while Particle <> nil do
   begin
-    while Particle <> nil do
+    DX := Round(Particle.Position.X) + X;
+    DY := Round(Particle.Position.Y) + Y;
+    QueueDrawPoint(DX, DY, Color565ToArgb(Particle.Color), Particle.Alpha);
+    Particle := Particle.Next;
+  end;
+  FlushDrawPoints(@ClipRect);
+  X := AbsolutePosition.X;
+  Y := AbsolutePosition.Y;
+  DX := TargetPoint.X - LocalPosition.X;
+  DY := TargetPoint.Y - LocalPosition.Y;
+  if Abs(DX) > Abs(DY) then
+    Distance := Abs(DX)
+  else
+    Distance := Abs(DY);
+  if Distance = 0 then
+    Distance := 1;
+  Progress := 0;
+  Step := Distance div 4;
+  if Step < 1 then
+    Step := 1;
+  if Step > SegmentLength then
+    Step := SegmentLength;
+  if BeamTicks > 0 then
+  begin
+    P := Classes.Point(X, Y);
+    while Distance - Progress > Step do
     begin
-      DX := Round(Particle.Position.X) + X;
-      DY := Round(Particle.Position.Y) + Y;
-      QueueDrawPoint(DX, DY, Color565ToArgb(Particle.Color), Particle.Alpha);
-      Particle := Particle.Next;
-    end;
-    FlushDrawPoints(@ClipRect);
-    X := AbsolutePosition.X;
-    Y := AbsolutePosition.Y;
-    DX := TargetPoint.X - LocalPosition.X;
-    DY := TargetPoint.Y - LocalPosition.Y;
-    if Abs(DX) > Abs(DY) then
-      Distance := Abs(DX)
-    else
-      Distance := Abs(DY);
-    if Distance = 0 then
-      Distance := 1;
-    Progress := 0;
-    Step := Distance div 4;
-    if Step < 1 then
-      Step := 1;
-    if Step > SegmentLength then
-      Step := SegmentLength;
-    if BeamTicks > 0 then
-    begin
-      P := Classes.Point(X, Y);
-      while Distance - Progress > Step do
-      begin
-        Line.First := P;
-        P :=
-            Classes.Point(
-                X + (Progress + Step) * DX div Distance + RandomIntRange(-Dispersion, Dispersion),
-                Y + (Progress + Step) * DY div Distance + RandomIntRange(-Dispersion, Dispersion)
-            );
-        Line.Last := P;
-        Line.Alpha := (255 - StartingAlpha) * (Progress + Step) div Distance + StartingAlpha;
-        Line.Color := SecondaryColor;
-        if Abs(DX) > Abs(DY) then
-        begin
-          Shadow.First := Classes.Point(Line.First.X, Line.First.Y - 1);
-          Shadow.Last := Classes.Point(Line.Last.X, Line.Last.Y - 1);
-        end
-        else
-        begin
-          Shadow.First := Classes.Point(Line.First.X - 1, Line.First.Y);
-          Shadow.Last := Classes.Point(Line.Last.X - 1, Line.Last.Y);
-        end;
-        Shadow.Alpha := Line.Alpha;
-        Shadow.Color := PrimaryColor;
-        Inc(Progress, Step);
-        DrawAntialiasedLineDX(Line.First.X, Line.First.Y, Line.Last.X, Line.Last.Y, Color565ToArgb(Line.Color), Line.Alpha, @ClipRect);
-        DrawAntialiasedLineDX(
-            Shadow.First.X,
-            Shadow.First.Y,
-            Shadow.Last.X,
-            Shadow.Last.Y,
-            Color565ToArgb(Shadow.Color),
-            Line.Alpha,
-            @ClipRect
-        );
-      end;
       Line.First := P;
-      Line.Last := Classes.Point(X + DX, Y + DY);
-      Line.Alpha := 255;
-      Line.Color := PrimaryColor;
+      P :=
+          Classes.Point(
+              X + (Progress + Step) * DX div Distance + RandomIntRange(-Dispersion, Dispersion),
+              Y + (Progress + Step) * DY div Distance + RandomIntRange(-Dispersion, Dispersion)
+          );
+      Line.Last := P;
+      Line.Alpha := (255 - StartingAlpha) * (Progress + Step) div Distance + StartingAlpha;
+      Line.Color := SecondaryColor;
       if Abs(DX) > Abs(DY) then
       begin
         Shadow.First := Classes.Point(Line.First.X, Line.First.Y - 1);
@@ -422,6 +392,7 @@ begin
       end;
       Shadow.Alpha := Line.Alpha;
       Shadow.Color := PrimaryColor;
+      Inc(Progress, Step);
       DrawAntialiasedLineDX(Line.First.X, Line.First.Y, Line.Last.X, Line.Last.Y, Color565ToArgb(Line.Color), Line.Alpha, @ClipRect);
       DrawAntialiasedLineDX(
           Shadow.First.X,
@@ -433,83 +404,32 @@ begin
           @ClipRect
       );
     end;
-  end
-  else
-  begin
-    while Particle <> nil do
-    begin
-      DX := Round(Particle.Position.X) + X;
-      DY := Round(Particle.Position.Y) + Y;
-      if (DX >= ClipRect.Left) and (DX < ClipRect.Right) and (DY >= ClipRect.Top) and (DY < ClipRect.Bottom) then
-        ScreenRenderBuffer.BlendPixel16(DX, DY, Particle.Color, Particle.Alpha);
-      Particle := Particle.Next;
-    end;
-    X := AbsolutePosition.X;
-    Y := AbsolutePosition.Y;
-    DX := TargetPoint.X - LocalPosition.X;
-    DY := TargetPoint.Y - LocalPosition.Y;
+    Line.First := P;
+    Line.Last := Classes.Point(X + DX, Y + DY);
+    Line.Alpha := 255;
+    Line.Color := PrimaryColor;
     if Abs(DX) > Abs(DY) then
-      Distance := Abs(DX)
-    else
-      Distance := Abs(DY);
-    if Distance = 0 then
-      Distance := 1;
-    Progress := 0;
-    Step := Distance div 4;
-    if Step < 1 then
-      Step := 1;
-    if Step > SegmentLength then
-      Step := SegmentLength;
-    if BeamTicks > 0 then
     begin
-      P := Classes.Point(X, Y);
-      while Distance - Progress > Step do
-      begin
-        Line.First := P;
-        P :=
-            Classes.Point(
-                X + (Progress + Step) * DX div Distance + RandomIntRange(-Dispersion, Dispersion),
-                Y + (Progress + Step) * DY div Distance + RandomIntRange(-Dispersion, Dispersion)
-            );
-        Line.Last := P;
-        Line.Alpha := (255 - StartingAlpha) * (Progress + Step) div Distance + StartingAlpha;
-        Line.Color := SecondaryColor;
-        if Abs(DX) > Abs(DY) then
-        begin
-          Shadow.First := Classes.Point(Line.First.X, Line.First.Y - 1);
-          Shadow.Last := Classes.Point(Line.Last.X, Line.Last.Y - 1);
-        end
-        else
-        begin
-          Shadow.First := Classes.Point(Line.First.X - 1, Line.First.Y);
-          Shadow.Last := Classes.Point(Line.Last.X - 1, Line.Last.Y);
-        end;
-        Shadow.Alpha := Line.Alpha;
-        Shadow.Color := PrimaryColor;
-        Inc(Progress, Step);
-        ScreenRenderBuffer.DrawAlphaLine16(Line.First.X, Line.First.Y, Line.Last.X, Line.Last.Y, Line.Color, Line.Alpha, ClipRect);
-        ScreenRenderBuffer
-            .DrawAlphaLine16(Shadow.First.X, Shadow.First.Y, Shadow.Last.X, Shadow.Last.Y, Shadow.Color, Line.Alpha, ClipRect);
-      end;
-      Line.First := P;
-      Line.Last := Classes.Point(X + DX, Y + DY);
-      Line.Alpha := 255;
-      Line.Color := PrimaryColor;
-      if Abs(DX) > Abs(DY) then
-      begin
-        Shadow.First := Classes.Point(Line.First.X, Line.First.Y - 1);
-        Shadow.Last := Classes.Point(Line.Last.X, Line.Last.Y - 1);
-      end
-      else
-      begin
-        Shadow.First := Classes.Point(Line.First.X - 1, Line.First.Y);
-        Shadow.Last := Classes.Point(Line.Last.X - 1, Line.Last.Y);
-      end;
-      Shadow.Alpha := Line.Alpha;
-      Shadow.Color := PrimaryColor;
-      ScreenRenderBuffer.DrawAlphaLine16(Line.First.X, Line.First.Y, Line.Last.X, Line.Last.Y, Line.Color, Line.Alpha, ClipRect);
-      ScreenRenderBuffer.DrawAlphaLine16(Shadow.First.X, Shadow.First.Y, Shadow.Last.X, Shadow.Last.Y, Shadow.Color, Line.Alpha, ClipRect);
+      Shadow.First := Classes.Point(Line.First.X, Line.First.Y - 1);
+      Shadow.Last := Classes.Point(Line.Last.X, Line.Last.Y - 1);
+    end
+    else
+    begin
+      Shadow.First := Classes.Point(Line.First.X - 1, Line.First.Y);
+      Shadow.Last := Classes.Point(Line.Last.X - 1, Line.Last.Y);
     end;
+    Shadow.Alpha := Line.Alpha;
+    Shadow.Color := PrimaryColor;
+    DrawAntialiasedLineDX(Line.First.X, Line.First.Y, Line.Last.X, Line.Last.Y, Color565ToArgb(Line.Color), Line.Alpha, @ClipRect);
+    DrawAntialiasedLineDX(
+        Shadow.First.X,
+        Shadow.First.Y,
+        Shadow.Last.X,
+        Shadow.Last.Y,
+        Color565ToArgb(Shadow.Color),
+        Line.Alpha,
+        @ClipRect
+    );
   end;
 end;
 

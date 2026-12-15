@@ -926,7 +926,7 @@ begin
     if RadarRange <= 0 then
       Exit;
     if IsRuins then
-      RuinsMinimapControl.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height))
+      DrawMinimapIcon(RuinsMinimapControl)
     else
     begin
       Pixels := RenderScratchBuffer.GetPixels;
@@ -1160,7 +1160,7 @@ begin
         end;
         Intensity := Intensity + IntensityStep;
       end;
-      MinimapControl.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+      DrawMinimapIcon(MinimapControl);
     end;
   end;
 end;

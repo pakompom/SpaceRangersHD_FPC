@@ -113,12 +113,6 @@ var
 
   RegisteredScreens: TGameScreenTable;
 
-  SkipSavedPixelRestore: Boolean;
-
-  HardwareRenderingRequested: Boolean;
-
-  HardwareRenderingEnabled: Boolean;
-
   RunningUnderWine: Boolean;
 
   UseTablesForGov: Boolean;
@@ -274,8 +268,6 @@ var
   AwardDialogsEnabled: Boolean = False;
 
   MultiThreadEnabled: Boolean = False;
-
-  ShowWineWarning: Boolean = False;
 
   XonarSoundDevice: Boolean = False;
 

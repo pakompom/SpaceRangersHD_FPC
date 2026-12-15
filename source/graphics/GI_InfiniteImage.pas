@@ -30,15 +30,12 @@ type
 implementation
 
 uses
-  GameDiagnostics,
+  GR_DX,
   GlobalsV,
   Math,
   GR_Main,
   GI_Main,
   EC_Cache;
-
-var
-  HardwareDrawWarningLogged: Boolean = False;
 
 constructor TInfiniteImageGI.Create(Owner: TObjectGI);
 begin
@@ -84,36 +81,17 @@ procedure TInfiniteImageGI.Draw(ClipRect: TRect);
 var
   StartY, StartX: Integer;
   Image: TCBitmapEC;
-  Width, Height, X, Y: Integer;
+  Width, Height: Integer;
 begin
   Image := AcquireOrCreateBitmap(ImageCache);
   try
     Width := Image.Bitmap.Width;
     Height := Image.Bitmap.Height;
+    if (Width <= 0) or (Height <= 0) then
+      Exit;
     StartX := Floor((ClipRect.Left - AbsolutePosition.X) / Width) * Width + AbsolutePosition.X;
     StartY := Floor((ClipRect.Top - AbsolutePosition.Y) / Height) * Height + AbsolutePosition.Y;
-    if HardwareRenderingEnabled then
-    begin
-      if not HardwareDrawWarningLogged then
-      begin
-        HardwareDrawWarningLogged := True;
-        LogGameMessage(gllWarning, 'renderer', 'InfiniteImage hardware drawing unsupported: ' + ImageCache.CacheKey);
-      end;
-    end
-    else
-    begin
-      Y := StartY;
-      while Y < ClipRect.Bottom do
-      begin
-        X := StartX;
-        while X < ClipRect.Right do
-        begin
-          CopyGraphBuffer16Clipped(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X, Y, Image.Bitmap, ClipRect, False, False);
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
-      end;
-    end;
+    DrawTextureTiles(Image.Bitmap.GetTexture, Classes.Rect(StartX, StartY, ClipRect.Right, ClipRect.Bottom), ClipRect, 255);
   finally
     ImageCache.Release;
   end;

@@ -42,16 +42,14 @@ type
     UsesPlaybackBuffer: Boolean;
     CachedPlaybackGraphBuf: TGraphBufGR;
     LastCachedFrameIndex: Integer;
-    TransparentColor: Cardinal;
     CycleCompleteCallback: TObjectNotifyEventGI;
     FrameAdvancedCallback: TObjectNotifyEventGI;
-    SkipImageUpdateRect: Boolean;
     StopPlaybackRequested: Boolean;
     StopAfterOneCycle: Boolean;
     StartSoundName: WideString;
     FirstFrameOnly: Boolean;
     AutoUpdateFlags: Cardinal;
-    HardwareMirrorHorizontal: Boolean;
+    MirrorHorizontal: Boolean;
     procedure Clear; override;
     procedure SetSize(Size: TPoint); override;
     procedure SetActive(Value: Boolean); override;
@@ -88,7 +86,7 @@ type
     procedure LoadAnimationProperties(Block: TBlockParEC);
     procedure SetOneCycleDuration(DurationMs: Integer);
     procedure AdvanceAutoFrame(Timer: PCallbackTimerGI; UserData: PtrInt);
-    procedure SetHardwareMirrorHorizontal(Value: Boolean);
+    procedure SetMirrorHorizontal(Value: Boolean);
     procedure PrimeImageCaches;
   end;
 
@@ -131,8 +129,6 @@ begin
   StopPlaybackRequested := False;
   StopAfterOneCycle := False;
   SequenceIndex := -1;
-  TransparentColor := 0;
-  SkipImageUpdateRect := False;
 end;
 
 destructor TgaiGI.Destroy;
@@ -524,7 +520,7 @@ begin
         and (CachedPlaybackGraphBuf.Height = Height) then
     begin
       Pixel := 0;
-      DrawAlphaGraphBuffer16Clipped(@Pixel, SizeOf(Pixel), -X, -Y, CachedPlaybackGraphBuf, Classes.Rect(0, 0, 1, 1));
+      DrawBitmapTo565(@Pixel, SizeOf(Pixel), -X, -Y, CachedPlaybackGraphBuf, Classes.Rect(0, 0, 1, 1));
       Result := Pixel <> 0;
     end;
   finally
@@ -616,10 +612,6 @@ begin
     SequenceIndex := StrToInt(Block.GetParam('FrameLoad'));
   if Block.CountParams('Auto') > 0 then
     AutoUpdateFlags := ParseAutoGeometryFlagsGI(Block.GetParam('Auto'));
-  if Block.CountParams('TransColor') > 0 then
-    TransparentColor := GetColorGI(Block.GetParam('TransColor'));
-  if Block.CountParams('SkipImageUpdateRect') > 0 then
-    SkipImageUpdateRect := ParseEnabledNameGI(Block.GetParam('SkipImageUpdateRect'));
   if Block.CountParams('StopAfterOneCycle') > 0 then
     StopAfterOneCycle := ParseEnabledNameGI(Block.GetParam('StopAfterOneCycle'));
   if Block.CountParams('SoundStart') > 0 then
@@ -731,84 +723,13 @@ begin
 end;
 
 procedure TgaiGI.Invalidate;
-var
-  Image: TCGaiEC;
-  First: TCGiEC;
-  Tiles: TRect;
-  Width, Height, X, Y, FrameIndex, RectIndex, RectCount: Integer;
-  Frame: TgiGR;
-  Bounds, Rect, FrameBounds: TRect;
 begin
-  if (not Active) or HardwareRenderingEnabled then
-    Exit;
-  if (not SkipImageUpdateRect) and (FirstFrameImageCache <> nil) and (not FirstFrameOnly) and UsesPlaybackBuffer then
-  begin
-    if (CachedPlaybackGraphBuf = nil) or (LastCachedFrameIndex < 0) or (SequenceFrame < LastCachedFrameIndex) then
-    begin
-      inherited Invalidate;
-      Exit;
-    end;
-    if SequenceFrame <= LastCachedFrameIndex then
-      Exit;
-    Image := nil;
-    First := nil;
-    try
-      Image := AcquireCachedGai(MainImageCache);
-      First := AcquireCachedGi(FirstFrameImageCache);
-      AnimationCanvas(Image, First, Bounds, Width, Height);
-      if not ImageTileBounds(HitTestBounds, HitTestBounds, Width, Height, ImageKindX, ImageKindY, Tiles) then
-        Exit;
-      Y := Tiles.Top;
-      while Y < Tiles.Bottom do
-      begin
-        X := Tiles.Left;
-        while X < Tiles.Right do
-        begin
-          FrameIndex := LastCachedFrameIndex + 1;
-          if FrameIndex > SequenceFrame then
-            FrameIndex := 0;
-          while FrameIndex <= SequenceFrame do
-          begin
-            Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(FrameIndex));
-            if Frame <> nil then
-            begin
-              FrameBounds := Frame.GetBoundsRect;
-              RectCount := Frame.GetClipRectCount;
-              if RectCount < 1 then
-              begin
-                inherited Invalidate;
-                Exit;
-              end;
-              for RectIndex := 0 to RectCount - 1 do
-              begin
-                Rect := Frame.GetClipRect(RectIndex);
-                Rect.Left := X + Rect.Left + (FrameBounds.Left - Bounds.Left);
-                Rect.Top := Y + Rect.Top + (FrameBounds.Top - Bounds.Top);
-                Rect.Right := X + Rect.Right + (FrameBounds.Left - Bounds.Left);
-                Rect.Bottom := Y + Rect.Bottom + (FrameBounds.Top - Bounds.Top);
-                MessageLoop.QueueUpdateRect(Rect);
-              end;
-            end;
-            Inc(FrameIndex);
-          end;
-          Inc(X, Width);
-        end;
-        Inc(Y, Height);
-      end;
-    finally
-      if Image <> nil then
-        MainImageCache.Release;
-      if First <> nil then
-        FirstFrameImageCache.Release;
-    end;
-  end
-  else
-    inherited Invalidate;
+  // Animations are already redrawn each frame. Avoid queuing per-frame rectangles.
 end;
 
-procedure TgaiGI.SetHardwareMirrorHorizontal(Value: Boolean);
+procedure TgaiGI.SetMirrorHorizontal(Value: Boolean);
 begin
-  HardwareMirrorHorizontal := Value;
+  MirrorHorizontal := Value;
 end;
 
 procedure TgaiGI.Draw(ClipRect: TRect);
@@ -851,30 +772,17 @@ begin
       for FrameIndex := FirstIndex to SequenceFrame do
       begin
         SourceIndex := GetSequenceFrameSourceIndex(FrameIndex);
-        if HardwareRenderingEnabled then
-        begin
-          Texture := Image.GetOrCreateFrameSurface(SourceIndex);
-          if Texture = nil then
-            Continue;
-          FrameOrigin := Image.GetFrameOrigin(SourceIndex);
-        end
-        else
-        begin
-          Frame := Image.LoadFrameGi(SourceIndex);
-          if Frame = nil then
-            Continue;
-          FrameOrigin := SubtractPoints(Frame.GetTopLeft, Bounds.TopLeft);
-        end;
+        Texture := Image.GetOrCreateFrameSurface(SourceIndex);
+        if Texture = nil then
+          Continue;
+        FrameOrigin := Image.GetFrameOrigin(SourceIndex);
         Y := Tiles.Top;
         while Y < Tiles.Bottom do
         begin
           X := Tiles.Left;
           while X < Tiles.Right do
           begin
-            if HardwareRenderingEnabled then
-              DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
-            else
-              Frame.DrawToGraphBuf(ScreenRenderBuffer, X + FrameOrigin.X, Y + FrameOrigin.Y, ClipRect, 0, Alpha);
+            DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
             Inc(X, Width);
           end;
           Inc(Y, Height);
@@ -883,129 +791,43 @@ begin
     end
     else
     begin
-      if FirstFrameImageCache <> nil then
+      if (CachedPlaybackGraphBuf = nil) or (CachedPlaybackGraphBuf.Width <> Width) or (CachedPlaybackGraphBuf.Height <> Height) then
       begin
-        if (CachedPlaybackGraphBuf = nil) or (CachedPlaybackGraphBuf.Width <> Width) or (CachedPlaybackGraphBuf.Height <> Height) then
-        begin
-          LastCachedFrameIndex := -1;
-          if CachedPlaybackGraphBuf = nil then
-            CachedPlaybackGraphBuf := TGraphBufGR.Create(True);
-          CachedPlaybackGraphBuf.AllocateRgba(Width, Height, Width * 4);
-        end;
-        if LastCachedFrameIndex <> SequenceFrame then
-        begin
-          FrameIndex := LastCachedFrameIndex + 1;
-          if FrameIndex > SequenceFrame then
-            FrameIndex := 0;
-          if FrameIndex = 0 then
-            System.Move(
-                Pointer(AddPointerOffset(First.Image.Data, First.Image.GetPlane(0).DataOffset))^,
-                Pointer(CachedPlaybackGraphBuf.GetPixels)^,
-                CachedPlaybackGraphBuf.PitchBytes * CachedPlaybackGraphBuf.Height
-            );
-          if Image <> nil then
-          begin
-            while FrameIndex <= SequenceFrame do
-            begin
-              Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(FrameIndex));
-              if (Frame <> nil) and (Frame.GetContentSize.X > 0) and (Frame.GetContentSize.Y > 0) then
-                Frame.DrawToGraphBuf(
-                    CachedPlaybackGraphBuf,
-                    Frame.GetBoundsRect.Left - Bounds.Left,
-                    Frame.GetBoundsRect.Top - Bounds.Top,
-                    Classes.Rect(0, 0, CachedPlaybackGraphBuf.Width, CachedPlaybackGraphBuf.Height),
-                    0,
-                    Alpha
-                );
-              Inc(FrameIndex);
-            end;
-          end;
-          LastCachedFrameIndex := SequenceFrame;
-        end;
-      end
-      else if Image <> nil then
+        LastCachedFrameIndex := -1;
+        if CachedPlaybackGraphBuf = nil then
+          CachedPlaybackGraphBuf := TGraphBufGR.Create(True);
+        CachedPlaybackGraphBuf.AllocateRgba(Width, Height, Width * 4);
+      end;
+      if LastCachedFrameIndex <> SequenceFrame then
       begin
-        if (CachedPlaybackGraphBuf = nil) or (CachedPlaybackGraphBuf.Width <> Width) or (CachedPlaybackGraphBuf.Height <> Height) then
+        FrameIndex := LastCachedFrameIndex + 1;
+        if FrameIndex > SequenceFrame then
+          FrameIndex := 0;
+        if FrameIndex = 0 then
         begin
-          LastCachedFrameIndex := -1;
-          if CachedPlaybackGraphBuf = nil then
-            CachedPlaybackGraphBuf := TGraphBufGR.Create(True);
-          if HardwareRenderingEnabled then
-            CachedPlaybackGraphBuf.AllocateRgba(Width, Height, Width * 4)
+          if First <> nil then
+            First.Image.DecodeToPixels(CachedPlaybackGraphBuf.GetPixels, CachedPlaybackGraphBuf.PitchBytes, False)
           else
-            CachedPlaybackGraphBuf.AllocateNative(Width, Height);
+            CachedPlaybackGraphBuf.ClearPixels;
         end;
-        if LastCachedFrameIndex <> SequenceFrame then
-        begin
-          FrameIndex := LastCachedFrameIndex + 1;
-          if FrameIndex > SequenceFrame then
-            FrameIndex := 0;
-          if FrameIndex = 0 then
-          begin
-            if HardwareRenderingEnabled then
-              CachedPlaybackGraphBuf.ClearPixels
-            else
-              CachedPlaybackGraphBuf.FillPixels16(TransparentColor);
-          end;
+        if Image <> nil then
           while FrameIndex <= SequenceFrame do
           begin
             Frame := Image.LoadFrameGi(GetSequenceFrameSourceIndex(FrameIndex));
             if Frame <> nil then
-            begin
-              if HardwareRenderingEnabled then
-                Frame.DecodeToPixels(
-                    AddPointerOffset(
-                        CachedPlaybackGraphBuf.GetPixels,
-                        (Frame.GetBoundsRect.Top - Bounds.Top) * CachedPlaybackGraphBuf.PitchBytes
-                            + (Frame.GetBoundsRect.Left - Bounds.Left) * 4
-                    ),
-                    CachedPlaybackGraphBuf.PitchBytes,
-                    False
-                )
-              else
-                Frame.DrawToGraphBuf(
-                    CachedPlaybackGraphBuf,
-                    Frame.GetBoundsRect.Left - Bounds.Left,
-                    Frame.GetBoundsRect.Top - Bounds.Top,
-                    Classes.Rect(0, 0, CachedPlaybackGraphBuf.Width, CachedPlaybackGraphBuf.Height),
-                    0,
-                    Alpha
-                );
-            end;
+              Frame.DecodeFrame(CachedPlaybackGraphBuf, Bounds.TopLeft);
             Inc(FrameIndex);
           end;
-          LastCachedFrameIndex := SequenceFrame;
-        end;
+        LastCachedFrameIndex := SequenceFrame;
       end;
-      if HardwareRenderingEnabled then
-        Texture := CachedPlaybackGraphBuf.GetTexture;
+      Texture := CachedPlaybackGraphBuf.GetTexture;
       Y := Tiles.Top;
       while Y < Tiles.Bottom do
       begin
         X := Tiles.Left;
         while X < Tiles.Right do
         begin
-          if HardwareRenderingEnabled then
-            DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, HardwareMirrorHorizontal)
-          else if FirstFrameImageCache <> nil then
-            DrawAlphaGraphBuffer16Clipped(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                X,
-                Y,
-                CachedPlaybackGraphBuf,
-                ClipRect
-            )
-          else
-            CopyTransparentGraphBuffer16Clipped(
-                ScreenRenderBuffer.GetPixels,
-                ScreenRenderBuffer.PitchBytes,
-                X,
-                Y,
-                CachedPlaybackGraphBuf,
-                ClipRect,
-                TransparentColor
-            );
+          DrawTexture(Texture, X, Y, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
           Inc(X, Width);
         end;
         Inc(Y, Height);

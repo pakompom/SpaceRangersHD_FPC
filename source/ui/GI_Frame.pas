@@ -21,7 +21,6 @@ type
     Color: Cardinal;
     FillColor: Cardinal;
     Fill: Boolean;
-    FillAlpha: Byte;
     procedure Clear; override;
     procedure LoadFromConfigPath(const Path: WideString); override;
     procedure Draw(ClipRect: TRect); override;
@@ -39,8 +38,6 @@ implementation
 
 uses
   GlobalsV,
-  Classes,
-  EC_Mem,
   GI_Main,
   GR_DX,
   GR_Main;
@@ -50,7 +47,6 @@ begin
   inherited Create(Owner);
   Kind := fkHide;
   Fill := False;
-  FillAlpha := 255;
 end;
 
 destructor TFrameGI.Destroy;
@@ -132,93 +128,18 @@ end;
 procedure TFrameGI.Draw(ClipRect: TRect);
 begin
   if Fill then
-  begin
-    if HardwareRenderingEnabled then
-    begin
-      if FillAlpha = 255 then
-        DrawColoredRect(
-            ClipRect.Left,
-            ClipRect.Top,
-            ClipRect.Right - ClipRect.Left,
-            ClipRect.Bottom - ClipRect.Top,
-            Color565ToArgb(FillColor),
-            255,
-            True,
-            @ClipRect
-        )
-      else
-        DrawColoredRect(
-            ClipRect.Left,
-            ClipRect.Top,
-            ClipRect.Right - ClipRect.Left,
-            ClipRect.Bottom - ClipRect.Top,
-            Color565ToArgb(FillColor),
-            64,
-            True,
-            @ClipRect
-        );
-    end
-    else
-    begin
-      if FillAlpha = 255 then
-        Ex_OKGR_Fill_WORD(
-            AddPointerOffset(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes * ClipRect.Top + ClipRect.Left * 2),
-            ScreenRenderBuffer.PitchBytes,
-            ClipRect.Right - ClipRect.Left,
-            ClipRect.Bottom - ClipRect.Top,
-            FillColor
-        )
-      else
-        ScreenRenderBuffer.DrawAlphaTrapezium16(
-            HitTestBounds.Left,
-            HitTestBounds.Right,
-            HitTestBounds.Top,
-            HitTestBounds.Left,
-            HitTestBounds.Right,
-            HitTestBounds.Bottom,
-            FillColor,
-            64,
-            ClipRect
-        );
-    end;
-  end;
+    DrawColoredRect(
+        ClipRect.Left,
+        ClipRect.Top,
+        ClipRect.Right - ClipRect.Left,
+        ClipRect.Bottom - ClipRect.Top,
+        Color565ToArgb(FillColor),
+        255,
+        True,
+        @ClipRect
+    );
   if Kind = fkRect then
-  begin
-    if HardwareRenderingEnabled then
-    begin
-      DrawAlphaLine(HitTestBounds.Left, HitTestBounds.Top, HitTestBounds.Right - 1, HitTestBounds.Top, Color, 255, @ClipRect);
-      DrawAlphaLine(HitTestBounds.Left, HitTestBounds.Bottom - 1, HitTestBounds.Right - 1, HitTestBounds.Bottom - 1, Color, 255, @ClipRect);
-      DrawAlphaLine(HitTestBounds.Left, HitTestBounds.Top, HitTestBounds.Left, HitTestBounds.Bottom - 1, Color, 255, @ClipRect);
-      DrawAlphaLine(HitTestBounds.Right - 1, HitTestBounds.Top, HitTestBounds.Right - 1, HitTestBounds.Bottom - 1, Color, 255, @ClipRect);
-    end
-    else
-    begin
-      ScreenRenderBuffer.DrawLine16Clipped(
-          Classes.Point(HitTestBounds.Left, HitTestBounds.Top),
-          Classes.Point(HitTestBounds.Right - 1, HitTestBounds.Top),
-          Color,
-          ClipRect
-      );
-      ScreenRenderBuffer.DrawLine16Clipped(
-          Classes.Point(HitTestBounds.Left, HitTestBounds.Bottom - 1),
-          Classes.Point(HitTestBounds.Right - 1, HitTestBounds.Bottom - 1),
-          Color,
-          ClipRect
-      );
-      ScreenRenderBuffer.DrawLine16Clipped(
-          Classes.Point(HitTestBounds.Left, HitTestBounds.Top),
-          Classes.Point(HitTestBounds.Left, HitTestBounds.Bottom - 1),
-          Color,
-          ClipRect
-      );
-      ScreenRenderBuffer.DrawLine16Clipped(
-          Classes.Point(HitTestBounds.Right - 1, HitTestBounds.Top),
-          Classes.Point(HitTestBounds.Right - 1, HitTestBounds.Bottom - 1),
-          Color,
-          ClipRect
-      );
-    end;
-  end;
+    DrawBeveledBorder(HitTestBounds, ClipRect, Color, Color);
 end;
 
 end.

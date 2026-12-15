@@ -6,7 +6,6 @@ interface
 
 uses
   Types,
-  GameHeap,
   GR_Rect,
   Classes,
   EC_BlockPar,
@@ -82,7 +81,6 @@ type
     MouseBlocking: Boolean;
     MouseBlockingTest: Boolean;
     TouchInteraction: TTouchInteractionGI;
-    ScrollUpdate: Boolean;
     // Untyped runtime payloads: callers store both numbers and object addresses.
     UserValue: PtrInt;
     UserIndex: PtrInt;
@@ -159,10 +157,7 @@ type
     procedure Invalidate; virtual;
     procedure Draw(ClipRect: TRect); virtual;
     procedure DrawUpdateRects(ClipRect: TRect); virtual;
-    procedure CommitFrameDraw; virtual;
-    procedure ErasePreviousFrame; virtual;
     procedure NativeHookB0; virtual;
-    procedure PrepareFrameDraw; virtual;
     procedure PrepareRegionDraw(ClipRect: TRect); virtual;
     procedure NativeHookBC(Rect: TRect); virtual;
     procedure LoadFromBlock(Block: TBlockParEC); virtual;
@@ -190,7 +185,6 @@ type
     function FindByNameRecursive(const Name: WideString): TObjectGI;
     procedure DispatchNamedEvent(EventKind: TNamedControlEventGI; Param1: Integer; Param2: Integer);
     procedure InvalidateChildren(IncludePanels: Boolean);
-    function InvalidateScrollOverlap(Rect: TRect; Delta: TPoint; StartControl: TObjectGI): TObjectGI;
     procedure ReloadFromBlock;
   end;
 
@@ -225,13 +219,6 @@ type
     Next: PCallbackTimerGI;
   end;
 
-  TSavedLineGI = record
-    First: TPoint;
-    Last: TPoint;
-    Pixels: Pointer;
-    Heap: TGameHeapHandle;
-  end;
-
   TMessageLoopGI = class(TObjectEx)
     RegisteredLoopName: WideString;
     ParentLoop: TMessageLoopGI;
@@ -260,14 +247,6 @@ type
     LastTimer: PCallbackTimerGI;
     NextTimerToProcess: PCallbackTimerGI;
     LastObservedTimerTick: Cardinal;
-    SavedPixels16: Pointer;
-    SavedPixelCount16: Integer;
-    SavedPixelCapacity16: Integer;
-    SecondaryPixelBuffer: Pointer;
-    SecondaryPixelCount: Integer;
-    SecondaryPixelCapacity: Integer;
-    SavedLines: array of TSavedLineGI;
-    SavedLineCount: Integer;
     PendingRedraw: Boolean;
     ContinuousLoop: Boolean;
     FramesPerSecond: Integer;
@@ -333,9 +312,6 @@ type
     procedure DrawQueuedUpdateRects;
     procedure DrawQueuedControlRects;
     procedure FinishQueuedDraw;
-    procedure CommitFrameDraw;
-    procedure ErasePreviousFrame;
-    procedure PrepareFrameDraw;
     procedure CaptureScreenshot;
     procedure RequestClose(ResultCode: Integer);
     procedure SetHelpCallback(Callback: TObjectHelpEventGI);
@@ -366,14 +342,6 @@ type
     procedure SetSystemCursorPosition(Point: TPoint);
     function ConsumeTimerTickChange: Boolean;
     function QueryPointOcclusionState(Point: TPoint; IgnoreControl: TObjectGI; StartControl: TObjectGI): Integer;
-    procedure FreeSavedPixels16;
-    procedure RestoreSavedPixels16;
-    procedure FreeSecondaryPixelBuffer;
-    procedure ResetSecondaryPixelCount;
-    procedure FreeSavedLines;
-    procedure AddSavedLine(First: TPoint; Last: TPoint; Pixels: Pointer);
-    procedure RestoreSavedLines;
-    procedure ResetSavedLineCount;
     procedure ClearTransientControl;
     procedure InvalidateTransientControl;
     procedure InitializeDefaults;
@@ -453,7 +421,6 @@ begin
   HitTestDisabled := False;
   MouseBlocking := False;
   MouseBlockingTest := True;
-  ScrollUpdate := False;
   AutoOffsetEnabled := False;
   AutoOffsetScale.X := 0;
   AutoOffsetScale.Y := 0;
@@ -517,7 +484,6 @@ begin
   ConfigPath := '';
   MouseBlocking := False;
   MouseBlockingTest := True;
-  ScrollUpdate := False;
 end;
 
 procedure TObjectGI.AttachOwnedChild(Child: TObjectGI);
@@ -1349,30 +1315,6 @@ begin
   end;
 end;
 
-function TObjectGI.InvalidateScrollOverlap(Rect: TRect; Delta: TPoint; StartControl: TObjectGI): TObjectGI;
-var
-  Child: TObjectGI;
-begin
-  if Self = StartControl then
-    StartControl := nil;
-  if (Self is TPanelGI) and not ScrollUpdate then
-  begin
-    Child := FirstChild;
-    while Child <> nil do
-    begin
-      if Child.Active then
-        StartControl := Child.InvalidateScrollOverlap(Rect, Delta, StartControl);
-      Child := Child.NextSibling;
-    end;
-  end
-  else if (StartControl = nil) and (not PositionModeW or ScrollUpdate) then
-  begin
-    SetPosition(Classes.Point(LocalPosition.X + Delta.X, LocalPosition.Y + Delta.Y));
-    SetPosition(Classes.Point(LocalPosition.X - Delta.X, LocalPosition.Y - Delta.Y));
-  end;
-  Result := StartControl;
-end;
-
 function ScaleClipRect(const Rect: TRect; Scale: Single): TRect;
 begin
   if Scale = 1 then
@@ -1478,32 +1420,6 @@ begin
   end;
 end;
 
-procedure TObjectGI.CommitFrameDraw;
-var
-  Child: TObjectGI;
-begin
-  Child := FirstChild;
-  while Child <> nil do
-  begin
-    if Child.Active then
-      Child.CommitFrameDraw;
-    Child := Child.NextSibling;
-  end;
-end;
-
-procedure TObjectGI.ErasePreviousFrame;
-var
-  Child: TObjectGI;
-begin
-  Child := FirstChild;
-  while Child <> nil do
-  begin
-    if Child.Active then
-      Child.ErasePreviousFrame;
-    Child := Child.NextSibling;
-  end;
-end;
-
 procedure TObjectGI.NativeHookB0;
 var
   Child: TObjectGI;
@@ -1513,19 +1429,6 @@ begin
   begin
     if Child.Active then
       Child.NativeHookB0;
-    Child := Child.NextSibling;
-  end;
-end;
-
-procedure TObjectGI.PrepareFrameDraw;
-var
-  Child: TObjectGI;
-begin
-  Child := FirstChild;
-  while Child <> nil do
-  begin
-    if Child.Active then
-      Child.PrepareFrameDraw;
     Child := Child.NextSibling;
   end;
 end;
@@ -1656,8 +1559,6 @@ begin
     MouseBlocking := ParseEnabledNameGI(TrimWideString(Block.GetParam('MouseBlocking')));
   if Block.CountParams('MouseBlockingTest') > 0 then
     MouseBlockingTest := ParseEnabledNameGI(TrimWideString(Block.GetParam('MouseBlockingTest')));
-  if Block.CountParams('ScrollUpdate') > 0 then
-    ScrollUpdate := ParseEnabledNameGI(TrimWideString(Block.GetParam('ScrollUpdate')));
   if Block.CountParams('MVUpdate') > 0 then
     SetMouseViewUpdates(ParseEnabledNameGI(TrimWideString(Block.GetParam('MVUpdate'))));
   if Block.CountParams('PosAutoCorrection') > 0 then
@@ -1800,8 +1701,6 @@ var
   Index: Integer;
   Item: TObject;
 begin
-  FreeSecondaryPixelBuffer;
-  FreeSavedLines;
   if SoundGroupList <> nil then
   begin
     for Index := 0 to SoundGroupList.Count - 1 do
@@ -1913,28 +1812,12 @@ begin
   RegionDrawPending := False;
 end;
 
-procedure TMessageLoopGI.CommitFrameDraw;
-begin
-  RootUiObject.CommitFrameDraw;
-end;
-
-procedure TMessageLoopGI.ErasePreviousFrame;
-begin
-  RootUiObject.ErasePreviousFrame;
-end;
-
-procedure TMessageLoopGI.PrepareFrameDraw;
-begin
-  RootUiObject.PrepareFrameDraw;
-end;
-
 function TMessageLoopGI.Run: Integer;
 var
   LastCaretTick, Tick: Cardinal;
   PresentNow: Boolean;
   Point: TPoint;
   Index: Integer;
-  RecordingTime: Cardinal;
   Stage: Integer;
   Background: TGraphBufGI;
 begin
@@ -1944,10 +1827,6 @@ begin
     try
       ExitCode := 0;
       ContinuousLoop := False;
-      Stage := 1;
-      FreeSecondaryPixelBuffer;
-      FreeSavedLines;
-      FreeSavedPixels16;
       Stage := 2;
       SetCursorByName('Main');
       Stage := 3;
@@ -1970,16 +1849,12 @@ begin
       begin
         Stage := 7;
         if SavedBackgroundControl = nil then
-          SavedBackgroundControl := TGraphBufGI.Create(BackgroundPanel, HardwareRenderingEnabled);
+          SavedBackgroundControl := TGraphBufGI.Create(BackgroundPanel, True);
         Stage := 8;
         Background := SavedBackgroundControl as TGraphBufGI;
         Background.SetDepth(1E30);
         Background.SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
-        Background.AllocateBuffer(GameScreenWidth, GameScreenHeight, False);
-        Background.CopyScreenRectToBuffer(
-            Classes.Rect(0, 0, GameScreenWidth, GameScreenHeight),
-            Classes.Rect(0, 0, GameScreenWidth, GameScreenHeight)
-        );
+        Background.GraphBuf.LoadFromScreen(True);
       end;
       Stage := 9;
       for Index := 0 to SoundGroupList.Count - 1 do
@@ -2010,7 +1885,7 @@ begin
           // Keep processing input and timers while the frame limiter waits.
           // Drawing here would enqueue another whole menu onto the same target.
           PresentNow := BeginFramePresentation(Tick);
-          if PresentNow or (OffscreenTexture <> nil) or RecordingFrames then
+          if PresentNow or (OffscreenTexture <> nil) then
           begin
             if OffscreenTexture <> nil then
               DrawOffscreenTexture
@@ -2029,20 +1904,6 @@ begin
           end
           else
             SysUtils.Sleep(1);
-          if RecordingFrames then
-          begin
-            Stage := 18;
-            RecordingTime := GameTickCount;
-            CaptureRecordingFrame;
-            RecordingTime := GameTickCount - RecordingTime;
-            Inc(TimerTick, RecordingTime);
-            NextTimerToProcess := FirstTimer;
-            while NextTimerToProcess <> nil do
-            begin
-              Inc(NextTimerToProcess.DueTick, RecordingTime);
-              NextTimerToProcess := NextTimerToProcess.Next;
-            end;
-          end;
           Stage := 19;
           if MusicEnabled and not MusicManager.HasSelectedMusic then
           begin
@@ -2082,10 +1943,6 @@ begin
       ClearTransientControl;
       Stage := 26;
       OnClose;
-      Stage := 27;
-      FreeSavedPixels16;
-      FreeSecondaryPixelBuffer;
-      FreeSavedLines;
       Result := ExitCode;
       Stage := 28;
     finally
@@ -2115,12 +1972,6 @@ begin
     try
       ExitCode := 0;
       ContinuousLoop := True;
-      Stage := 1;
-      FreeSecondaryPixelBuffer;
-      Stage := 2;
-      FreeSavedPixels16;
-      Stage := 3;
-      FreeSavedLines;
       Stage := 4;
       SetCursorByName('Main');
       GetGameMouse(Point);
@@ -2181,11 +2032,6 @@ begin
           if FrameTime > 200 then
             FrameTime := 200;
           Stage := 20;
-          if RecordingFrames then
-          begin
-            Stage := 21;
-            CaptureRecordingFrame;
-          end;
           ProcessingTime := GameTickCount;
           FpsTick := GameTickCount;
           if FpsTick - LastFpsTick > 500 then
@@ -2245,12 +2091,6 @@ begin
       ClearTransientControl;
       Stage := 30;
       OnClose;
-      Stage := 31;
-      FreeSavedPixels16;
-      Stage := 32;
-      FreeSecondaryPixelBuffer;
-      Stage := 33;
-      FreeSavedLines;
       Result := ExitCode;
       Stage := 34;
     finally
@@ -2861,20 +2701,7 @@ begin
     DrawQueuedUpdateRects;
     Buffer := TGraphBufGR.Create(False);
     try
-      if HardwareRenderingEnabled then
-        Buffer.LoadFromScreen(0, True)
-      else
-      begin
-        Buffer.AllocateRgbaTight(GameScreenWidth, GameScreenHeight);
-        Ex_OKGF_Convert565toBGRA(
-            ScreenRenderBuffer.GetPixels,
-            ScreenRenderBuffer.PitchBytes,
-            Buffer.GetPixels,
-            Buffer.PitchBytes,
-            Buffer.Width,
-            Buffer.Height
-        );
-      end;
+      Buffer.LoadFromScreen(True);
       case ScreenshotFormat of
         0: Buffer.SaveBmp(FileName);
         1: Buffer.SavePng(FileName);
@@ -3231,98 +3058,6 @@ begin
     Result := -1
   else
     Result := 0;
-end;
-
-procedure TMessageLoopGI.FreeSavedPixels16;
-begin
-  if SavedPixels16 <> nil then
-  begin
-    FreeEC(SavedPixels16);
-    SavedPixels16 := nil;
-  end;
-  SavedPixelCount16 := 0;
-  SavedPixelCapacity16 := 0;
-end;
-
-procedure TMessageLoopGI.RestoreSavedPixels16;
-var
-  Entry, Pixels: PByte;
-  Index, Offset: Integer;
-begin
-  if SavedPixelCount16 < 1 then
-    Exit;
-  Pixels := ScreenRenderBuffer.GetPixels;
-  Entry := SavedPixels16;
-  for Index := 0 to SavedPixelCount16 - 1 do
-  begin
-    // Each entry retains its 32-bit byte offset, 16-bit pixel and two padding bytes.
-    // Only Pixels is an address; widening the entry would break its other users.
-    Move(Entry^, Offset, SizeOf(Offset));
-    Move((Entry + 4)^, (Pixels + Offset)^, SizeOf(Word));
-    Inc(Entry, 8);
-  end;
-  SavedPixelCount16 := 0;
-end;
-
-procedure TMessageLoopGI.FreeSecondaryPixelBuffer;
-begin
-  if SecondaryPixelBuffer <> nil then
-  begin
-    FreeEC(SecondaryPixelBuffer);
-    SecondaryPixelBuffer := nil;
-  end;
-  SecondaryPixelCount := 0;
-  SecondaryPixelCapacity := 0;
-end;
-
-procedure TMessageLoopGI.ResetSecondaryPixelCount;
-begin
-  if SecondaryPixelCount < 1 then
-    Exit;
-  SecondaryPixelCount := 0;
-end;
-
-procedure TMessageLoopGI.FreeSavedLines;
-var
-  Index: Integer;
-begin
-  for Index := 0 to High(SavedLines) do
-    FreeFromHeapEC(SavedLines[Index].Heap, SavedLines[Index].Pixels);
-  SavedLines := nil;
-  SavedLineCount := 0;
-end;
-
-procedure TMessageLoopGI.AddSavedLine(First, Last: TPoint; Pixels: Pointer);
-begin
-  if High(SavedLines) + 1 = SavedLineCount then
-    SetLength(SavedLines, SavedLineCount + 100);
-  SavedLines[SavedLineCount].First := First;
-  SavedLines[SavedLineCount].Last := Last;
-  SavedLines[SavedLineCount].Pixels := Pixels;
-  SavedLines[SavedLineCount].Heap := GameHeap.GetProcessHeap;
-  Inc(SavedLineCount);
-end;
-
-procedure TMessageLoopGI.RestoreSavedLines;
-var
-  Index: Integer;
-begin
-  if not SkipSavedPixelRestore then
-    for Index := 0 to SavedLineCount - 1 do
-      Ex_OKGR_Line_CopyFromBuf_WORD(
-          SavedLines[Index].Pixels,
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          SavedLines[Index].First.X,
-          SavedLines[Index].First.Y,
-          SavedLines[Index].Last.X,
-          SavedLines[Index].Last.Y
-      );
-end;
-
-procedure TMessageLoopGI.ResetSavedLineCount;
-begin
-  SavedLineCount := 0;
 end;
 
 procedure TMessageLoopGI.ProcessMouseWheel(KeyState: Cardinal; Point: TPoint; Delta: Integer);

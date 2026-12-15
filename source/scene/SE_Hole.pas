@@ -128,7 +128,7 @@ procedure THoleSE.DrawMap;
 begin
   with Space.Process as TProcessSE do
     if PointDistanceSquared(Self.Position, RadarCenter) < Sqr(RadarRange) then
-      MapImage.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+      DrawMinimapIcon(MapImage);
 end;
 
 function THoleSE.HitTestCursor: Boolean;

@@ -123,7 +123,7 @@ procedure TfJournal.OnOpen;
 var
   Reception: Boolean;
 begin
-  CaptureScreenBackground(True, 0);
+  CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if not MusicInPlanetEnabled then
     MusicManager.RequestFadeOut;

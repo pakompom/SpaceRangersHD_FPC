@@ -265,7 +265,7 @@ var
   Child: TObjectGI;
   OriginalSize: TPoint;
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled or (Control = nil) then
+  if not GameMobileUiEnabled or (Control = nil) then
     Exit;
   Area := Bounds;
   InflateRect(Area, -12, -12);
@@ -405,9 +405,7 @@ begin
     Exit;
   Available := Area;
   Borders := Window.WorkSubRect;
-  Scale := 1;
-  if HardwareRenderingEnabled then
-    Scale := GetGameMobileUiScale;
+  Scale := GetGameMobileUiScale;
   MinimumScale := Scale * 0.8;
   // Reserve the selected object while a usable inspector fits beside it.
   // Otherwise use the available panel area instead of shrinking all its text

@@ -17288,7 +17288,7 @@ begin
     Background := Child.FindControlByPath('BGBuf');
     if Background <> nil then
     begin
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
       (Background as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
     end
     else
@@ -17296,7 +17296,7 @@ begin
       ChildBackground := Child.FindControlByPath('BGBufChild');
       if ChildBackground <> nil then
       begin
-        CaptureScreenBackground(True, 0);
+        CaptureScreenBackground(True);
         (ChildBackground as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
         ChildBackground.SetActive(True);
       end;
@@ -17324,7 +17324,7 @@ begin
         Root := Root.ParentLoop;
       FullFrameRedrawRequested := True;
       Root.DrawFrame;
-      CaptureScreenBackground(True, 0);
+      CaptureScreenBackground(True);
     end;
     Parent.InvalidateViewport;
     Parent.RestoreCursorState(@State);

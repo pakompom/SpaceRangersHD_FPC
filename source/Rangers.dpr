@@ -31,6 +31,7 @@ uses
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   Windows,
+  SDL2,
 {$ENDIF}
   GameEvents,
   Classes,
@@ -314,8 +315,6 @@ uses
   GI_PSWeapon17Kafacitor;
 
 type
-  TWineGetHostVersion = procedure(var HostOS, HostVersion: PAnsiChar); stdcall;
-  TWineGetBuildId = function: PAnsiChar; stdcall;
   TAD = class(TObject)
   public
     procedure ApplicationActivated(Sender: TObject);
@@ -325,19 +324,47 @@ type
 var
   ApplicationEvents: TAD;
   ArgumentIndex: Integer;
-{$IFDEF MSWINDOWS}
-  WineModule: HMODULE;
-{$ENDIF}
-  WineGetVersion: Pointer;
-  WineGetHostVersion: TWineGetHostVersion;
-  WineNtToUnixFileName: Pointer;
-  WineGetBuildId: TWineGetBuildId;
-  WineHostOS: PAnsiChar;
-  WineHostVersion: PAnsiChar;
   LanguageFileName: AnsiString;
   LanguageLine: AnsiString;
   StartupText: WideString;
   LanguageFile: TextFile;
+
+{$IFDEF MSWINDOWS}
+procedure ConfigureWine;
+var
+  NtDll, D3D9: HMODULE;
+  GetHostVersion: procedure(var HostOS, HostVersion: PAnsiChar); cdecl;
+  GetBuildId: function: PAnsiChar; cdecl;
+  HostOS, HostVersion: PAnsiChar;
+begin
+  NtDll := GetModuleHandle('ntdll.dll');
+  RunningUnderWine := GetProcAddress(NtDll, 'wine_get_version') <> nil;
+  if not RunningUnderWine then
+    Exit;
+  LogGameMessage(gllInfo, 'system', 'Compatibility runtime=Wine/Proton');
+  @GetHostVersion := GetProcAddress(NtDll, 'wine_get_host_version');
+  if Assigned(GetHostVersion) then
+  begin
+    GetHostVersion(HostOS, HostVersion);
+    LogGameMessage(gllInfo, 'system', 'Host=' + AnsiString(HostOS) + ' ' + AnsiString(HostVersion));
+  end;
+  @GetBuildId := GetProcAddress(NtDll, 'wine_get_build_id');
+  if Assigned(GetBuildId) then
+    LogGameMessage(gllInfo, 'system', 'Wine build=' + AnsiString(GetBuildId()));
+
+  // SDL2 tries D3D9 first. WineD3D presents in bursts and spins between
+  // frames. Prefer SDL's OpenGL path there, leaving DXVK and overrides alone.
+  if SDL_GetHint('SDL_RENDER_DRIVER') <> nil then
+    Exit;
+  D3D9 := Windows.LoadLibrary('d3d9.dll');
+  if D3D9 <> 0 then
+  begin
+    if GetModuleHandle('wined3d.dll') <> 0 then
+      SDL_SetHint('SDL_RENDER_DRIVER', 'opengl');
+    FreeLibrary(D3D9);
+  end;
+end;
+{$ENDIF}
 
 procedure HandleApplicationActivated;
 var
@@ -549,30 +576,8 @@ begin
         LoadLanguageAndPackages;
         InitializeScriptHostRuntime;
         LoadLocalAchievements;
-        RunningUnderWine := False;
 {$IFDEF MSWINDOWS}
-        WineModule := Windows.LoadLibrary('ntdll.dll');
-        if WineModule > 32 then
-        begin
-          WineGetVersion := GetProcAddress(WineModule, 'wine_get_version');
-          @WineGetHostVersion := GetProcAddress(WineModule, 'wine_get_host_version');
-          WineNtToUnixFileName := GetProcAddress(WineModule, 'wine_nt_to_unix_file_name');
-          @WineGetBuildId := GetProcAddress(WineModule, 'wine_get_build_id');
-          RunningUnderWine :=
-              (WineGetVersion <> nil) or Assigned(WineGetHostVersion) or (WineNtToUnixFileName <> nil) or Assigned(WineGetBuildId);
-          if RunningUnderWine then
-          begin
-            LogGameMessage(gllInfo, 'system', 'Compatibility runtime=Wine/Proton');
-            if Assigned(WineGetHostVersion) then
-            begin
-              WineGetHostVersion(WineHostOS, WineHostVersion);
-              LogGameMessage(gllInfo, 'system', 'Host=' + AnsiString(WineHostOS) + ' ' + AnsiString(WineHostVersion));
-            end;
-            if Assigned(WineGetBuildId) then
-              LogGameMessage(gllInfo, 'system', 'Wine build=' + AnsiString(WineGetBuildId()));
-          end;
-          FreeLibrary(WineModule);
-        end;
+        ConfigureWine;
 {$ENDIF}
         while True do
         begin

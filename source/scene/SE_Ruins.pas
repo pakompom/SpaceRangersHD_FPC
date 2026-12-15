@@ -327,7 +327,7 @@ var
 begin
   CurrentProcess := Space.Process as TProcessSE;
   if CurrentProcess.RadarRange > 0 then
-    MinimapImage.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+    DrawMinimapIcon(MinimapImage);
 end;
 
 function TRuinsSE.GetWeaponPortPoint(Seed: Cardinal): TPointF;

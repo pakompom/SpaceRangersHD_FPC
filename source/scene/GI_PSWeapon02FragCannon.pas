@@ -402,42 +402,20 @@ begin
   Sine := Sin(Angle);
   Cosine := Cos(Angle);
   Particle := FirstParticle;
-  if HardwareRenderingEnabled then
+  while Particle <> nil do
   begin
-    while Particle <> nil do
+    if Particle.State <> 255 then
     begin
-      if Particle.State <> 255 then
-      begin
-        PX := Particle.Position.X;
-        PY := -Particle.Position.Y;
-        X := Round(PX * Cosine - PY * Sine + AbsolutePosition.X);
-        Y := Round(PX * Sine + PY * Cosine + AbsolutePosition.Y);
-        QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
-        QueueDrawPoint(X - 1, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
-      end;
-      Particle := Particle.Next;
+      PX := Particle.Position.X;
+      PY := -Particle.Position.Y;
+      X := Round(PX * Cosine - PY * Sine + AbsolutePosition.X);
+      Y := Round(PX * Sine + PY * Cosine + AbsolutePosition.Y);
+      QueueDrawPoint(X, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
+      QueueDrawPoint(X - 1, Y, Color565ToArgb(Particle.Color), Particle.Alpha);
     end;
-    FlushDrawPoints(@ClipRect);
-  end
-  else
-  begin
-    while Particle <> nil do
-    begin
-      if Particle.State <> 255 then
-      begin
-        PX := Particle.Position.X;
-        PY := -Particle.Position.Y;
-        X := Round(PX * Cosine - PY * Sine + AbsolutePosition.X);
-        Y := Round(PX * Sine + PY * Cosine + AbsolutePosition.Y);
-        if (X >= ClipRect.Left) and (X < ClipRect.Right) and (Y >= ClipRect.Top) and (Y < ClipRect.Bottom) then
-          ScreenRenderBuffer.BlendPixel16(X, Y, Particle.Color, Particle.Alpha);
-        Dec(X);
-        if (X >= ClipRect.Left) and (X < ClipRect.Right) and (Y >= ClipRect.Top) and (Y < ClipRect.Bottom) then
-          ScreenRenderBuffer.BlendPixel16(X, Y, Particle.Color, Particle.Alpha);
-      end;
-      Particle := Particle.Next;
-    end;
+    Particle := Particle.Next;
   end;
+  FlushDrawPoints(@ClipRect);
 end;
 
 procedure LoadFragCannonPalettes;

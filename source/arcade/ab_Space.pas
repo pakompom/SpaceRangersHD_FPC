@@ -1073,133 +1073,63 @@ begin
   while Link <> nil do
   begin
     ColorOffset := Link.Last.AppearanceIndex * 6;
-    if HardwareRenderingEnabled then
-    begin
-      DrawGradientLine(
-          Link.Points[7].X + OffsetX,
-          Link.Points[7].Y + OffsetY,
-          $40FFFFFF,
-          Link.Points[10].X + OffsetX,
-          Link.Points[10].Y + OffsetY,
-          $C0FFFFFF,
-          @GameScreenRect
-      );
-      DrawGradientLine(
-          Link.Points[8].X + OffsetX,
-          Link.Points[8].Y + OffsetY,
-          $40FFFFFF,
-          Link.Points[9].X + OffsetX,
-          Link.Points[9].Y + OffsetY,
-          $C0FFFFFF,
-          @GameScreenRect
-      );
-      DrawColoredTriangle(
-          Link.Points[0].X + OffsetX,
-          Link.Points[0].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          Link.Points[1].X + OffsetX,
-          Link.Points[1].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          Link.Points[2].X + OffsetX,
-          Link.Points[2].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          True,
-          @GameScreenRect
-      );
-      DrawColoredTriangle(
-          Link.Points[2].X + OffsetX,
-          Link.Points[2].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          Link.Points[3].X + OffsetX,
-          Link.Points[3].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          Link.Points[0].X + OffsetX,
-          Link.Points[0].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          True,
-          @GameScreenRect
-      );
-      DrawColoredTriangle(
-          Link.Points[4].X + OffsetX,
-          Link.Points[4].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 1],
-          Link.Points[5].X + OffsetX,
-          Link.Points[5].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset],
-          Link.Points[6].X + OffsetX,
-          Link.Points[6].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 1],
-          True,
-          @GameScreenRect
-      );
-    end
-    else
-    begin
-      DrawGradientLine16Clipped(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          Link.Points[7].X + OffsetX,
-          Link.Points[7].Y + OffsetY,
-          $40FFFFFF,
-          Link.Points[10].X + OffsetX,
-          Link.Points[10].Y + OffsetY,
-          $C0FFFFFF,
-          GameScreenRect
-      );
-      DrawGradientLine16Clipped(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          Link.Points[8].X + OffsetX,
-          Link.Points[8].Y + OffsetY,
-          $40FFFFFF,
-          Link.Points[9].X + OffsetX,
-          Link.Points[9].Y + OffsetY,
-          $C0FFFFFF,
-          GameScreenRect
-      );
-      TriangleRasterizer16(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          Link.Points[0].X + OffsetX,
-          Link.Points[0].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          Link.Points[1].X + OffsetX,
-          Link.Points[1].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          Link.Points[2].X + OffsetX,
-          Link.Points[2].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          @GameScreenRect
-      );
-      TriangleRasterizer16(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          Link.Points[2].X + OffsetX,
-          Link.Points[2].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          Link.Points[3].X + OffsetX,
-          Link.Points[3].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 2],
-          Link.Points[0].X + OffsetX,
-          Link.Points[0].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 3],
-          @GameScreenRect
-      );
-      TriangleRasterizer16(
-          ScreenRenderBuffer.GetPixels,
-          ScreenRenderBuffer.PitchBytes,
-          Link.Points[4].X + OffsetX,
-          Link.Points[4].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 1],
-          Link.Points[5].X + OffsetX,
-          Link.Points[5].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset],
-          Link.Points[6].X + OffsetX,
-          Link.Points[6].Y + OffsetY,
-          ArcadeMapPalette[ColorOffset + 1],
-          @GameScreenRect
-      );
-    end;
+    DrawGradientLine(
+        Link.Points[7].X + OffsetX,
+        Link.Points[7].Y + OffsetY,
+        $40FFFFFF,
+        Link.Points[10].X + OffsetX,
+        Link.Points[10].Y + OffsetY,
+        $C0FFFFFF,
+        @GameScreenRect
+    );
+    DrawGradientLine(
+        Link.Points[8].X + OffsetX,
+        Link.Points[8].Y + OffsetY,
+        $40FFFFFF,
+        Link.Points[9].X + OffsetX,
+        Link.Points[9].Y + OffsetY,
+        $C0FFFFFF,
+        @GameScreenRect
+    );
+    DrawColoredTriangle(
+        Link.Points[0].X + OffsetX,
+        Link.Points[0].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 3],
+        Link.Points[1].X + OffsetX,
+        Link.Points[1].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 3],
+        Link.Points[2].X + OffsetX,
+        Link.Points[2].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 2],
+        True,
+        @GameScreenRect
+    );
+    DrawColoredTriangle(
+        Link.Points[2].X + OffsetX,
+        Link.Points[2].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 2],
+        Link.Points[3].X + OffsetX,
+        Link.Points[3].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 2],
+        Link.Points[0].X + OffsetX,
+        Link.Points[0].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 3],
+        True,
+        @GameScreenRect
+    );
+    DrawColoredTriangle(
+        Link.Points[4].X + OffsetX,
+        Link.Points[4].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 1],
+        Link.Points[5].X + OffsetX,
+        Link.Points[5].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset],
+        Link.Points[6].X + OffsetX,
+        Link.Points[6].Y + OffsetY,
+        ArcadeMapPalette[ColorOffset + 1],
+        True,
+        @GameScreenRect
+    );
     Link := Link.Next;
   end;
 end;

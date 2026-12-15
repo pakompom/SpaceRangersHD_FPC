@@ -91,8 +91,6 @@ begin
               + IntToStr(Stage)
               + ', graph='
               + GraphKey
-              + ', image construction stage='
-              + IntToStr(RotateImageConstructionStage)
               + ', space=$'
               + IntToHex(PtrUInt(Space), SizeOf(Pointer) * 2)
               + ', image=$'

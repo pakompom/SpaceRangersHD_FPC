@@ -237,7 +237,7 @@ end;
 
 procedure PrepareDialoguePanel(TalkPanel: TObjectGI; ContentHeight: Integer; const Bounds: TRect);
 begin
-  if GameMobileUiEnabled and HardwareRenderingEnabled then
+  if GameMobileUiEnabled then
     LayoutMobileDialogue(TalkPanel, Bounds)
   else
     LayoutDesktopDialogue(TalkPanel, ContentHeight);

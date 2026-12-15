@@ -14,8 +14,6 @@ type
 
   TSpaceCircleGI = class;
 
-  PointerToTSpaceCircleSavedLineGI = ^TSpaceCircleSavedLineGI;
-
   PointerToTSpaceCircleSegmentGI = ^TSpaceCircleSegmentGI;
 
   TSpaceCircleSegmentGI = record
@@ -28,43 +26,26 @@ type
 
   PSpaceCircleSegmentGI = PointerToTSpaceCircleSegmentGI;
 
-  TSpaceCircleSavedLineGI = record
-    First: TPoint;
-    Last: TPoint;
-  end;
-
-  PSpaceCircleSavedLineGI = PointerToTSpaceCircleSavedLineGI;
-
   TSpaceCircleGI = class(TObjectGI)
     SegmentCount: Integer;
     Segments: PSpaceCircleSegmentGI;
-    PreviousLineCount: Integer;
-    PreviousLines: PSpaceCircleSavedLineGI;
     Center: TPoint;
     Radius: Integer;
     Color: Cardinal;
     GeometryDirty: Boolean;
-    DrawnSegmentCount: Integer;
-    DeactivateAfterFrame: Boolean;
     AnimationTimer: PCallbackTimerGI;
-    SavedPixels: Pointer;
-    procedure SetActive(Enabled: Boolean); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
     procedure OnActivate; override;
     procedure OnDeactivate; override;
     procedure Invalidate; override;
     procedure Draw(ClipRect: TRect); override;
     procedure DrawUpdateRects(ClipRect: TRect); override;
-    procedure CommitFrameDraw; override;
-    procedure ErasePreviousFrame; override;
-    procedure PrepareFrameDraw; override;
     procedure LoadFromBlock(Block: TBlockParEC); override;
     constructor Create(Owner: TObjectGI);
     destructor Destroy; override;
     procedure SetRadius(Value: Integer);
     procedure SetCenter(Value: TPoint);
     procedure ClearSegments;
-    procedure ClearPreviousLines;
     procedure RebuildSegments;
     procedure ProjectAndClipSegments;
     procedure RotateSegments(Timer: PCallbackTimerGI; UserData: PtrInt);
@@ -92,12 +73,6 @@ end;
 destructor TSpaceCircleGI.Destroy;
 begin
   ClearSegments;
-  ClearPreviousLines;
-  if SavedPixels <> nil then
-  begin
-    FreeEC(SavedPixels);
-    SavedPixels := nil;
-  end;
   inherited Destroy;
 end;
 
@@ -135,16 +110,6 @@ begin
     Segments := nil;
   end;
   SegmentCount := 0;
-end;
-
-procedure TSpaceCircleGI.ClearPreviousLines;
-begin
-  if PreviousLines <> nil then
-  begin
-    FreeEC(PreviousLines);
-    PreviousLines := nil;
-  end;
-  PreviousLineCount := 0;
 end;
 
 procedure TSpaceCircleGI.RebuildSegments;
@@ -234,27 +199,6 @@ begin
   end;
 end;
 
-procedure TSpaceCircleGI.SetActive(Enabled: Boolean);
-begin
-  if Active <> Enabled then
-    if Enabled then
-    begin
-      inherited SetActive(Enabled);
-      RebuildSegments;
-      GeometryDirty := True;
-    end
-    else
-    begin
-      if AnimationTimer <> nil then
-      begin
-        MessageLoop.CancelCallbackTimer(AnimationTimer);
-        AnimationTimer := nil;
-      end;
-      DeactivateAfterFrame := True;
-      ClearSegments;
-    end;
-end;
-
 procedure TSpaceCircleGI.OnActivate;
 begin
   inherited OnActivate;
@@ -274,12 +218,6 @@ begin
     AnimationTimer := nil;
   end;
   ClearSegments;
-  ClearPreviousLines;
-  if SavedPixels <> nil then
-  begin
-    FreeEC(SavedPixels);
-    SavedPixels := nil;
-  end;
 end;
 
 procedure TSpaceCircleGI.LoadFromConfigPath(const Path: WideString);
@@ -302,102 +240,6 @@ procedure TSpaceCircleGI.Invalidate;
 begin
 end;
 
-procedure TSpaceCircleGI.ErasePreviousFrame;
-var
-  Line: PSpaceCircleSavedLineGI;
-  I: Integer;
-  Buffer: Pointer;
-  Count: Integer;
-begin
-  if GeometryDirty then
-  begin
-    ProjectAndClipSegments;
-    GeometryDirty := False;
-    if AnimationTimer = nil then
-      AnimationTimer := MessageLoop.ScheduleCallbackTimer(50, 50, RotateSegments);
-  end;
-  if (not HardwareRenderingEnabled) and (not SkipSavedPixelRestore) then
-    if not BGImage then
-    begin
-      Line := PreviousLines;
-      for I := 0 to PreviousLineCount - 1 do
-      begin
-        ScreenRenderBuffer.DrawLine16Clipped(Line.First, Line.Last, 0, HitTestBounds);
-        Line := AddPointerOffset(Line, SizeOf(TSpaceCircleSavedLineGI));
-      end;
-    end
-    else
-    begin
-      if SavedPixels <> nil then
-      begin
-        Buffer := SavedPixels;
-        Line := PreviousLines;
-        for I := 0 to PreviousLineCount - 1 do
-        begin
-          Count :=
-              Ex_OKGR_Line_CopyFromBuf_WORD(
-                  Buffer,
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  Line.First.X,
-                  Line.First.Y,
-                  Line.Last.X,
-                  Line.Last.Y
-              );
-          Buffer := AddPointerOffset(Buffer, Count * 2);
-          Line := AddPointerOffset(Line, SizeOf(TSpaceCircleSavedLineGI));
-        end;
-      end;
-    end;
-end;
-
-procedure TSpaceCircleGI.PrepareFrameDraw;
-var
-  Segment: PSpaceCircleSegmentGI;
-  Copied: Integer;
-  Count, Capacity, I: Integer;
-begin
-  if not HardwareRenderingEnabled then
-    if BGImage and (not DeactivateAfterFrame) then
-    begin
-      Count := 0;
-      Capacity := 100;
-      SavedPixels := ReAllocREC(SavedPixels, Capacity * 2);
-      Segment := Segments;
-      for I := 0 to SegmentCount - 1 do
-      begin
-        if Segment.ClipResult > 0 then
-        begin
-          Copied :=
-              Ex_OKGR_Line_CopyToBuf_WORD(
-                  AddPointerOffset(SavedPixels, Count * 2),
-                  ScreenRenderBuffer.GetPixels,
-                  ScreenRenderBuffer.PitchBytes,
-                  Segment.PixelFirst.X,
-                  Segment.PixelFirst.Y,
-                  Segment.PixelLast.X,
-                  Segment.PixelLast.Y
-              );
-          Inc(Count, Copied);
-          if Count + 30 > Capacity then
-          begin
-            Capacity := Count + 100;
-            SavedPixels := ReAllocREC(SavedPixels, Capacity * 2);
-          end;
-        end;
-        Segment := AddPointerOffset(Segment, SizeOf(TSpaceCircleSegmentGI));
-      end;
-    end
-    else
-    begin
-      if SavedPixels <> nil then
-      begin
-        FreeEC(SavedPixels);
-        SavedPixels := nil;
-      end;
-    end;
-end;
-
 procedure TSpaceCircleGI.DrawUpdateRects(ClipRect: TRect);
 begin
   Draw(Classes.Rect(0, 0, GameScreenWidth, GameScreenHeight));
@@ -408,51 +250,27 @@ var
   Segment: PSpaceCircleSegmentGI;
   I: Integer;
 begin
-  DrawnSegmentCount := 0;
-  if not DeactivateAfterFrame then
+  if GeometryDirty then
   begin
-    Segment := Segments;
-    if HardwareRenderingEnabled then
-    begin
-      for I := 0 to SegmentCount - 1 do
-      begin
-        if Segment.ClipResult > 0 then
-        begin
-          DrawAntialiasedLineDX(
-              Segment.PixelFirst.X,
-              Segment.PixelFirst.Y,
-              Segment.PixelLast.X,
-              Segment.PixelLast.Y,
-              Color565ToArgb(Color),
-              255,
-              nil
-          );
-          Inc(DrawnSegmentCount);
-        end;
-        Segment := AddPointerOffset(Segment, SizeOf(TSpaceCircleSegmentGI));
-      end;
-    end
-    else
-    begin
-      for I := 0 to SegmentCount - 1 do
-      begin
-        if Segment.ClipResult > 0 then
-        begin
-          ScreenRenderBuffer.DrawLine16(Segment.PixelFirst, Segment.PixelLast, Color);
-          Inc(DrawnSegmentCount);
-        end;
-        Segment := AddPointerOffset(Segment, SizeOf(TSpaceCircleSegmentGI));
-      end;
-    end;
+    ProjectAndClipSegments;
+    GeometryDirty := False;
+    if AnimationTimer = nil then
+      AnimationTimer := MessageLoop.ScheduleCallbackTimer(50, 50, RotateSegments);
   end;
-end;
-
-procedure TSpaceCircleGI.CommitFrameDraw;
-begin
-  if DeactivateAfterFrame then
+  Segment := Segments;
+  for I := 0 to SegmentCount - 1 do
   begin
-    inherited SetActive(False);
-    DeactivateAfterFrame := False;
+    if Segment.ClipResult > 0 then
+      DrawAntialiasedLineDX(
+          Segment.PixelFirst.X,
+          Segment.PixelFirst.Y,
+          Segment.PixelLast.X,
+          Segment.PixelLast.Y,
+          Color565ToArgb(Color),
+          255,
+          nil
+      );
+    Segment := AddPointerOffset(Segment, SizeOf(TSpaceCircleSegmentGI));
   end;
 end;
 

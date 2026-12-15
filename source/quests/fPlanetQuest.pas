@@ -245,8 +245,7 @@ begin
     SetSize(Point(1, 1));
     // Measure without justification, then keep the measured width fixed.
     SetTextAlignX(taxLeft);
-    if HardwareRenderingEnabled then
-      DisplayScale := Min(1, Width / Max(1, ClientSize.X + 1));
+    DisplayScale := Min(1, Width / Max(1, ClientSize.X + 1));
   end
   else
     SetSize(Point(Width, 1));
@@ -1157,7 +1156,7 @@ var
   I: Integer;
   Root: TObjectGI;
 begin
-  if not GameMobileUiEnabled or not HardwareRenderingEnabled then
+  if not GameMobileUiEnabled then
     Exit;
   Root := GetByName('MainPanel');
   MobileTextScale := GetGameMobileUiScale(1.15);

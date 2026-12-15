@@ -124,7 +124,7 @@ end;
 
 procedure TfCount2.OnOpen;
 begin
-  (GetByName('BGBuf') as TGraphBufGI).GraphBuf.LoadFromScreen(0, True);
+  (GetByName('BGBuf') as TGraphBufGI).GraphBuf.LoadFromScreen(True);
   Dragging := False;
   if ImagePath <> '' then
     with GetByName('ItemImage') as TImageGI do

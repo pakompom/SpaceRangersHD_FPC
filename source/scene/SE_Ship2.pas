@@ -441,8 +441,6 @@ begin
               + IntToStr(Stage)
               + ', graph='
               + GraphKey
-              + ', image construction stage='
-              + IntToStr(RotateImageConstructionStage)
               + ', space=$'
               + IntToHex(PtrUInt(Space), SizeOf(Pointer) * 2)
               + ', image=$'
@@ -888,7 +886,7 @@ begin
   if (PointDistanceSquared(Position, CurrentProcess.RadarCenter) < Sqr(CurrentProcess.RadarRange))
       or ((AlternateImagePath <> '') and (CurrentProcess.RadarRange > 0))
       or ((GetPlayer <> nil) and (GetPlayer.Graphic = Self)) then
-    MinimapImage.Draw(Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height));
+    DrawMinimapIcon(MinimapImage);
 end;
 
 procedure TShip2SE.LoadTemplate(Block: TBlockParEC);

@@ -17,7 +17,6 @@ uses
   EC_Data,
   EC_OKGF,
   EC_Buf,
-  GR_GraphBufPal,
   GameGraphics,
   EC_Cache,
   EC_BlockPar,
@@ -46,26 +45,6 @@ type
   TRuntimeCallbackGR = procedure;
 
   TDebugKeyCallbackGR = procedure(Key: Word);
-
-  TTriangleRasterizer16 =
-      procedure(
-          Pixels: Pointer;
-          Pitch: Integer;
-          X1: Integer;
-          Y1: Integer;
-          Color1: Cardinal;
-          X2: Integer;
-          Y2: Integer;
-          Color2: Cardinal;
-          X3: Integer;
-          Y3: Integer;
-          Color3: Cardinal;
-          Clip: PRect
-      ); cdecl;
-
-  TLineRasterizer16 =
-      procedure(Pixels: Pointer; Pitch: Integer; X1: Integer; Y1: Integer; Color1: Cardinal; X2: Integer; Y2: Integer; Color2: Cardinal);
-      cdecl;
 
   TBlendPixel16 = procedure(Pixel: Pointer; Color: Word; Alpha: Byte); cdecl;
 
@@ -147,8 +126,6 @@ var
 
   ShowSystemMouse: Boolean;
 
-  ScreenRenderBuffer: TGraphBufGR;
-
   RenderScratchBuffer: TGraphBufGR;
 
   AuxRenderBuffer: TGraphBufGR;
@@ -186,8 +163,6 @@ const
 {$ENDIF}
 
 function OKGF_MulTable256x256: Pointer; cdecl; external OkgfLibraryName name 'OKGF_MulTable256x256';
-
-function OKGF_DXVersion: Cardinal; cdecl; external OkgfLibraryName name 'DXVersion';
 
 function OKGF_ReadStart_Buf(
     Source: Pointer;
@@ -289,24 +264,6 @@ procedure OKGR_TransBuf_DrawClip_WORD(
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_TransBuf_DrawClip_WORD';
 
-procedure OKGR_TransBuf_HADrawClip_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_TransBuf_HADrawClip_16';
-
-function OKGR_TransBuf_Build_WORD(
-    Source: Pointer;
-    Pitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Dest: Pointer;
-    TransparentColor: Word
-): Integer; cdecl; external OkgfLibraryName name 'OKGR_TransBuf_Build_WORD';
-
 function OKGR_TransBuf_BuildFromRGBA_16(
     Source: Pointer;
     Pitch: Integer;
@@ -362,20 +319,6 @@ procedure OKGR_AlphaSimpleBuf_Draw_16(
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_AlphaSimpleBuf_Draw_16';
 
-procedure OKGR_AlphaSimpleBufPalAlpha_Draw_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer;
-    Palette: PColorRGBA
-); cdecl; external OkgfLibraryName name 'OKGR_AlphaSimpleBufPalAlpha_Draw_16';
-
 procedure OKGR_MaskBuf_DrawClip_DWORD(
     Dest: Pointer;
     Pitch: Integer;
@@ -385,16 +328,6 @@ procedure OKGR_MaskBuf_DrawClip_DWORD(
     Color: Cardinal;
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_MaskBuf_DrawClip_DWORD';
-
-procedure OKGR_MaskBuf_DrawClip_WORD(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    Color: Word;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_MaskBuf_DrawClip_WORD';
 
 procedure OKGR_TransBuf_FillAlphaClip_RGBA(
     Dest: Pointer;
@@ -406,16 +339,6 @@ procedure OKGR_TransBuf_FillAlphaClip_RGBA(
     Color: Cardinal
 ); cdecl; external OkgfLibraryName name 'OKGR_TransBuf_FillAlphaClip_RGBA';
 
-procedure OKGR_TransBuf_FillAlphaClip_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    constref Clip: TRect;
-    Color: Word
-); cdecl; external OkgfLibraryName name 'OKGR_TransBuf_FillAlphaClip_16';
-
 procedure OKGR_AlphaIndexed_CopyDrawClip_WORD(
     Dest: Pointer;
     Pitch: Integer;
@@ -425,16 +348,6 @@ procedure OKGR_AlphaIndexed_CopyDrawClip_WORD(
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_AlphaIndexed_CopyDrawClip_WORD';
 
-procedure OKGR_AlphaIndexed_CopyDrawClip_Alpha_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    constref Clip: TRect;
-    Alpha: Byte
-); cdecl; external OkgfLibraryName name 'OKGR_AlphaIndexed_CopyDrawClip_Alpha_16';
-
 procedure OKGR_AlphaIndexed_AlphaDrawClip_16(
     Dest: Pointer;
     Pitch: Integer;
@@ -443,16 +356,6 @@ procedure OKGR_AlphaIndexed_AlphaDrawClip_16(
     Source: Pointer;
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_AlphaIndexed_AlphaDrawClip_16';
-
-procedure OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    constref Clip: TRect;
-    Alpha: Byte
-); cdecl; external OkgfLibraryName name 'OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16';
 
 function OKGR_RotateBuf_Build(
     Width: Integer;
@@ -473,17 +376,6 @@ procedure OKGR_RotateBuf_Size(
     var Bounds: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_RotateBuf_Size';
 
-procedure OKGR_RotateBuf_Draw_DWORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    CenterX: Integer;
-    CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer
-); cdecl; external OkgfLibraryName name 'OKGR_RotateBuf_Draw_DWORD';
-
 procedure OKGR_RotateBuf_Draw_BYTE(
     Dest: Pointer;
     DestPitch: Integer;
@@ -494,18 +386,6 @@ procedure OKGR_RotateBuf_Draw_BYTE(
     Angle: Byte;
     RotationMap: Pointer
 ); cdecl; external OkgfLibraryName name 'OKGR_RotateBuf_Draw_BYTE';
-
-procedure OKGR_RotateBuf_DrawTransClip_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    CenterX: Integer;
-    CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_RotateBuf_DrawTransClip_WORD';
 
 function OKGR_LightBuf_Create(Width: Integer; Height: Integer): Pointer; cdecl; external OkgfLibraryName name 'OKGR_LightBuf_Create';
 
@@ -556,21 +436,6 @@ procedure OKGR_Planet2_DrawAndLight_32(
     Y: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_Planet2_DrawAndLight_32';
 
-procedure OKGR_Planet2_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Planet2_DrawAndLightClip_16';
-
 procedure OKGR_Planet3_DrawAndLight_32(
     Dest: Pointer;
     DestPitch: Integer;
@@ -584,21 +449,6 @@ procedure OKGR_Planet3_DrawAndLight_32(
     X: Integer;
     Y: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_Planet3_DrawAndLight_32';
-
-procedure OKGR_Planet3_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Planet3_DrawAndLightClip_16';
 
 procedure OKGR_Planet4_DrawAndLight_32(
     Dest: Pointer;
@@ -614,21 +464,6 @@ procedure OKGR_Planet4_DrawAndLight_32(
     Y: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_Planet4_DrawAndLight_32';
 
-procedure OKGR_Planet4_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Planet4_DrawAndLightClip_16';
-
 procedure OKGR_Copy_XY_XY_WORD(
     Dest: Pointer;
     DestPitch: Integer;
@@ -641,45 +476,6 @@ procedure OKGR_Copy_XY_XY_WORD(
     Width: Integer;
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_Copy_XY_XY_WORD';
-
-procedure OKGR_PalCopy_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Palette: Pointer;
-    Width: Integer;
-    Height: Integer
-); cdecl; external OkgfLibraryName name 'OKGR_PalCopy_XY_XY_WORD';
-
-procedure OKGR_CopyTrans_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer;
-    TransparentColor: Word
-); cdecl; external OkgfLibraryName name 'OKGR_CopyTrans_XY_XY_WORD';
-
-procedure OKGR_CopySingleBuf_XY_XY_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer
-); cdecl; external OkgfLibraryName name 'OKGR_CopySingleBuf_XY_XY_WORD';
 
 procedure OKGR_HACopy_XY_XY_16(
     Dest: Pointer;
@@ -694,23 +490,6 @@ procedure OKGR_HACopy_XY_XY_16(
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_HACopy_XY_XY_16';
 
-procedure OKGR_StretchGdi_WORD(
-    Dest: Pointer;
-    Width: Cardinal;
-    Height: Cardinal;
-    Source: Pointer;
-    SourceWidth: Cardinal;
-    SourceHeight: Cardinal
-); cdecl; external OkgfLibraryName name 'OKGR_StretchGdi_WORD';
-
-procedure OKGR_Fill_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Color: Word
-); cdecl; external OkgfLibraryName name 'OKGR_Fill_WORD';
-
 procedure OKGF_ConvertRGBto565(
     Source: Pointer;
     Dest: Pointer;
@@ -718,24 +497,6 @@ procedure OKGF_ConvertRGBto565(
     Width: Integer;
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGF_ConvertRGBto565';
-
-procedure OKGF_Convert565toRGB(
-    Source: Pointer;
-    SourcePitch: Integer;
-    Dest: Pointer;
-    DestPitch: Integer;
-    Width: Integer;
-    Height: Integer
-); cdecl; external OkgfLibraryName name 'OKGF_Convert565toRGB';
-
-procedure OKGF_Convert565toBGR(
-    Source: Pointer;
-    SourcePitch: Integer;
-    Dest: Pointer;
-    DestPitch: Integer;
-    Width: Integer;
-    Height: Integer
-); cdecl; external OkgfLibraryName name 'OKGF_Convert565toBGR';
 
 procedure OKGF_Convert565toBGRA(
     Source: Pointer;
@@ -746,27 +507,6 @@ procedure OKGF_Convert565toBGRA(
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGF_Convert565toBGRA';
 
-procedure OKGF_Convert_8888to565(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer
-); cdecl; external OkgfLibraryName name 'OKGF_Convert_8888to565';
-
-procedure OKGR_ShrLight_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Shift: Integer
-); cdecl; external OkgfLibraryName name 'OKGR_ShrLight_16';
-
 procedure OKGR_ShrLightMask_16(
     Dest: Pointer;
     DestPitch: Integer;
@@ -775,25 +515,6 @@ procedure OKGR_ShrLightMask_16(
     Width: Integer;
     Height: Integer
 ); cdecl; external OkgfLibraryName name 'OKGR_ShrLightMask_16';
-
-procedure OKGR_Light_BYTE(
-    Pixels: Pointer;
-    PixelStride: Integer;
-    Pitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Alpha: Byte
-); cdecl; external OkgfLibraryName name 'OKGR_Light_BYTE';
-
-procedure OKGR_Circle_DrawClip_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Radius: Integer;
-    Color: Word;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Circle_DrawClip_WORD';
 
 procedure OKGR_Circle_DrawClip_BYTE(
     Pixels: Pointer;
@@ -804,16 +525,6 @@ procedure OKGR_Circle_DrawClip_BYTE(
     Color: Byte;
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_Circle_DrawClip_BYTE';
-
-procedure OKGR_Circle_DrawFillClip_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Radius: Integer;
-    Color: Word;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Circle_DrawFillClip_WORD';
 
 procedure OKGR_Circle_DrawFillClip_BYTE(
     Pixels: Pointer;
@@ -866,90 +577,6 @@ procedure OKGR_Line_DrawClip_WORD(
     constref Clip: TRect
 ); cdecl; external OkgfLibraryName name 'OKGR_Line_DrawClip_WORD';
 
-function OKGR_Line_CopyToBuf_WORD(
-    Dest: Pointer;
-    Source: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer
-): Integer; cdecl; external OkgfLibraryName name 'OKGR_Line_CopyToBuf_WORD';
-
-function OKGR_Line_CopyFromBuf_WORD(
-    Source: Pointer;
-    Dest: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer
-): Integer; cdecl; external OkgfLibraryName name 'OKGR_Line_CopyFromBuf_WORD';
-
-procedure OKGR_Line_DrawClip_Alpha_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Alpha: Byte;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Line_DrawClip_Alpha_16';
-
-procedure OKGR_AnimLine_Draw_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Phase: Integer;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_AnimLine_Draw_16';
-
-procedure OKGR_AnimShadowLine_Draw_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Phase: Integer;
-    constref Clip: TRect;
-    ShadowPixels: Pointer;
-    ShadowPitch: Integer
-); cdecl; external OkgfLibraryName name 'OKGR_AnimShadowLine_Draw_16';
-
-procedure OKGR_Alpha64Trapezium_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    X3: Integer;
-    X4: Integer;
-    Color: Word;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Alpha64Trapezium_16';
-
-procedure OKGR_Alpha128Trapezium_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    X3: Integer;
-    X4: Integer;
-    Color: Word;
-    constref Clip: TRect
-); cdecl; external OkgfLibraryName name 'OKGR_Alpha128Trapezium_16';
-
 procedure OKGR_FillTrapezium_DWORD(
     Pixels: Pointer;
     Pitch: Integer;
@@ -979,32 +606,6 @@ procedure OKGF_Rescale(
 procedure OKGR_F5_DrawRGBA(Dest: Pointer; Pitch: Integer; Source: Pointer); cdecl; external OkgfLibraryName name 'OKGR_F5_DrawRGBA';
 
 procedure OKGR_F6_DrawRGBA(Dest: Pointer; Pitch: Integer; Source: Pointer); cdecl; external OkgfLibraryName name 'OKGR_F6_DrawRGBA';
-
-procedure OKGF_Triangle_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    Color1: Cardinal;
-    X2: Integer;
-    Y2: Integer;
-    Color2: Cardinal;
-    X3: Integer;
-    Y3: Integer;
-    Color3: Cardinal;
-    Clip: PRect
-); cdecl; external OkgfLibraryName name 'OKGF_Triangle_16';
-
-procedure OKGF_LineIp_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    Color1: Cardinal;
-    X2: Integer;
-    Y2: Integer;
-    Color2: Cardinal
-); cdecl; external OkgfLibraryName name 'OKGF_LineIp_16';
 
 var
 
@@ -1076,10 +677,6 @@ var
 
   ShowFrameRate: Boolean = False;
 
-  RecordingFrames: Boolean = False;
-
-  RecordingFrameBuffers: TList = nil;
-
   FirstRegisteredCursor: TCursorUnit = nil;
 
   LastRegisteredCursor: TCursorUnit = nil;
@@ -1089,12 +686,6 @@ var
   DebugKeyCallback: TDebugKeyCallbackGR = nil;
 
   CustomCursorEnabled: Boolean = True;
-
-  RecordingFrameCount: Integer = 0;
-
-  RecordingFrameInterval: Integer = 50;
-
-  LastRecordingFrameTick: Cardinal = 0;
 
   LastMouseMessageTick: Cardinal = 0;
 
@@ -1143,10 +734,6 @@ var
   DebugCommandMessage: Cardinal;
 
   BlendPixel16: TBlendPixel16;
-
-  TriangleRasterizer16: TTriangleRasterizer16;
-
-  LineRasterizer16: TLineRasterizer16;
 
   RuntimeExitCheckCallback1: procedure;
 
@@ -1237,17 +824,6 @@ procedure Ex_OKGR_TransBuf_Draw_RGBA(Dest: Pointer; Pitch: Integer; Source: Poin
 
 procedure Ex_OKGR_TransBuf_DrawClip_WORD(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; const Clip: TRect);
 
-procedure Ex_OKGR_TransBuf_HADrawClip_16(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; const Clip: TRect);
-
-function Ex_OKGR_TransBuf_Build_WORD(
-    Source: Pointer;
-    Pitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Dest: Pointer;
-    TransparentColor: Word
-): Integer;
-
 function Ex_OKGR_TransBuf_BuildFromRGBA_16(Source: Pointer; Pitch: Integer; Width: Integer; Height: Integer; Dest: Pointer): Integer;
 
 procedure Ex_OKGR_TransAlphaBuf_DrawClip_WORD(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; const Clip: TRect);
@@ -1271,20 +847,6 @@ procedure Ex_OKGR_AlphaSimpleBuf_Draw_16(
     Height: Integer
 );
 
-procedure Ex_OKGR_AlphaSimpleBufPalAlpha_Draw_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer;
-    Palette: PColorRGBA
-);
-
 procedure Ex_OKGR_MaskBuf_DrawClip_DWORD(
     Dest: Pointer;
     Pitch: Integer;
@@ -1292,16 +854,6 @@ procedure Ex_OKGR_MaskBuf_DrawClip_DWORD(
     Y: Integer;
     Source: Pointer;
     Color: Cardinal;
-    const Clip: TRect
-);
-
-procedure Ex_OKGR_MaskBuf_DrawClip_WORD(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    Color: Word;
     const Clip: TRect
 );
 
@@ -1315,39 +867,9 @@ procedure Ex_OKGR_TransBuf_FillAlphaClip_RGBA(
     Color: Cardinal
 );
 
-procedure Ex_OKGR_TransBuf_FillAlphaClip_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    const Clip: TRect;
-    Color: Word
-);
-
 procedure Ex_OKGR_AlphaIndexed_CopyDrawClip_WORD(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; const Clip: TRect);
 
-procedure Ex_OKGR_AlphaIndexed_CopyDrawClip_Alpha_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    const Clip: TRect;
-    Alpha: Byte
-);
-
 procedure Ex_OKGR_AlphaIndexed_AlphaDrawClip_16(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; const Clip: TRect);
-
-procedure Ex_OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16(
-    Dest: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    const Clip: TRect;
-    Alpha: Byte
-);
 
 function Ex_OKGR_RotateBuf_Build(
     Width: Integer;
@@ -1362,17 +884,6 @@ procedure Ex_OKGR_RotateBuf_Free(Buffer: Pointer);
 
 procedure Ex_OKGR_RotateBuf_Size(X: Integer; Y: Integer; Angle: Byte; RotationMap: Pointer; var Bounds: TRect);
 
-procedure Ex_OKGR_RotateBuf_Draw_DWORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    CenterX: Integer;
-    CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer
-);
-
 procedure Ex_OKGR_RotateBuf_Draw_BYTE(
     Dest: Pointer;
     DestPitch: Integer;
@@ -1382,18 +893,6 @@ procedure Ex_OKGR_RotateBuf_Draw_BYTE(
     Height: Integer;
     Angle: Byte;
     RotationMap: Pointer
-);
-
-procedure Ex_OKGR_RotateBuf_DrawTransClip_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    CenterX: Integer;
-    CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer;
-    const Clip: TRect
 );
 
 function Ex_OKGR_LightBuf_Create(Width: Integer; Height: Integer): Pointer;
@@ -1440,21 +939,6 @@ procedure Ex_OKGR_Planet2_DrawAndLight_32(
     Y: Integer
 );
 
-procedure Ex_OKGR_Planet2_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    const Clip: TRect
-);
-
 procedure Ex_OKGR_Planet3_DrawAndLight_32(
     Dest: Pointer;
     DestPitch: Integer;
@@ -1467,21 +951,6 @@ procedure Ex_OKGR_Planet3_DrawAndLight_32(
     Palette: Pointer;
     X: Integer;
     Y: Integer
-);
-
-procedure Ex_OKGR_Planet3_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    const Clip: TRect
 );
 
 procedure Ex_OKGR_Planet4_DrawAndLight_32(
@@ -1498,21 +967,6 @@ procedure Ex_OKGR_Planet4_DrawAndLight_32(
     Y: Integer
 );
 
-procedure Ex_OKGR_Planet4_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData: Pointer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    WidthMask: Integer;
-    MapOffset: Integer;
-    LightBuffer: Pointer;
-    Palette: Pointer;
-    X: Integer;
-    Y: Integer;
-    const Clip: TRect
-);
-
 procedure Ex_OKGR_Copy_XY_XY_WORD(
     Dest: Pointer;
     DestPitch: Integer;
@@ -1520,45 +974,6 @@ procedure Ex_OKGR_Copy_XY_XY_WORD(
     DestY: Integer;
     Source: Pointer;
     SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer
-);
-
-procedure Ex_OKGR_PalCopy_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Palette: Pointer;
-    Width: Integer;
-    Height: Integer
-);
-
-procedure Ex_OKGR_CopyTrans_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer;
-    TransparentColor: Word
-);
-
-procedure Ex_OKGR_CopySingleBuf_XY_XY_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
     SourceX: Integer;
     SourceY: Integer;
     Width: Integer;
@@ -1578,36 +993,7 @@ procedure Ex_OKGR_HACopy_XY_XY_16(
     Height: Integer
 );
 
-procedure Ex_OKGR_StretchGdi_WORD(
-    Dest: Pointer;
-    Width: Cardinal;
-    Height: Cardinal;
-    Source: Pointer;
-    SourceWidth: Cardinal;
-    SourceHeight: Cardinal
-);
-
-procedure Ex_OKGR_Fill_WORD(Pixels: Pointer; Pitch: Integer; Width: Integer; Height: Integer; Color: Word);
-
 procedure Ex_OKGF_ConvertRGBto565(Source: Pointer; Dest: Pointer; Pitch: Integer; Width: Integer; Height: Integer);
-
-procedure Ex_OKGF_Convert565toRGB(
-    Source: Pointer;
-    SourcePitch: Integer;
-    Dest: Pointer;
-    DestPitch: Integer;
-    Width: Integer;
-    Height: Integer
-);
-
-procedure Ex_OKGF_Convert565toBGR(
-    Source: Pointer;
-    SourcePitch: Integer;
-    Dest: Pointer;
-    DestPitch: Integer;
-    Width: Integer;
-    Height: Integer
-);
 
 procedure Ex_OKGF_Convert565toBGRA(
     Source: Pointer;
@@ -1618,21 +1004,6 @@ procedure Ex_OKGF_Convert565toBGRA(
     Height: Integer
 );
 
-procedure Ex_OKGF_Convert_8888to565(
-    Dest: Pointer;
-    DestPitch: Integer;
-    DestX: Integer;
-    DestY: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    SourceX: Integer;
-    SourceY: Integer;
-    Width: Integer;
-    Height: Integer
-);
-
-procedure Ex_OKGR_ShrLight_16(Pixels: Pointer; Pitch: Integer; Width: Integer; Height: Integer; Shift: Integer);
-
 procedure Ex_OKGR_ShrLightMask_16(
     Dest: Pointer;
     DestPitch: Integer;
@@ -1642,18 +1013,6 @@ procedure Ex_OKGR_ShrLightMask_16(
     Height: Integer
 );
 
-procedure Ex_OKGR_Light_BYTE(Pixels: Pointer; PixelStride: Integer; Pitch: Integer; Width: Integer; Height: Integer; Alpha: Byte);
-
-procedure Ex_OKGR_Circle_DrawClip_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Radius: Integer;
-    Color: Word;
-    const Clip: TRect
-);
-
 procedure Ex_OKGR_Circle_DrawClip_BYTE(
     Pixels: Pointer;
     Pitch: Integer;
@@ -1661,16 +1020,6 @@ procedure Ex_OKGR_Circle_DrawClip_BYTE(
     Y: Integer;
     Radius: Integer;
     Color: Byte;
-    const Clip: TRect
-);
-
-procedure Ex_OKGR_Circle_DrawFillClip_WORD(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Radius: Integer;
-    Color: Word;
     const Clip: TRect
 );
 
@@ -1705,90 +1054,6 @@ procedure Ex_OKGR_Line_DrawClip_WORD(
     Y1: Integer;
     X2: Integer;
     Y2: Integer;
-    Color: Word;
-    const Clip: TRect
-);
-
-function Ex_OKGR_Line_CopyToBuf_WORD(
-    Dest: Pointer;
-    Source: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer
-): Integer;
-
-function Ex_OKGR_Line_CopyFromBuf_WORD(
-    Source: Pointer;
-    Dest: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer
-): Integer;
-
-procedure Ex_OKGR_Line_DrawClip_Alpha_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Alpha: Byte;
-    const Clip: TRect
-);
-
-procedure Ex_OKGR_AnimLine_Draw_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Phase: Integer;
-    const Clip: TRect
-);
-
-procedure Ex_OKGR_AnimShadowLine_Draw_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    Color: Word;
-    Phase: Integer;
-    const Clip: TRect;
-    ShadowPixels: Pointer;
-    ShadowPitch: Integer
-);
-
-procedure Ex_OKGR_Alpha64Trapezium_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    X3: Integer;
-    X4: Integer;
-    Color: Word;
-    const Clip: TRect
-);
-
-procedure Ex_OKGR_Alpha128Trapezium_16(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    X2: Integer;
-    Y2: Integer;
-    X3: Integer;
-    X4: Integer;
     Color: Word;
     const Clip: TRect
 );
@@ -1859,7 +1124,7 @@ procedure InitializeGameRenderer;
 
 procedure ResetGameRenderer;
 
-procedure FreeScreenRenderBuffers;
+procedure FreeRenderBuffers;
 
 procedure ApplyGammaRamp(Brightness: Single; Contrast: Single);
 
@@ -1877,7 +1142,7 @@ procedure PresentScreenBuffer;
 
 procedure DrawOffscreenTexture;
 
-procedure CaptureScreenBackground(ApplyEffects: Boolean; UnusedOption: Byte);
+procedure CaptureScreenBackground(ApplyEffects: Boolean);
 
 procedure CaptureSavePreview;
 
@@ -1885,74 +1150,9 @@ procedure FreeSavePreviewBuffers;
 
 procedure CopyBgraToRgb24(Dest: Pointer; DestPitch: Integer; Source: Pointer; SourcePitch: Integer; Width: Integer; Height: Integer);
 
-procedure CaptureRecordingFrame;
-
-procedure FlushRecordingFrames;
-
-procedure DrawTransparentBuffer16(Dest: Pointer; Pitch: Integer; X: Integer; Y: Integer; Source: Pointer; Clip: TRect; HalfAlpha: Boolean);
-
-procedure CopyPalettedBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    Palette: Pointer;
-    SourcePitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Clip: TRect
+procedure DrawBitmapTo565(
+    Dest: Pointer; Pitch, X, Y: Integer; Source: TGraphBufGR; const Clip: TRect; HalfAlpha: Boolean = False
 );
-
-procedure CopyGraphBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: TGraphBufGR;
-    Clip: TRect;
-    HalfAlpha: Boolean;
-    UnusedOption: Boolean
-);
-
-procedure CopyBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Clip: TRect;
-    UnusedOption: Boolean
-);
-
-procedure CopyTransparentGraphBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: TGraphBufGR;
-    Clip: TRect;
-    TransparentColor: Word
-);
-
-procedure DrawAlphaGraphBuffer16Clipped(Dest: Pointer; DestPitch: Integer; X: Integer; Y: Integer; Source: TGraphBufGR; Clip: TRect);
-
-procedure DrawAlphaBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch: Integer;
-    X: Integer;
-    Y: Integer;
-    Source: Pointer;
-    SourcePitch: Integer;
-    Width: Integer;
-    Height: Integer;
-    Clip: TRect
-);
-
-procedure DrawPaletteAlphaBuffer16Clipped(Dest: Pointer; DestPitch: Integer; X: Integer; Y: Integer; Source: TGraphBufPalGR; Clip: TRect);
 
 procedure ExpandPaletteToBgra(
     Dest: Pointer;
@@ -1962,20 +1162,6 @@ procedure ExpandPaletteToBgra(
     Source: Pointer;
     SourcePitch: Integer;
     Palette: Pointer
-);
-
-procedure BlendPaletteBuffer16Clipped(Dest: Pointer; DestPitch: Integer; X: Integer; Y: Integer; Source: TGraphBufPalGR; Clip: TRect);
-
-procedure DrawGradientLine16Clipped(
-    Pixels: Pointer;
-    Pitch: Integer;
-    X1: Integer;
-    Y1: Integer;
-    Color1: Cardinal;
-    X2: Integer;
-    Y2: Integer;
-    Color2: Cardinal;
-    Clip: TRect
 );
 
 function IsVirtualKeyDown(Key: Integer): Boolean;
@@ -2660,26 +1846,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_TransBuf_HADrawClip_16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect);
-begin
-  try
-    OKGR_TransBuf_HADrawClip_16(Dest, Pitch, X, Y, Source, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_TransBuf_HADrawClip_16');
-    raise;
-  end;
-end;
-
-function Ex_OKGR_TransBuf_Build_WORD(Source: Pointer; Pitch, Width, Height: Integer; Dest: Pointer; TransparentColor: Word): Integer;
-begin
-  try
-    Result := OKGR_TransBuf_Build_WORD(Source, Pitch, Width, Height, Dest, TransparentColor);
-  except
-    AddCurrentGameExceptionContext('OKGR_TransBuf_Build_WORD');
-    raise;
-  end;
-end;
-
 function Ex_OKGR_TransBuf_BuildFromRGBA_16(Source: Pointer; Pitch, Width, Height: Integer; Dest: Pointer): Integer;
 begin
   try
@@ -2745,38 +1911,12 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_AlphaSimpleBufPalAlpha_Draw_16(
-    Dest: Pointer;
-    DestPitch, DestX, DestY: Integer;
-    Source: Pointer;
-    SourcePitch, SourceX, SourceY, Width, Height: Integer;
-    Palette: PColorRGBA
-);
-begin
-  try
-    OKGR_AlphaSimpleBufPalAlpha_Draw_16(Dest, DestPitch, DestX, DestY, Source, SourcePitch, SourceX, SourceY, Width, Height, Palette);
-  except
-    AddCurrentGameExceptionContext('OKGR_AlphaSimpleBufPalAlpha_Draw_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_MaskBuf_DrawClip_DWORD(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; Color: Cardinal; const Clip: TRect);
 begin
   try
     OKGR_MaskBuf_DrawClip_DWORD(Dest, Pitch, X, Y, Source, Color, Clip);
   except
     AddCurrentGameExceptionContext('OKGR_MaskBuf_DrawClip_DWORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_MaskBuf_DrawClip_WORD(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; Color: Word; const Clip: TRect);
-begin
-  try
-    OKGR_MaskBuf_DrawClip_WORD(Dest, Pitch, X, Y, Source, Color, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_MaskBuf_DrawClip_WORD');
     raise;
   end;
 end;
@@ -2791,16 +1931,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_TransBuf_FillAlphaClip_16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect; Color: Word);
-begin
-  try
-    OKGR_TransBuf_FillAlphaClip_16(Dest, Pitch, X, Y, Source, Clip, Color);
-  except
-    AddCurrentGameExceptionContext('OKGR_TransBuf_FillAlphaClip_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_AlphaIndexed_CopyDrawClip_WORD(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect);
 begin
   try
@@ -2811,32 +1941,12 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_AlphaIndexed_CopyDrawClip_Alpha_16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect; Alpha: Byte);
-begin
-  try
-    OKGR_AlphaIndexed_CopyDrawClip_Alpha_16(Dest, Pitch, X, Y, Source, Clip, Alpha);
-  except
-    AddCurrentGameExceptionContext('OKGR_AlphaIndexed_CopyDrawClip_Alpha_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_AlphaIndexed_AlphaDrawClip_16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect);
 begin
   try
     OKGR_AlphaIndexed_AlphaDrawClip_16(Dest, Pitch, X, Y, Source, Clip);
   except
     AddCurrentGameExceptionContext('OKGR_AlphaIndexed_AlphaDrawClip_16');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; const Clip: TRect; Alpha: Byte);
-begin
-  try
-    OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16(Dest, Pitch, X, Y, Source, Clip, Alpha);
-  except
-    AddCurrentGameExceptionContext('OKGR_AlphaIndexed_AlphaDrawClip_Alpha_16');
     raise;
   end;
 end;
@@ -2871,23 +1981,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_RotateBuf_Draw_DWORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch, CenterX, CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer
-);
-begin
-  try
-    OKGR_RotateBuf_Draw_DWORD(Dest, DestPitch, Source, SourcePitch, CenterX, CenterY, Angle, RotationMap);
-  except
-    AddCurrentGameExceptionContext('OKGR_RotateBuf_Draw_DWORD');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_RotateBuf_Draw_BYTE(
     Dest: Pointer;
     DestPitch: Integer;
@@ -2901,24 +1994,6 @@ begin
     OKGR_RotateBuf_Draw_BYTE(Dest, DestPitch, Source, SourcePitch, Width, Height, Angle, RotationMap);
   except
     AddCurrentGameExceptionContext('OKGR_RotateBuf_Draw_BYTE');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_RotateBuf_DrawTransClip_WORD(
-    Dest: Pointer;
-    DestPitch: Integer;
-    Source: Pointer;
-    SourcePitch, CenterX, CenterY: Integer;
-    Angle: Byte;
-    RotationMap: Pointer;
-    const Clip: TRect
-);
-begin
-  try
-    OKGR_RotateBuf_DrawTransClip_WORD(Dest, DestPitch, Source, SourcePitch, CenterX, CenterY, Angle, RotationMap, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_RotateBuf_DrawTransClip_WORD');
     raise;
   end;
 end;
@@ -3021,37 +2096,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_Planet2_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData, Source: Pointer;
-    SourcePitch, WidthMask, MapOffset: Integer;
-    LightBuffer, Palette: Pointer;
-    X, Y: Integer;
-    const Clip: TRect
-);
-begin
-  try
-    OKGR_Planet2_DrawAndLightClip_16(
-        Dest,
-        DestPitch,
-        TemplateData,
-        Source,
-        SourcePitch,
-        WidthMask,
-        MapOffset,
-        LightBuffer,
-        Palette,
-        X,
-        Y,
-        Clip
-    );
-  except
-    AddCurrentGameExceptionContext('OKGR_Planet2_DrawAndLightClip_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_Planet3_DrawAndLight_32(
     Dest: Pointer;
     DestPitch: Integer;
@@ -3065,37 +2109,6 @@ begin
     OKGR_Planet3_DrawAndLight_32(Dest, DestPitch, TemplateData, Source, SourcePitch, WidthMask, MapOffset, LightBuffer, Palette, X, Y);
   except
     AddCurrentGameExceptionContext('OKGR_Planet3_DrawAndLight_32');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Planet3_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData, Source: Pointer;
-    SourcePitch, WidthMask, MapOffset: Integer;
-    LightBuffer, Palette: Pointer;
-    X, Y: Integer;
-    const Clip: TRect
-);
-begin
-  try
-    OKGR_Planet3_DrawAndLightClip_16(
-        Dest,
-        DestPitch,
-        TemplateData,
-        Source,
-        SourcePitch,
-        WidthMask,
-        MapOffset,
-        LightBuffer,
-        Palette,
-        X,
-        Y,
-        Clip
-    );
-  except
-    AddCurrentGameExceptionContext('OKGR_Planet3_DrawAndLightClip_16');
     raise;
   end;
 end;
@@ -3117,37 +2130,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_Planet4_DrawAndLightClip_16(
-    Dest: Pointer;
-    DestPitch: Integer;
-    TemplateData, Source: Pointer;
-    SourcePitch, WidthMask, MapOffset: Integer;
-    LightBuffer, Palette: Pointer;
-    X, Y: Integer;
-    const Clip: TRect
-);
-begin
-  try
-    OKGR_Planet4_DrawAndLightClip_16(
-        Dest,
-        DestPitch,
-        TemplateData,
-        Source,
-        SourcePitch,
-        WidthMask,
-        MapOffset,
-        LightBuffer,
-        Palette,
-        X,
-        Y,
-        Clip
-    );
-  except
-    AddCurrentGameExceptionContext('OKGR_Planet4_DrawAndLightClip_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_Copy_XY_XY_WORD(
     Dest: Pointer;
     DestPitch, DestX, DestY: Integer;
@@ -3159,49 +2141,6 @@ begin
     OKGR_Copy_XY_XY_WORD(Dest, DestPitch, DestX, DestY, Source, SourcePitch, SourceX, SourceY, Width, Height);
   except
     AddCurrentGameExceptionContext('OKGR_Copy_XY_XY_WORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_PalCopy_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch, DestX, DestY: Integer;
-    Source: Pointer;
-    SourcePitch, SourceX, SourceY: Integer;
-    Palette: Pointer;
-    Width, Height: Integer
-);
-begin
-  try
-    OKGR_PalCopy_XY_XY_WORD(Dest, DestPitch, DestX, DestY, Source, SourcePitch, SourceX, SourceY, Palette, Width, Height);
-  except
-    AddCurrentGameExceptionContext('OKGR_PalCopy_XY_XY_WORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_CopyTrans_XY_XY_WORD(
-    Dest: Pointer;
-    DestPitch, DestX, DestY: Integer;
-    Source: Pointer;
-    SourcePitch, SourceX, SourceY, Width, Height: Integer;
-    TransparentColor: Word
-);
-begin
-  try
-    OKGR_CopyTrans_XY_XY_WORD(Dest, DestPitch, DestX, DestY, Source, SourcePitch, SourceX, SourceY, Width, Height, TransparentColor);
-  except
-    AddCurrentGameExceptionContext('OKGR_CopyTrans_XY_XY_WORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_CopySingleBuf_XY_XY_WORD(Pixels: Pointer; Pitch, DestX, DestY, SourceX, SourceY, Width, Height: Integer);
-begin
-  try
-    OKGR_CopySingleBuf_XY_XY_WORD(Pixels, Pitch, DestX, DestY, SourceX, SourceY, Width, Height);
-  except
-    AddCurrentGameExceptionContext('OKGR_CopySingleBuf_XY_XY_WORD');
     raise;
   end;
 end;
@@ -3221,52 +2160,12 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_StretchGdi_WORD(Dest: Pointer; Width, Height: Cardinal; Source: Pointer; SourceWidth, SourceHeight: Cardinal);
-begin
-  try
-    OKGR_StretchGdi_WORD(Dest, Width, Height, Source, SourceWidth, SourceHeight);
-  except
-    AddCurrentGameExceptionContext('OKGR_StretchGdi_WORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Fill_WORD(Pixels: Pointer; Pitch, Width, Height: Integer; Color: Word);
-begin
-  try
-    OKGR_Fill_WORD(Pixels, Pitch, Width, Height, Color);
-  except
-    AddCurrentGameExceptionContext('OKGR_Fill_WORD');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGF_ConvertRGBto565(Source, Dest: Pointer; Pitch, Width, Height: Integer);
 begin
   try
     OKGF_ConvertRGBto565(Source, Dest, Pitch, Width, Height);
   except
     AddCurrentGameExceptionContext('OKGF_ConvertRGBto565');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGF_Convert565toRGB(Source: Pointer; SourcePitch: Integer; Dest: Pointer; DestPitch, Width, Height: Integer);
-begin
-  try
-    OKGF_Convert565toRGB(Source, SourcePitch, Dest, DestPitch, Width, Height);
-  except
-    AddCurrentGameExceptionContext('OKGF_Convert565toRGB');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGF_Convert565toBGR(Source: Pointer; SourcePitch: Integer; Dest: Pointer; DestPitch, Width, Height: Integer);
-begin
-  try
-    OKGF_Convert565toBGR(Source, SourcePitch, Dest, DestPitch, Width, Height);
-  except
-    AddCurrentGameExceptionContext('OKGF_Convert565toBGR');
     raise;
   end;
 end;
@@ -3281,31 +2180,6 @@ begin
   end;
 end;
 
-procedure Ex_OKGF_Convert_8888to565(
-    Dest: Pointer;
-    DestPitch, DestX, DestY: Integer;
-    Source: Pointer;
-    SourcePitch, SourceX, SourceY, Width, Height: Integer
-);
-begin
-  try
-    OKGF_Convert_8888to565(Dest, DestPitch, DestX, DestY, Source, SourcePitch, SourceX, SourceY, Width, Height);
-  except
-    AddCurrentGameExceptionContext('OKGF_Convert_8888to565');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_ShrLight_16(Pixels: Pointer; Pitch, Width, Height, Shift: Integer);
-begin
-  try
-    OKGR_ShrLight_16(Pixels, Pitch, Width, Height, Shift);
-  except
-    AddCurrentGameExceptionContext('OKGR_ShrLight_16');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_ShrLightMask_16(Dest: Pointer; DestPitch: Integer; Source: Pointer; SourcePitch, Width, Height: Integer);
 begin
   try
@@ -3316,42 +2190,12 @@ begin
   end;
 end;
 
-procedure Ex_OKGR_Light_BYTE(Pixels: Pointer; PixelStride, Pitch, Width, Height: Integer; Alpha: Byte);
-begin
-  try
-    OKGR_Light_BYTE(Pixels, PixelStride, Pitch, Width, Height, Alpha);
-  except
-    AddCurrentGameExceptionContext('OKGR_Light_BYTE');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Circle_DrawClip_WORD(Pixels: Pointer; Pitch, X, Y, Radius: Integer; Color: Word; const Clip: TRect);
-begin
-  try
-    OKGR_Circle_DrawClip_WORD(Pixels, Pitch, X, Y, Radius, Color, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_Circle_DrawClip_WORD');
-    raise;
-  end;
-end;
-
 procedure Ex_OKGR_Circle_DrawClip_BYTE(Pixels: Pointer; Pitch, X, Y, Radius: Integer; Color: Byte; const Clip: TRect);
 begin
   try
     OKGR_Circle_DrawClip_BYTE(Pixels, Pitch, X, Y, Radius, Color, Clip);
   except
     AddCurrentGameExceptionContext('OKGR_Circle_DrawClip_BYTE');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Circle_DrawFillClip_WORD(Pixels: Pointer; Pitch, X, Y, Radius: Integer; Color: Word; const Clip: TRect);
-begin
-  try
-    OKGR_Circle_DrawFillClip_WORD(Pixels, Pitch, X, Y, Radius, Color, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_Circle_DrawFillClip_WORD');
     raise;
   end;
 end;
@@ -3408,84 +2252,6 @@ begin
     OKGR_Line_DrawClip_WORD(Pixels, Pitch, X1, Y1, X2, Y2, Color, Clip);
   except
     AddCurrentGameExceptionContext('OKGR_Line_DrawClip_WORD');
-    raise;
-  end;
-end;
-
-function Ex_OKGR_Line_CopyToBuf_WORD(Dest, Source: Pointer; Pitch, X1, Y1, X2, Y2: Integer): Integer;
-begin
-  try
-    Result := OKGR_Line_CopyToBuf_WORD(Dest, Source, Pitch, X1, Y1, X2, Y2);
-  except
-    AddCurrentGameExceptionContext('OKGR_Line_CopyToBuf_WORD');
-    raise;
-  end;
-end;
-
-function Ex_OKGR_Line_CopyFromBuf_WORD(Source, Dest: Pointer; Pitch, X1, Y1, X2, Y2: Integer): Integer;
-begin
-  try
-    Result := OKGR_Line_CopyFromBuf_WORD(Source, Dest, Pitch, X1, Y1, X2, Y2);
-  except
-    AddCurrentGameExceptionContext('OKGR_Line_CopyFromBuf_WORD');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Line_DrawClip_Alpha_16(Pixels: Pointer; Pitch, X1, Y1, X2, Y2: Integer; Color: Word; Alpha: Byte; const Clip: TRect);
-begin
-  try
-    OKGR_Line_DrawClip_Alpha_16(Pixels, Pitch, X1, Y1, X2, Y2, Color, Alpha, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_Line_DrawClip_Alpha_16');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_AnimLine_Draw_16(Pixels: Pointer; Pitch, X1, Y1, X2, Y2: Integer; Color: Word; Phase: Integer; const Clip: TRect);
-begin
-  try
-    OKGR_AnimLine_Draw_16(Pixels, Pitch, X1, Y1, X2, Y2, Color, Phase, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_AnimLine_Draw_16');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_AnimShadowLine_Draw_16(
-    Pixels: Pointer;
-    Pitch, X1, Y1, X2, Y2: Integer;
-    Color: Word;
-    Phase: Integer;
-    const Clip: TRect;
-    ShadowPixels: Pointer;
-    ShadowPitch: Integer
-);
-begin
-  try
-    OKGR_AnimShadowLine_Draw_16(Pixels, Pitch, X1, Y1, X2, Y2, Color, Phase, Clip, ShadowPixels, ShadowPitch);
-  except
-    AddCurrentGameExceptionContext('OKGR_AnimShadowLine_Draw_16');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Alpha64Trapezium_16(Pixels: Pointer; Pitch, X1, Y1, X2, Y2, X3, X4: Integer; Color: Word; const Clip: TRect);
-begin
-  try
-    OKGR_Alpha64Trapezium_16(Pixels, Pitch, X1, Y1, X2, Y2, X3, X4, Color, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_Alpha64Trapezium_16');
-    raise;
-  end;
-end;
-
-procedure Ex_OKGR_Alpha128Trapezium_16(Pixels: Pointer; Pitch, X1, Y1, X2, Y2, X3, X4: Integer; Color: Word; const Clip: TRect);
-begin
-  try
-    OKGR_Alpha128Trapezium_16(Pixels, Pitch, X1, Y1, X2, Y2, X3, X4, Color, Clip);
-  except
-    AddCurrentGameExceptionContext('OKGR_Alpha128Trapezium_16');
     raise;
   end;
 end;
@@ -3923,8 +2689,7 @@ procedure InitializeRuntimeAndSettings;
 var
   DetailText, Text, ExtraText: WideString;
   Block: TBlockParEC;
-  Index, Count, BufferSize: Integer;
-  Frame: Pointer;
+  Index, Count: Integer;
   Cursor: TCursorUnit;
 {$IFDEF MSWINDOWS}
   Reg: TRegistry;
@@ -4032,11 +2797,6 @@ begin
     UserSettingsConfig.LoadFromTextFileWithEncodingProbe(PWideChar(Text), True);
     UserSettingsConfig.AddParam('CurrentVersion', GameVersionText);
     UserSettingsConfig.AddParam('VideoMemSizeLimit', '256');
-    if RunningUnderWine then
-    begin
-      UserSettingsConfig.AddParam('RunOnWineWithoutWarning', 'True');
-      ShowWineWarning := True;
-    end;
     UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
   end
   else
@@ -4046,7 +2806,6 @@ begin
     begin
       LogGameMessage(gllInfo, 'config', 'Updating user configuration: ' + Text);
       UserSettingsConfig.AddParam('CurrentVersion', GameVersionText);
-      UserSettingsConfig.SetOrAddParam('HardwareRender', 'True');
       UserSettingsConfig.SetOrAddParam('MultiThread', 'False');
       UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
     end
@@ -4066,17 +2825,6 @@ begin
       UserSettingsConfig.AddParam('VideoMemSizeLimit', '256');
       UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
     end;
-    if RunningUnderWine then
-      if (UserSettingsConfig.CountParams('RunOnWineWithoutWarning') = 0)
-          or not ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('RunOnWineWithoutWarning'))) then
-      begin
-        if UserSettingsConfig.CountParams('RunOnWineWithoutWarning') = 0 then
-          UserSettingsConfig.AddParam('RunOnWineWithoutWarning', 'True')
-        else
-          UserSettingsConfig.SetOrAddParam('RunOnWineWithoutWarning', 'True');
-        UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
-        ShowWineWarning := True;
-      end;
   end;
   ConfigureGameUi(
       TGameUiMode(
@@ -4246,31 +2994,6 @@ begin
     WriteWordEC(AddPointerOffset(InterfaceBlendPalette, 2 * Index), CurrentPixelFormat.PackRgbBytes(8, 32, 255));
     BlendPixel16(AddPointerOffset(InterfaceBlendPalette, 2 * Index), CurrentPixelFormat.PackRgbBytes(200, 128, 128), Index);
   end;
-  if RecordingFrameBuffers <> nil then
-  begin
-    for Index := 0 to RecordingFrameBuffers.Count - 1 do
-      FreeEC(RecordingFrameBuffers[Index]);
-    RecordingFrameBuffers.Clear;
-    RecordingFrameBuffers.Free;
-    RecordingFrameBuffers := nil;
-  end;
-  if UserSettingsConfig.CountParamsByPath('FilmBufSize') > 0 then
-  begin
-    BufferSize := ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('FilmBufSize'));
-    if BufferSize > 0 then
-    begin
-      RecordingFrameBuffers := TList.Create;
-      Count := ((BufferSize shl 10) shl 10) div (GameScreenWidth * GameScreenHeight * 2) + 1;
-      LogGameMessage(gllInfo, 'config', 'FilmFrame=' + IntToStr(Count));
-      for Index := 0 to Count - 1 do
-      begin
-        Frame := AllocEC(GameScreenWidth * GameScreenHeight * 2);
-        RecordingFrameBuffers.Add(Frame);
-      end;
-    end;
-  end;
-  if UserSettingsConfig.CountParamsByPath('FilmFPS') > 0 then
-    RecordingFrameInterval := 1000 div ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('FilmFPS'));
   Block := MainDataConfig.GetBlockByPath('Graph.Cursor');
   for Index := 0 to Block.GetBlockCount - 1 do
   begin
@@ -4357,7 +3080,7 @@ begin
     UserSettingsConfig.Free;
     UserSettingsConfig := nil;
   end;
-  FreeScreenRenderBuffers;
+  FreeRenderBuffers;
   WideCaseTable := nil;
 end;
 
@@ -4518,7 +3241,7 @@ end;
 function GetMobileHudLayoutSize: TPoint;
 begin
   Result := MobileHudLayoutSize;
-  if not HardwareRenderingEnabled or (Result.X <= 0) or (Result.Y <= 0) then
+  if (Result.X <= 0) or (Result.Y <= 0) then
     Result := GetNormalGameLayoutSize;
 end;
 
@@ -4549,7 +3272,7 @@ var
   Angle: Single;
   DesktopSize: TPoint;
 begin
-  FreeScreenRenderBuffers;
+  FreeRenderBuffers;
   WindowedModeRequested := False;
   if UserSettingsConfig.CountParams('Window') > 0 then
     WindowedModeRequested := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('Window')));
@@ -4558,21 +3281,12 @@ begin
   VSyncEnabled := False;
   if UserSettingsConfig.CountParams('VSync') > 0 then
     VSyncEnabled := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('VSync')));
-  HardwareRenderingRequested := False;
-  if UserSettingsConfig.CountParams('HardwareRender') > 0 then
-    HardwareRenderingRequested := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('HardwareRender')));
-  HardwareRenderingEnabled :=
-      HardwareRenderingRequested
-          and (not RunningUnderWine
-              or ((UserSettingsConfig.CountParams('AllowHardwareRenderUnderWine') <> 0)
-                  and ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('AllowHardwareRenderUnderWine')))));
   TextureManagerDisabled := False;
   if UserSettingsConfig.CountParams('DisableTextureManager') > 0 then
     TextureManagerDisabled := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('DisableTextureManager')));
   PresentWithoutLimit := False;
   if UserSettingsConfig.CountParams('DisableFrameLimit') > 0 then
     PresentWithoutLimit := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('DisableFrameLimit')));
-  ScreenRenderBuffer := TGraphBufGR.Create(True);
   RenderScratchBuffer := TGraphBufGR.Create(True);
   AuxRenderBuffer := TGraphBufGR.Create(True);
   // $133F and $FCFF selects nearest rounding, single x87 precision and masked exceptions.
@@ -4610,9 +3324,6 @@ begin
   CurrentPixelFormat.BytesPerPixel := 2;
   CurrentPixelFormat.RebuildChannelMetrics;
   BlendPixel16 := @OKGR_PixelAlpha_16;
-  TriangleRasterizer16 := @OKGF_Triangle_16;
-  LineRasterizer16 := @OKGF_LineIp_16;
-  ScreenRenderBuffer.AllocateNativePitch(GameScreenWidth, GameScreenHeight, 2 * GameScreenWidth);
   if GameDataConfig.CountParams('MiniMapBufSize') > 0 then
     MiniMapSize := ExtractDigitsToIntW(GameDataConfig.GetParam('MiniMapBufSize'))
   else
@@ -4637,7 +3348,7 @@ begin
   ShowAndFocusMainWindow;
 end;
 
-procedure FreeScreenRenderBuffers;
+procedure FreeRenderBuffers;
 begin
   if RenderScratchBuffer <> nil then
   begin
@@ -4648,11 +3359,6 @@ begin
   begin
     AuxRenderBuffer.Free;
     AuxRenderBuffer := nil;
-  end;
-  if ScreenRenderBuffer <> nil then
-  begin
-    ScreenRenderBuffer.Free;
-    ScreenRenderBuffer := nil;
   end;
 end;
 
@@ -4975,16 +3681,8 @@ end;
 
 procedure PresentScreenBuffer;
 begin
-  if not HardwareRenderingEnabled then
-  begin
-    if OffscreenTexture <> nil then
-      Exit;
-    GameRenderer.BeginFrame;
-    DrawTexture(ScreenRenderBuffer.GetTexture, 0, 0, 255, RgbWhite, nil, False);
-  end;
   GameRenderer.Present;
-  if HardwareRenderingEnabled then
-    GameRenderer.BeginFrame;
+  GameRenderer.BeginFrame;
 end;
 
 procedure DrawOffscreenTexture;
@@ -5005,17 +3703,13 @@ begin
   end;
   X := (GameScreenWidth - Width) div 2;
   Y := (GameScreenHeight - Height) div 2;
-  if not HardwareRenderingEnabled then
-    GameRenderer.BeginFrame;
   GameRenderer.Clear(0);
   DrawTextureSized(OffscreenTexture, X, Y, Width, Height, 255, RgbWhite, @GameScreenRect, False);
-  if not HardwareRenderingEnabled then
-    GameRenderer.Present;
 end;
 
-procedure CaptureScreenBackground(ApplyEffects: Boolean; UnusedOption: Byte);
+procedure CaptureScreenBackground(ApplyEffects: Boolean);
 begin
-  AuxRenderBuffer.LoadFromScreen(UnusedOption, True);
+  AuxRenderBuffer.LoadFromScreen(True);
   if ApplyEffects then
   begin
     if BackgroundShade then
@@ -5033,17 +3727,9 @@ procedure CaptureSavePreview;
 begin
   FreeSavePreviewBuffers;
   SavePreviewGraph := TGraphBufGR.Create(False);
-  SavePreviewGraph.LoadFromScreen(0);
-  if HardwareRenderingEnabled then
-  begin
-    SavePreviewGraph.RescaleWithAspect(300, 225, True, 1, 1, 5);
-    SavePreviewGraph.ConvertBgraToRgb24;
-  end
-  else
-  begin
-    SavePreviewGraph.Convert565ToRgb;
-    SavePreviewGraph.RescaleWithAspect(300, 225, True, 1, 1, 5);
-  end;
+  SavePreviewGraph.LoadFromScreen(False);
+  SavePreviewGraph.RescaleWithAspect(300, 225, True, 1, 1, 5);
+  SavePreviewGraph.ConvertBgraToRgb24;
   SecondarySavePreviewGraph := TGraphBufGR.Create(False);
   SecondarySavePreviewGraph.AllocateNativePitch(300, 225, 900);
 end;
@@ -5086,340 +3772,25 @@ begin
   end;
 end;
 
-procedure CaptureRecordingFrame;
-begin
-  if GameTickCount - LastRecordingFrameTick >= Cardinal(RecordingFrameInterval) then
-  begin
-    Ex_OKGR_Copy_XY_XY_WORD(
-        RecordingFrameBuffers[RecordingFrameCount],
-        GameScreenWidth * 2,
-        0,
-        0,
-        ScreenRenderBuffer.GetPixels,
-        ScreenRenderBuffer.PitchBytes,
-        0,
-        0,
-        GameScreenWidth,
-        GameScreenHeight
-    );
-    Inc(RecordingFrameCount);
-    if RecordingFrameCount >= RecordingFrameBuffers.Count then
-      FlushRecordingFrames;
-    LastRecordingFrameTick := GameTickCount;
-  end;
-end;
-
-procedure FlushRecordingFrames;
+procedure DrawBitmapTo565(
+    Dest: Pointer; Pitch, X, Y: Integer; Source: TGraphBufGR; const Clip: TRect; HalfAlpha: Boolean
+);
 var
-
-  FirstFrameNumber, Index: Integer;
-  Directory: AnsiString;
-  Frame: TGraphBufGR;
-  FileName: AnsiString;
-  FindData: TSearchRec;
+  Visible: TRect;
+  SX, SY, Width, Height: Integer;
 begin
-  if RecordingFrameCount >= 1 then
-  begin
-    Directory := GetCurrentDir;
-    SetCurrentDir(NativeGamePath('Film'));
-    FirstFrameNumber := -1;
-    if SysUtils.FindFirst('*', faAnyFile, FindData) = 0 then
-    begin
-      repeat
-        if (FindData.Attr and faDirectory) <> faDirectory then
-          FirstFrameNumber := Max(FirstFrameNumber, ExtractDigitsToIntW(WideString(AnsiString(FindData.Name))));
-      until SysUtils.FindNext(FindData) <> 0;
-      SysUtils.FindClose(FindData);
-    end;
-    SetCurrentDir(NativeGamePath(Directory));
-    Inc(FirstFrameNumber);
-    Frame := TGraphBufGR.Create(False);
-    Frame.AllocateNativePitch(GameScreenWidth, GameScreenHeight, GameScreenWidth * 3);
-    for Index := 0 to RecordingFrameCount - 1 do
-    begin
-      Ex_OKGF_Convert565toBGR(
-          RecordingFrameBuffers[Index],
-          GameScreenWidth * 2,
-          Frame.GetPixels,
-          Frame.PitchBytes,
-          Frame.Width,
-          Frame.Height
-      );
-      FileName := AnsiString('Film\' + IntToFixedWidthWideString(FirstFrameNumber + Index, 6) + '.bmp');
-      WriteBmpFile(FileName, Frame.GetPixels, Frame.PitchBytes, 24, $FF, $FF00, $FF0000, 0, Frame.Width, Frame.Height);
-    end;
-    Frame.Free;
-    RecordingFrameCount := 0;
-  end;
-end;
-
-procedure DrawTransparentBuffer16(Dest: Pointer; Pitch, X, Y: Integer; Source: Pointer; Clip: TRect; HalfAlpha: Boolean);
-var
-  InclusiveClip: TRect;
-begin
-  InclusiveClip.Left := Clip.Left;
-  InclusiveClip.Top := Clip.Top;
-  InclusiveClip.Right := Clip.Right - 1;
-  InclusiveClip.Bottom := Clip.Bottom - 1;
-  if HalfAlpha then
-    Ex_OKGR_TransBuf_HADrawClip_16(Dest, Pitch, X, Y, Source, InclusiveClip)
+  if not Types.IntersectRect(Visible, Clip, Classes.Rect(X, Y, X + Source.Width, Y + Source.Height)) then
+    Exit;
+  SX := Visible.Left - X;
+  SY := Visible.Top - Y;
+  Width := Visible.Right - Visible.Left;
+  Height := Visible.Bottom - Visible.Top;
+  if Source.BytesPerPixel = 4 then
+    Ex_OKGR_AlphaSimpleBuf_Draw_16(Dest, Pitch, Visible.Left, Visible.Top, Source.GetPixels, Source.PitchBytes, SX, SY, Width, Height)
+  else if HalfAlpha then
+    Ex_OKGR_HACopy_XY_XY_16(Dest, Pitch, Visible.Left, Visible.Top, Source.GetPixels, Source.PitchBytes, SX, SY, Width, Height)
   else
-    Ex_OKGR_TransBuf_DrawClip_WORD(Dest, Pitch, X, Y, Source, InclusiveClip);
-end;
-
-procedure CopyPalettedBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch, X, Y: Integer;
-    Source, Palette: Pointer;
-    SourcePitch, Width, Height: Integer;
-    Clip: TRect
-);
-var
-  SourceX, SourceY: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (X + Width - 1 < Clip.Left) or (Y + Height - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_PalCopy_XY_XY_WORD(Dest, DestPitch, X, Y, Source, SourcePitch, SourceX, SourceY, Palette, Width, Height);
-end;
-
-procedure CopyGraphBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch, X, Y: Integer;
-    Source: TGraphBufGR;
-    Clip: TRect;
-    HalfAlpha, UnusedOption: Boolean
-);
-var
-  SourceX, SourceY, Width, Height: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (Source.Width + X - 1 < Clip.Left) or (Source.Height + Y - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  Width := Source.Width;
-  Height := Source.Height;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  if HalfAlpha then
-    Ex_OKGR_HACopy_XY_XY_16(Dest, DestPitch, X, Y, Source.GetPixels, Source.PitchBytes, SourceX, SourceY, Width, Height)
-  else
-    Ex_OKGR_Copy_XY_XY_WORD(Dest, DestPitch, X, Y, Source.GetPixels, Source.PitchBytes, SourceX, SourceY, Width, Height);
-end;
-
-procedure CopyBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch, X, Y: Integer;
-    Source: Pointer;
-    SourcePitch, Width, Height: Integer;
-    Clip: TRect;
-    UnusedOption: Boolean
-);
-var
-  SourceX, SourceY: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (X + Width - 1 < Clip.Left) or (Y + Height - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_Copy_XY_XY_WORD(Dest, DestPitch, X, Y, Source, SourcePitch, SourceX, SourceY, Width, Height);
-end;
-
-procedure CopyTransparentGraphBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch, X, Y: Integer;
-    Source: TGraphBufGR;
-    Clip: TRect;
-    TransparentColor: Word
-);
-var
-  SourceX, SourceY, Width, Height: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (Source.Width + X - 1 < Clip.Left) or (Source.Height + Y - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  Width := Source.Width;
-  Height := Source.Height;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_CopyTrans_XY_XY_WORD(
-      Dest,
-      DestPitch,
-      X,
-      Y,
-      Source.GetPixels,
-      Source.PitchBytes,
-      SourceX,
-      SourceY,
-      Width,
-      Height,
-      TransparentColor
-  );
-end;
-
-procedure DrawAlphaGraphBuffer16Clipped(Dest: Pointer; DestPitch, X, Y: Integer; Source: TGraphBufGR; Clip: TRect);
-var
-  SourceX, SourceY, Width, Height: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (Source.Width + X - 1 < Clip.Left) or (Source.Height + Y - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  Width := Source.Width;
-  Height := Source.Height;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_AlphaSimpleBuf_Draw_16(Dest, DestPitch, X, Y, Source.GetPixels, Source.PitchBytes, SourceX, SourceY, Width, Height);
-end;
-
-procedure DrawAlphaBuffer16Clipped(
-    Dest: Pointer;
-    DestPitch, X, Y: Integer;
-    Source: Pointer;
-    SourcePitch, Width, Height: Integer;
-    Clip: TRect
-);
-var
-  SourceX, SourceY: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (X + Width - 1 < Clip.Left) or (Y + Height - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_AlphaSimpleBuf_Draw_16(Dest, DestPitch, X, Y, Source, SourcePitch, SourceX, SourceY, Width, Height);
-end;
-
-procedure DrawPaletteAlphaBuffer16Clipped(Dest: Pointer; DestPitch, X, Y: Integer; Source: TGraphBufPalGR; Clip: TRect);
-var
-  SourceX, SourceY, Width, Height: Integer;
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (X + Source.Width - 1 < Clip.Left) or (Y + Source.Height - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  Width := Source.Width;
-  Height := Source.Height;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  Ex_OKGR_AlphaSimpleBufPalAlpha_Draw_16(
-      Dest,
-      DestPitch,
-      X,
-      Y,
-      Source.Pixels,
-      Source.PitchBytes,
-      SourceX,
-      SourceY,
-      Width,
-      Height,
-      Source.Palette
-  );
+    Ex_OKGR_Copy_XY_XY_WORD(Dest, Pitch, Visible.Left, Visible.Top, Source.GetPixels, Source.PitchBytes, SX, SY, Width, Height);
 end;
 
 procedure ExpandPaletteToBgra(
@@ -5452,105 +3823,6 @@ begin
     Source := AddPointerOffset(Source, SourcePitch);
     Dest := AddPointerOffset(Dest, DestPitch);
   end;
-end;
-
-procedure BlendPaletteBuffer16Clipped(Dest: Pointer; DestPitch, X, Y: Integer; Source: TGraphBufPalGR; Clip: TRect);
-var
-  SourcePixels: PByte;
-  DestPixel: PByte;
-  Width: Integer;
-  Palette, MulTable: Pointer;
-  Column, Row, SourceSkip, DestSkip, Height: Integer;
-  SourceX, SourceY: Integer;
-  RedShift, GreenShift, GreenMask: Integer;
-  Color, Pixel, Blended: Cardinal;
-  Foreground, Background: PByte;
-
-  function ScaleRgb(Red, Green, Blue: Byte; TableRow: PByte): Cardinal;
-  begin
-    Result :=
-        ((Cardinal(TableRow[Red]) and $F8) shl RedShift)
-            or ((Cardinal(TableRow[Green]) and GreenMask) shl GreenShift)
-            or (Cardinal(TableRow[Blue]) shr 3);
-  end;
-
-begin
-  if (X >= Clip.Right) or (Y >= Clip.Bottom) or (X + Source.Width - 1 < Clip.Left) or (Y + Source.Height - 1 < Clip.Top) then
-    Exit;
-  SourceX := 0;
-  SourceY := 0;
-  Width := Source.Width;
-  Height := Source.Height;
-  if X + Width - 1 >= Clip.Right then
-    Dec(Width, X + Width - 1 - (Clip.Right - 1));
-  if Y + Height - 1 >= Clip.Bottom then
-    Dec(Height, Y + Height - 1 - (Clip.Bottom - 1));
-  if X < Clip.Left then
-  begin
-    SourceX := Clip.Left - X;
-    Dec(Width, SourceX);
-    X := Clip.Left;
-  end;
-  if Y < Clip.Top then
-  begin
-    SourceY := Clip.Top - Y;
-    Dec(Height, SourceY);
-    Y := Clip.Top;
-  end;
-  SourcePixels := PByte(PAnsiChar(Source.Pixels) + SourceY * Source.PitchBytes + SourceX);
-  Dest := Pointer(PAnsiChar(Dest) + Y * DestPitch + X * 2);
-  SourceSkip := Source.PitchBytes - Width;
-  DestSkip := DestPitch - Width * 2;
-  MulTable := Ex_OKGF_MulTable256x256;
-  Palette := Source.Palette;
-  if CurrentPixelFormat.TotalChannelBits = 16 then
-  begin
-    RedShift := 8;
-    GreenShift := 3;
-    GreenMask := $FC;
-  end
-  else
-  begin
-    RedShift := 7;
-    GreenShift := 2;
-    GreenMask := $F8;
-  end;
-  DestPixel := Dest;
-  for Row := 1 to Height do
-  begin
-    for Column := 1 to Width do
-    begin
-      Color := ReadDWordEC(PAnsiChar(Palette) + Integer(SourcePixels^) * SizeOf(Cardinal));
-      if Color shr 24 <> 0 then
-      begin
-        Foreground := PByte(PAnsiChar(MulTable) + Integer(Color shr 24) * 256);
-        Background := PByte(PAnsiChar(MulTable) + (255 - Integer(Color shr 24)) * 256);
-        Pixel := ReadWordEC(DestPixel);
-        // Quantize each contribution before adding, as in the RGB565/RGB555 loops.
-        // Combining full-precision channels first changes the low color bits.
-        Blended := ScaleRgb(Byte(Color), Byte(Color shr 8), Byte(Color shr 16), Foreground);
-        Inc(Blended, ScaleRgb((Pixel shr RedShift) and $F8, (Pixel shr GreenShift) and GreenMask, (Pixel shl 3) and $F8, Background));
-        WriteWordEC(DestPixel, Word(Blended));
-      end;
-      Inc(SourcePixels);
-      Inc(DestPixel, SizeOf(Word));
-    end;
-    Inc(SourcePixels, SourceSkip);
-    Inc(DestPixel, DestSkip);
-  end;
-end;
-
-procedure DrawGradientLine16Clipped(
-    Pixels: Pointer;
-    Pitch, X1, Y1: Integer;
-    Color1: Cardinal;
-    X2, Y2: Integer;
-    Color2: Cardinal;
-    Clip: TRect
-);
-begin
-  if Ex_OKGR_LineColor_Clip(X1, Y1, Color1, X2, Y2, Color2, Clip) <> 0 then
-    LineRasterizer16(ScreenRenderBuffer.GetPixels, ScreenRenderBuffer.PitchBytes, X1, Y1, Color1, X2, Y2, Color2);
 end;
 
 function IsVirtualKeyDown(Key: Integer): Boolean;
