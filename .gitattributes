@@ -1,2 +1,5 @@
 # Unified diff context lines retain a leading space, even on blank lines.
 *.patch whitespace=-blank-at-eol
+# Keep the bundled SoftFloat distribution's original CRLF and whitespace.
+native/okgf/vendor/softfloat/source/** -text -whitespace
+native/okgf/vendor/softfloat/COPYING.txt -text -whitespace

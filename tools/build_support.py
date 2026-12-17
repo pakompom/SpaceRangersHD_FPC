@@ -61,7 +61,8 @@ def tool_identity_files(path: Path) -> tuple[Path, ...]:
         if re.fullmatch(
             r"clang-[0-9]+(?:\.exe)?|libclang-cpp\.dll|libllvm-[0-9]+\.dll",
             candidate.name.lower(),
-        ) and candidate.is_file()
+        )
+        and candidate.is_file()
     )
     return (path, *backends)
 
@@ -418,6 +419,29 @@ def dependency_source(name: str) -> Path:
     return source
 
 
+def package_licenses(config: BuildConfig) -> dict[str, Path]:
+    """Map shared license filenames to the sources bundled for this target."""
+    root = config.root
+    licenses = {
+        "spacerangershd-fpc-fixes.txt": root / "licenses/spacerangershd-fpc-fixes.txt",
+        "OKGF.txt": root / "native/okgf/LICENSE",
+        "SoftFloat.txt": root / "native/okgf/vendor/softfloat/COPYING.txt",
+        "FPC.txt": root / "vendor/fpc/rtl/COPYING.FPC",
+        "FPC-LGPL.txt": root / "vendor/fpc/rtl/COPYING.txt",
+        "paszlib.txt": root / "vendor/fpc/packages/paszlib/readme.txt",
+    }
+    if config.matrix:
+        licenses["MatrixGame.txt"] = root / "native/matrix/LICENSE"
+        licenses["Sokol.txt"] = root / "vendor/sokol/LICENSE"
+    if config.target in ("android", "win32", "win64"):
+        licenses["jpeg.txt"] = dependency_source("jpeg") / "LICENSE.md"
+        licenses["jpeg-IJG.txt"] = dependency_source("jpeg") / "README.ijg"
+        licenses["png.txt"] = dependency_source("png") / "LICENSE"
+        licenses["ogg.txt"] = dependency_source("ogg") / "COPYING"
+        licenses["vorbis.txt"] = dependency_source("vorbis") / "COPYING"
+    return licenses
+
+
 def build_codecs(work: Path, options: list[str], rebuild: bool, *, windows: bool = False) -> None:
     """Build pinned codec archives with the platform's CMake toolchain and prefix."""
     dependencies = {
@@ -490,7 +514,6 @@ def build_native(
         *(["emcmake"] if wasm else []),
         "cmake", "-S", ROOT / "native", "-B", directory, f"-DCMAKE_BUILD_TYPE={configuration}",
         "-DRANGERS_MATRIX=" + ("ON" if config.matrix else "OFF"),
-        *([f"-DMATRIXGAME_ROOT={config.matrix_root.as_posix()}"] if config.matrix else []),
         *release_flags,
         *options,
     ])  # fmt: skip

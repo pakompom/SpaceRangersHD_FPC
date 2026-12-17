@@ -7,7 +7,8 @@ import subprocess
 
 from targets import ROOT
 
-SOURCE_DIRECTORIES = ("source", "platform", "native", "tools", "tests")
+# MatrixGame and OKGF keep their own formatting rules and standalone build trees.
+SOURCE_DIRECTORIES = ("source", "platform", "native/gpu", "tools", "tests")
 
 
 def source_files(*suffixes: str) -> list[str]:

@@ -1,0 +1,6 @@
+add_library(MatrixBitmap STATIC CBitmap.cpp FilePNG.cpp)
+target_include_directories(MatrixBitmap PUBLIC .)
+target_link_libraries(MatrixBitmap PUBLIC MatrixBase PRIVATE PNG::PNG)
+if(WIN32)
+    target_link_libraries(MatrixBitmap PRIVATE gdi32 user32)
+endif()

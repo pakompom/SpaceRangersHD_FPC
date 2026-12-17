@@ -14,10 +14,10 @@ from pathlib import Path
 from build_support import (
     build_codecs,
     build_native,
-    dependency_source,
     matrix_flags,
     matrix_libraries,
     output,
+    package_licenses,
     require_tool,
     run_step,
     sdl_source,
@@ -361,28 +361,12 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
             if config.matrix or name != "libsr_gpu.so"
         ]
         licenses = {
+            **package_licenses(config),
             "port.txt": config.root / "LICENSE",
             "attribution.md": config.root / "NOTICE.md",
             "SDL2.txt": sdl / "LICENSE.txt",
-            "OKGF.txt": config.root / "vendor/okgf/LICENSE",
-            "SoftFloat.txt": config.root / "vendor/okgf/vendor/softfloat/COPYING.txt",
-            "FPC.txt": config.root / "vendor/fpc/rtl/COPYING.FPC",
-            "FPC-LGPL.txt": config.root / "vendor/fpc/rtl/COPYING.txt",
-            "paszlib.txt": config.root / "vendor/fpc/packages/paszlib/readme.txt",
-            "spacerangershd-fpc-fixes.txt": config.root / "licenses/spacerangershd-fpc-fixes.txt",
             "NDK.txt": ndk / "NOTICE",
         }
-        if config.matrix:
-            licenses["MatrixGame.txt"] = config.matrix_root / "LICENSE"
-            licenses["Sokol.txt"] = config.matrix_root / "ThirdParty/sokol/LICENSE"
-        for name, filename in (
-            ("jpeg", "LICENSE.md"),
-            ("png", "LICENSE"),
-            ("ogg", "COPYING"),
-            ("vorbis", "COPYING"),
-        ):
-            licenses[f"{name}.txt"] = dependency_source(name) / filename
-        licenses["jpeg-IJG.txt"] = dependency_source("jpeg") / "README.ijg"
         with zipfile.ZipFile(unsigned, "a", compression=zipfile.ZIP_DEFLATED) as archive:
             for item in sorted(dex.glob("*.dex")):
                 archive.write(item, item.name)

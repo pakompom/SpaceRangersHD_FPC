@@ -1,0 +1,99 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <cstdio>
+#include <stdexcept>
+#include <locale>
+#include <MatrixPlatform/Text.hpp>
+#include <cwchar>
+
+namespace utils {
+
+inline std::uint32_t milliseconds() noexcept {
+    using namespace std::chrono;
+    return static_cast<std::uint32_t>(duration_cast<std::chrono::milliseconds>(
+        steady_clock::now().time_since_epoch()).count());
+}
+
+template<typename... Args>
+inline std::string format(const char* format, Args... args)
+{
+    // TODO: replace with std::format/fmt::format
+    char buf[10240];
+    if (std::snprintf(buf, sizeof(buf), format, args...) < 0)
+    {
+        throw std::runtime_error("snprintf() failed");
+    }
+    return std::string{buf};
+}
+
+template<typename... Args>
+inline std::wstring format(const wchar_t* format, Args... args)
+{
+    // TODO: replace with std::format/fmt::format
+    wchar_t buf[10240];
+    if (std::swprintf(buf, std::size(buf), format, args...) < 0)
+    {
+        throw std::runtime_error("swprintf() failed");
+    }
+    return std::wstring{buf};
+}
+
+inline std::string from_wstring(std::wstring_view wstr)
+{
+    return Matrix::Text::toUtf8(wstr);
+}
+
+inline std::wstring to_wstring(std::string_view str)
+{
+    return Matrix::Text::fromUtf8(str);
+}
+
+// TODO: replace with string::starts_with from C++20
+inline bool starts_with(const std::wstring& src, const std::wstring& sub)
+{
+    return (src.find(sub) == 0);
+}
+
+inline void to_lower(std::wstring& str, size_t offset = 0)
+{
+    for (size_t i = offset; i < str.length(); ++i)
+    {
+        str[i] = towlower(str[i]);
+    }
+}
+
+inline std::wstring trim(const std::wstring& str)
+{
+    std::wstring tmp{str};
+    tmp.erase(0, tmp.find_first_not_of(L" \t\r\n"));
+    tmp.erase(tmp.find_last_not_of(L" \t\r\n") + 1);
+    return tmp;
+}
+
+inline std::wstring& replace(std::wstring& str, const std::wstring& from, const std::wstring& to)
+{
+    size_t tlen = str.length();
+    if (tlen < 1 || tlen < from.length())
+    {
+        return str;
+    }
+
+    size_t offset = 0;
+    while (true)
+    {
+        offset = str.find(from, offset);
+        if (offset == std::wstring::npos)
+        {
+            break;
+        }
+        str.replace(offset, from.length(), to);
+        offset += to.length();
+    }
+
+    return str;
+}
+
+} // namespace utils

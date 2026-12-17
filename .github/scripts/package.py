@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_support import dependency_source, require_tool, sdl_source
+from build_support import dependency_source, package_licenses, require_tool, sdl_source
 from targets import BuildConfig, host_cpu
 from windows import discover_toolchain
 
@@ -97,7 +97,6 @@ def package(target: str) -> None:
         f"Built: {datetime.now(timezone.utc).isoformat(timespec='seconds')}\n"
         f"Platform: {platform}\nProfile: release (-O4, no LTO)\n"
         f"FPC: {git('-C', 'vendor/fpc', 'rev-parse', 'HEAD')}\n"
-        f"OKGF: {git('-C', 'vendor/okgf', 'rev-parse', 'HEAD')}\n"
     )
     if target == "android":
         shutil.copy2(config.artifact, destination / f"{name}.apk")
@@ -122,29 +121,11 @@ def package(target: str) -> None:
     files = {binary.name: binary for binary in binaries}
     files.update({filename: ROOT / filename for filename in ("LICENSE", "NOTICE.md")})
     files["build.txt"] = info
-    files["licenses/MatrixGame.txt"] = config.matrix_root / "LICENSE"
-    files["licenses/Sokol.txt"] = config.matrix_root / "ThirdParty/sokol/LICENSE"
-    for source, filename in (
-        ("licenses/spacerangershd-fpc-fixes.txt", "spacerangershd-fpc-fixes.txt"),
-        ("vendor/okgf/LICENSE", "OKGF.txt"),
-        ("vendor/okgf/vendor/softfloat/COPYING.txt", "SoftFloat.txt"),
-        ("vendor/fpc/rtl/COPYING.FPC", "FPC.txt"),
-        ("vendor/fpc/rtl/COPYING.txt", "FPC-LGPL.txt"),
-        ("vendor/fpc/packages/paszlib/readme.txt", "paszlib.txt"),
-        ("vendor/fpc/packages/pasjpeg/readme.txt", "pasjpeg.txt"),
-    ):
-        files[f"licenses/{filename}"] = ROOT / source
+    files.update({f"licenses/{key}": path for key, path in package_licenses(config).items()})
+    files["licenses/pasjpeg.txt"] = ROOT / "vendor/fpc/packages/pasjpeg/readme.txt"
     if target == "win64":
         files["licenses/SDL2.txt"] = sdl_source(config.work / "native") / "LICENSE.txt"
-        for dependency, filename in (
-            ("zlib", "LICENSE"),
-            ("jpeg", "LICENSE.md"),
-            ("png", "LICENSE"),
-            ("ogg", "COPYING"),
-            ("vorbis", "COPYING"),
-        ):
-            files[f"licenses/{dependency}.txt"] = dependency_source(dependency) / filename
-        files["licenses/jpeg-IJG.txt"] = dependency_source("jpeg") / "README.ijg"
+        files["licenses/zlib.txt"] = dependency_source("zlib") / "LICENSE"
         files["licenses/LLVM.txt"] = toolchain / "LICENSE.TXT"
         files["licenses/MinGW-w64.txt"] = (
             toolchain / "x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt"

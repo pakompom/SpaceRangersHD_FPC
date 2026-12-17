@@ -4,27 +4,21 @@ The game source is in `source/`, platform support in `platform/`, native
 libraries and graphics in `native/`, and build scripts in `tools/`.
 Development uses AI assistance through Codex.
 
-Make dependency changes in [fpc_sr](https://github.com/pakompom/fpc_sr),
-[OKGF](https://github.com/pakompom/okgf) or
-[MatrixGame](https://github.com/pakompom/MatrixGame), then update the
-corresponding submodule here. To build against a separate MatrixGame checkout,
-set `MATRIXGAME_ROOT`. If the submodule is uninitialized and the variable is
-unset, the build looks in `../MatrixGame`.
-
 ## Graphics
 
 `GameWindow` owns the SDL window and event pump. `GameGraphics` and
-`native/gpu` handle presentation and device resets. Keep texture uploads and
-disposal on the render thread. During battles, MatrixGame receives raw SDL
-input and runs its own frame loop on the shared display.
+`native/gpu` handle presentation and device resets. [OKGF](native/okgf/README.md)
+decodes and processes images. Keep texture uploads and disposal on the render
+thread. During planetary battles, [MatrixGame](native/matrix/README.md)
+receives raw SDL input and runs its own frame loop on the shared display.
 
 - Keep [MatrixSession.pas](source/game/MatrixSession.pas) in sync with the
-  [SDL2 runtime](vendor/MatrixGame/MatrixGame/Hosted/SDL2/Runtime.hpp) and
-  [battle services](vendor/MatrixGame/MatrixLib/Platform/include/MatrixPlatform/Battle.hpp).
+  [SDL2 runtime](native/matrix/MatrixGame/Hosted/SDL2/Runtime.hpp) and
+  [battle services](native/matrix/MatrixLib/Platform/include/MatrixPlatform/Battle.hpp).
   Check the API version, record layout, string encoding and calling convention.
 - Regenerate shader headers for `native/gpu/screen.glsl` and
-  `MatrixLib/Render/Battle.glsl` with the
-  [pinned shader compiler](vendor/MatrixGame/ThirdParty/sokol/README.md).
+  `native/matrix/MatrixLib/Render/Battle.glsl` with the
+  [pinned shader compiler](vendor/sokol/README.md).
 - To test drawing without game assets, run
   `cmake --build <build-dir>/native --target sr_gpu_test` after a desktop
   build. Replace `<build-dir>` with the profile directory, such as
@@ -33,6 +27,9 @@ input and runs its own frame loop on the shared display.
 - To compare renderers, launch the game with `SRHD_RENDERER=sdl`.
 
 ## Compiler behavior
+
+Make compiler changes in [fpc_sr](https://github.com/pakompom/fpc_sr),
+then update the `vendor/fpc` submodule.
 
 - **`Double` variables can still get Single-precision arithmetic.**
   [`GameOptions.inc`](source/GameOptions.inc) enables `LEGACYPC24`, which rounds

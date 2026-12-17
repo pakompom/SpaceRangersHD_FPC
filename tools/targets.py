@@ -1,7 +1,6 @@
 """Shared build options and output paths for the build and run commands."""
 
 import argparse
-import os
 import platform
 from dataclasses import dataclass
 from pathlib import Path
@@ -103,17 +102,6 @@ class BuildConfig:
     @property
     def matrix(self) -> bool:
         return self.target != "switch" and not self.sdl_renderer
-
-    @property
-    def matrix_root(self) -> Path:
-        override = os.environ.get("MATRIXGAME_ROOT")
-        if override:
-            return Path(override).expanduser().resolve()
-        vendor = self.root / "vendor/MatrixGame"
-        if (vendor / "MatrixGame/Hosted/CMakeLists.txt").is_file():
-            return vendor
-        # Git may leave an empty submodule directory in development checkouts.
-        return self.root.parent / "MatrixGame"
 
     @property
     def cpu(self) -> str:

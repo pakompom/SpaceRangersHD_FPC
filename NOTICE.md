@@ -15,13 +15,14 @@ It is not affiliated with the game's developers or publisher.
 - AutoSearch compatibility: ExpAutoSearch by uhanich, 100kg, and Klaxons.
   The native Pascal implementation follows the distributed AutoSearch.dll's
   behavior and script interface.
-- Image processing and decoding: [OKGF](https://github.com/pakompom/okgf), under its
-  [MIT license](vendor/okgf/LICENSE); bundled SoftFloat has its own
-  [BSD 3-Clause license](vendor/okgf/vendor/softfloat/COPYING.txt).
-- Planetary battles use [MatrixGame](https://github.com/pakompom/MatrixGame),
-  under [GNU GPL v2 or later](vendor/MatrixGame/LICENSE).
+- Image processing and decoding use [OKGF](https://github.com/pakompom/okgf)
+  under its [MIT license](native/okgf/LICENSE).
+  Bundled SoftFloat has its own
+  [BSD 3-Clause license](native/okgf/vendor/softfloat/COPYING.txt).
+- Planetary battles use [MatrixGame](https://github.com/pakompom/MatrixGame)
+  under [GNU GPL v2 or later](native/matrix/LICENSE).
 - The shared renderer uses [sokol_gfx](https://github.com/floooh/sokol), under
-  its [zlib license](vendor/MatrixGame/ThirdParty/sokol/LICENSE).
+  its [zlib license](vendor/sokol/LICENSE).
 - Windowing, input, audio and fallback rendering use [SDL](https://libsdl.org/), under its zlib license.
 - Ogg/Vorbis audio decoding: [Xiph.Org libraries](https://xiph.org/), under BSD-style licenses.
 - AVI video decoding: [Xvid](https://www.xvid.com/), under the GNU GPL.

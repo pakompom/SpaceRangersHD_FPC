@@ -16,7 +16,7 @@ on:
       - 'tools/targets.py'
       - 'tests/**'
       - 'vendor/fpc'
-      - 'vendor/okgf'
+      - 'vendor/sokol/**'
       - '.gitmodules'
       - '.github/workflows/build.yml'
       - '.github/scripts/**'
@@ -39,7 +39,7 @@ on:
       - 'tools/targets.py'
       - 'tests/**'
       - 'vendor/fpc'
-      - 'vendor/okgf'
+      - 'vendor/sokol/**'
       - '.gitmodules'
       - '.github/workflows/build.yml'
       - '.github/scripts/**'
@@ -181,7 +181,6 @@ jobs:
           {
             echo "toolchain=$(sha256sum "$RUNNER_TEMP/toolchain.txt" | cut -d ' ' -f 1)"
             echo "fpc=$(git -C vendor/fpc rev-parse HEAD)"
-            echo "okgf=$(git -C vendor/okgf rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore FPC compiler and runtime
@@ -225,7 +224,7 @@ jobs:
             .local/android-sources
             .local/android-arm64/release/dependencies
             .local/android-arm64/release/native
-          key: android-native-v1-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.okgf }}-${{ hashFiles('tools/android.py', 'tools/build_support.py', 'tools/targets.py', 'native/CMakeLists.txt', 'native/sdl2-android.patch') }}
+          key: android-native-v1-${{ steps.cache-inputs.outputs.toolchain }}-${{ hashFiles('tools/android.py', 'tools/build_support.py', 'tools/targets.py', 'native/**', 'vendor/sokol/**', 'platform/android/main.cpp') }}
 
       - name: Build release binaries
         env:
@@ -344,7 +343,6 @@ jobs:
           {
             echo "toolchain=$(sha256sum "$RUNNER_TEMP/toolchain.txt" | cut -d ' ' -f 1)"
             echo "fpc=$(git -C vendor/fpc rev-parse HEAD)"
-            echo "okgf=$(git -C vendor/okgf rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore FPC compiler and runtime
@@ -381,7 +379,7 @@ jobs:
             .local/android-sources
             .local/win64-x86_64/release/dependencies
             .local/win64-x86_64/release/native
-          key: windows-native-v1-x86_64-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.okgf }}-${{ hashFiles('tools/windows.py', 'tools/build_support.py', 'tools/targets.py', 'native/CMakeLists.txt') }}
+          key: windows-native-v1-x86_64-${{ steps.cache-inputs.outputs.toolchain }}-${{ hashFiles('tools/windows.py', 'tools/build_support.py', 'tools/targets.py', 'native/**', 'vendor/sokol/**') }}
 
       - name: Build release binaries
         run: python tools/build.py --target=win64 --release
