@@ -2,7 +2,7 @@
 
 import argparse
 import platform
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,7 @@ ANDROID_VERSION_NAME = PACKAGE_VERSION
 ANDROID_MIN_API = 26
 ANDROID_TARGET_API = 35
 ANDROID_PAGE_SIZE = 16384
+ANDROID_ARCHES = ("arm64", "arm32")
 IOS_MIN_VERSION = "15.0"
 MACOS_MIN_VERSION = "11.0"
 
@@ -28,7 +29,7 @@ def add_build_arguments(parser: argparse.ArgumentParser) -> None:
         "--sdl-renderer", action="store_true", help="Use the SDL 2D renderer without robot battles."
     )
     parser.add_argument(
-        "--android-arch", choices=("arm64", "arm32"), help="Android CPU; defaults to arm64."
+        "--android-arch", choices=(*ANDROID_ARCHES, "both"), help="Android CPUs (default: arm64)."
     )
     parser.add_argument(
         "--windows-arch", choices=("x86_64", "arm64"), help="Win64 CPU; defaults to x86_64."
@@ -89,9 +90,9 @@ class BuildConfig:
         if self.windows_arch == "arm64" and self.lto:
             raise ValueError("Windows ARM64 uses native FPC code generation; omit --lto.")
         if self.android_arch is not None and (
-            self.target != "android" or self.android_arch not in ("arm64", "arm32")
+            self.target != "android" or self.android_arch not in (*ANDROID_ARCHES, "both")
         ):
-            raise ValueError("--android-arch requires --target=android and arm64 or arm32.")
+            raise ValueError("--android-arch requires --target=android and arm64, arm32 or both.")
         if self.simulator_arch is not None and (
             self.target != "ios-simulator" or self.simulator_arch not in ("arm64", "x86_64")
         ):
@@ -111,7 +112,9 @@ class BuildConfig:
             return "i386" if self.target == "win32" else "x86_64"
         if self.target == "wasm":
             return "wasm32"
-        if self.target == "android" and self.android_arch == "arm32":
+        if self.android_arch == "both":
+            raise ValueError("Select a single Android architecture for native compilation.")
+        if self.android_arch == "arm32":
             return "arm"
         if self.target in ("android", "ios", "switch"):
             return "aarch64"
@@ -122,6 +125,12 @@ class BuildConfig:
     @property
     def ios_arch(self) -> str:
         return "arm64" if self.cpu == "aarch64" else self.cpu
+
+    @property
+    def android_builds(self) -> tuple["BuildConfig", ...]:
+        if self.android_arch == "both":
+            return tuple(replace(self, android_arch=arch) for arch in ANDROID_ARCHES)
+        return (self,)
 
     @property
     def android_abi(self) -> str:
@@ -150,7 +159,7 @@ class BuildConfig:
         elif self.target == "wasm":
             directory /= "wasm"
         elif self.target == "android":
-            directory /= "android-arm32" if self.cpu == "arm" else "android-arm64"
+            directory /= f"android-{self.android_arch or 'arm64'}"
         elif self.target == "switch":
             directory /= "switch-aarch64"
         elif self.target in ("ios", "ios-simulator"):

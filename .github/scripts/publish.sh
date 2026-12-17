@@ -13,7 +13,7 @@ directory=build/release
 # Require every platform before exposing a release. Never upload staging trees.
 assets=(
   "$directory/SpaceRangersHD-Linux-x86_64.tar.gz"
-  "$directory/SpaceRangersHD-Android-arm64.apk"
+  "$directory/SpaceRangersHD.apk"
   "$directory/SpaceRangersHD-Windows-x86_64.zip"
 )
 for asset in "${assets[@]}"; do

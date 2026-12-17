@@ -77,20 +77,24 @@ def git(*args: str) -> str:
 
 
 def package(target: str) -> None:
-    platforms = {"linux": "Linux-x86_64", "android": "Android-arm64", "win64": "Windows-x86_64"}
+    destination = ROOT / "build/release"
+    if target == "android":
+        destination.mkdir(parents=True, exist_ok=True)
+        config = BuildConfig(target, release=True, root=ROOT, android_arch="both")
+        shutil.copy2(config.artifact, destination / "SpaceRangersHD.apk")
+        return
+    platforms = {"linux": "Linux-x86_64", "win64": "Windows-x86_64"}
     if target not in platforms:
         raise ValueError(f"Unsupported release target: {target}")
     if target == "linux" and host_cpu() != "x86_64":
         raise ValueError("Linux releases require an x86_64 build host")
-    config = BuildConfig(target, release=True, root=ROOT)
     platform = platforms[target]
-    commit = git("rev-parse", "HEAD")
     name = f"SpaceRangersHD-{platform}"
-    destination = ROOT / "build/release"
     destination.mkdir(parents=True, exist_ok=True)
-    diagnostics = ROOT / "build/diagnostics" / platform
-    diagnostics.mkdir(parents=True, exist_ok=True)
-    info = diagnostics / "build.txt"
+
+    config = BuildConfig(target, release=True, root=ROOT)
+    commit = git("rev-parse", "HEAD")
+    info = config.work / "build.txt"
     info.write_text(
         f"Commit: {commit}\n"
         f"Subject: {git('show', '-s', '--format=%s', 'HEAD')}\n"
@@ -98,14 +102,6 @@ def package(target: str) -> None:
         f"Platform: {platform}\nProfile: release (-O4, no LTO)\n"
         f"FPC: {git('-C', 'vendor/fpc', 'rev-parse', 'HEAD')}\n"
     )
-    if target == "android":
-        shutil.copy2(config.artifact, destination / f"{name}.apk")
-        symbols = ROOT / "build/android-symbols"
-        if not any(symbols.glob("*/*.so")):
-            raise FileNotFoundError("Android release symbols are missing")
-        with tarfile.open(diagnostics / f"{name}-symbols.tar.gz", "w:gz") as archive:
-            archive.add(symbols, arcname="symbols")
-        return
 
     if target == "win64":
         toolchain = discover_toolchain()

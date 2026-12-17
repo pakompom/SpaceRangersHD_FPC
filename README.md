@@ -6,8 +6,8 @@ game on desktop, mobile or in a web browser.
 ## Getting started
 
 [Download the latest build](https://github.com/pakompom/SpaceRangersHD_FPC/releases/latest)
-for Windows x64, Linux x64 or Android ARM64. You’ll need your own game
-files. Use the installation folder that contains `DATA` and `CFG`.
+for Windows x64, Linux x64 or Android. You’ll need your own game files.
+Use the installation folder that contains `DATA` and `CFG`.
 
 - **Windows** — Extract the ZIP, open PowerShell in the extracted folder and run
   `.\Rangers.exe --game-dir="C:\Games\Space Rangers HD"` with your game path.

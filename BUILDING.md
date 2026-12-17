@@ -104,12 +104,13 @@ Set `ANDROID_HOME`, `ANDROID_NDK_HOME` or `JAVA_HOME` to override tool locations
 ./tools/build.py --target=android
 ```
 
-ARM64 is the default; add `--android-arch=arm32` to build for ARMv7 with NEON.
-Both architectures use the same application ID and signing key.
+ARM64 is the default. Pass `--android-arch=arm32` for ARMv7 with NEON or
+`--android-arch=both` to bundle both architectures in one APK. Release APKs
+keep function symbols so you can map crash offsets to function names.
 
 Install the APK, copy your game folder to the device, and choose **Select game
 folder** in the launcher. Keep `build/android-signing/` to sign updates with the
-same key. Release symbols are in `build/android-symbols/<build-id>/`.
+same key.
 
 `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME` override the defaults in
 `tools/targets.py`; `ANDROID_BUILD_TOOLS_VERSION` selects a specific SDK build-tools version.

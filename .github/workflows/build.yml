@@ -70,10 +70,13 @@ jobs:
         include:
           - target: linux
             platform: linux-x86_64
-            compiler: x86_64-linux
+            compiler_paths: .local/fpc/x86_64-linux
           - target: android
-            platform: android-arm64
-            compiler: aarch64-android
+            platform: android
+            compiler_paths: |
+              .local/fpc/aarch64-android
+              .local/fpc/arm-android
+            options: --android-arch=both
     env:
       CC: clang
       CXX: clang++
@@ -187,8 +190,8 @@ jobs:
         id: compiler-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .local/fpc/${{ matrix.compiler }}
-          key: fpc-v1-${{ matrix.compiler }}-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.fpc }}-${{ hashFiles('tools/compiler.py', 'tools/build_support.py', 'tools/targets.py') }}
+          path: ${{ matrix.compiler_paths }}
+          key: fpc-v1-${{ matrix.platform }}-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.fpc }}-${{ hashFiles('tools/compiler.py', 'tools/build_support.py', 'tools/targets.py') }}
 
       - name: Prepare FPC compiler and runtime
         env:
@@ -200,11 +203,15 @@ jobs:
           sys.path.insert(0, 'tools')
           from android import discover_ndk, ndk_toolchain
           from compiler import prepare_compiler
-          from targets import BuildConfig
+          from targets import ANDROID_ARCHES, BuildConfig
 
           target = os.environ['TARGET']
-          toolchain = ndk_toolchain(discover_ndk()) / 'bin' if target == 'android' else None
-          prepare_compiler(BuildConfig(target), toolchain)
+          if target == 'android':
+              toolchain = ndk_toolchain(discover_ndk()) / 'bin'
+              for arch in ANDROID_ARCHES:
+                  prepare_compiler(BuildConfig(target, android_arch=arch), toolchain)
+          else:
+              prepare_compiler(BuildConfig(target))
           PY
 
       # Preserve a successful bootstrap even if game compilation later fails.
@@ -212,7 +219,7 @@ jobs:
         if: steps.compiler-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .local/fpc/${{ matrix.compiler }}
+          path: ${{ matrix.compiler_paths }}
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
 
       - name: Cache Android native dependencies
@@ -224,12 +231,12 @@ jobs:
             .local/android-sources
             .local/android-arm64/release/dependencies
             .local/android-arm64/release/native
+            .local/android-arm32/release/dependencies
+            .local/android-arm32/release/native
           key: android-native-v1-${{ steps.cache-inputs.outputs.toolchain }}-${{ hashFiles('tools/android.py', 'tools/build_support.py', 'tools/targets.py', 'native/**', 'vendor/sokol/**', 'platform/android/main.cpp') }}
 
       - name: Build release binaries
-        env:
-          TARGET: ${{ matrix.target }}
-        run: python tools/build.py --target="$TARGET" --release
+        run: python tools/build.py --target=${{ matrix.target }} --release ${{ matrix.options }}
 
       - name: Package binaries
         env:
@@ -244,15 +251,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-      - name: Upload diagnostics
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-${{ matrix.platform }}
-          path: build/diagnostics/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 90
 
       - name: Upload failure logs
         if: failure()
@@ -395,15 +393,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-      - name: Upload diagnostics
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-windows-x86_64
-          path: build/diagnostics/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 90
 
       - name: Upload failure logs
         if: failure()

@@ -121,20 +121,23 @@ def discover_ndk() -> Path:
 def ndk_toolchain(ndk: Path) -> Path:
     host = "darwin-x86_64" if platform.system() == "Darwin" else "linux-x86_64"
     toolchain = ndk / "toolchains/llvm/prebuilt" / host
-    for name in ("clang", "ld.lld", "llvm-strip", "llvm-readelf"):
+    for name in ("clang", "ld.lld", "llvm-readelf"):
         require_tool(str(toolchain / "bin" / name))
     return toolchain
 
 
 def cmake_options(ndk: Path, prefix: Path, config: BuildConfig) -> list[str]:
+    # Override the NDK's default -g without stripping the linked symbol table.
+    # Codecs use CMake Release even in development builds.
+    debug_info = "-g0" if config.release else "-g"
     return [
         f"-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake",
         f"-DANDROID_ABI={config.android_abi}",
         f"-DANDROID_PLATFORM=android-{ANDROID_MIN_API}",
         "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
         "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
-        "-DCMAKE_C_FLAGS_RELEASE=-O2 -g -DNDEBUG",
-        "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -g -DNDEBUG",
+        f"-DCMAKE_C_FLAGS_RELEASE=-O2 {debug_info} -DNDEBUG",
+        f"-DCMAKE_CXX_FLAGS_RELEASE=-O3 {debug_info} -DNDEBUG",
         "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
         "-DBUILD_TESTING=OFF",
         f"-DCMAKE_INSTALL_PREFIX={prefix}",
@@ -146,9 +149,16 @@ def cmake_options(ndk: Path, prefix: Path, config: BuildConfig) -> list[str]:
 def build_android(config: BuildConfig, rebuild: bool) -> Path:
     ndk = discover_ndk()
     toolchain = ndk_toolchain(ndk)
-    config.create_directories()
     require_tool("cmake")
     require_tool("ninja")
+    for build in config.android_builds:
+        print(f"Building Android libraries for {build.android_abi}…", flush=True)
+        build_android_libraries(build, rebuild, ndk, toolchain)
+    return package_android(config, ndk)
+
+
+def build_android_libraries(config: BuildConfig, rebuild: bool, ndk: Path, toolchain: Path) -> None:
+    config.create_directories()
     compiler, flags = prepare_compiler(config, toolchain / "bin")
     prefix = config.work / "dependencies/prefix"
     build_codecs(config.work, cmake_options(ndk, prefix, config), rebuild)
@@ -192,7 +202,6 @@ def build_android(config: BuildConfig, rebuild: bool) -> Path:
         "-k-z", f"-kmax-page-size={ANDROID_PAGE_SIZE}", "-k-z", f"-kcommon-page-size={ANDROID_PAGE_SIZE}",
         "-k--no-undefined", ROOT / "source/Rangers.dpr",
     ], rebuild, config.binary_directory / "libRangers.so", tuple(libraries))  # fmt: skip
-    return package_android(config, native, ndk)
 
 
 def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
@@ -256,9 +265,17 @@ def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
     if missing_exports := LIBRARIES[library.name] - exports:
         raise RuntimeError(f"{library.name}: missing exports: {sorted(missing_exports)}")
     # LLVM 19 prints the dynamic table as text even with JSON output selected.
-    dynamic = output(str(readelf), "-d", str(library))
-    if re.search(r"\b(?:TEXTREL|RPATH|RUNPATH)\b", dynamic):
+    details = output(str(readelf), "-d", "-S", "-n", str(library))
+    if re.search(r"\b(?:TEXTREL|RPATH|RUNPATH)\b", details):
         raise RuntimeError(f"{library.name}: unexpected text relocations or runtime search path")
+    if config.release:
+        # Crash reports can be symbolized directly from the matching APK.
+        if "Build ID:" not in details:
+            raise RuntimeError(f"{library.name}: missing ELF build ID")
+        if ".symtab" not in details:
+            raise RuntimeError(f"{library.name}: missing ELF symbol table")
+        if ".debug_" in details or ".zdebug_" in details:
+            raise RuntimeError(f"{library.name}: release APK still contains debug sections")
     print(
         f"Verified {library.name}: {config.android_abi}, {ANDROID_PAGE_SIZE // 1024} KiB pages, exports and dependencies.",
         flush=True,
@@ -279,7 +296,18 @@ def package_version() -> tuple[int, str]:
     return code, name
 
 
-def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
+def android_libraries(config: BuildConfig) -> dict[str, Path]:
+    """Map APK entries to the original linked libraries for one ABI."""
+    entries = {}
+    for name in LIBRARIES:
+        if name == "libsr_gpu.so" and not config.matrix:
+            continue
+        directory = config.binary_directory if name == "libRangers.so" else config.work / "native"
+        entries[f"lib/{config.android_abi}/{name}"] = directory / name
+    return entries
+
+
+def package_android(config: BuildConfig, ndk: Path) -> Path:
     work = config.work / "package"
     work.mkdir(parents=True, exist_ok=True)
     sdk = android_sdk()
@@ -297,16 +325,19 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
     os.environ["JAVA_HOME"] = str(java)
     os.environ["PATH"] = str(java / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
     llvm = ndk_toolchain(ndk) / "bin"
+    if config.release:
+        require_tool(str(llvm / "llvm-strip"))
     for required in [
         android,
         java / "bin/javac",
         java / "bin/keytool",
-        llvm / "llvm-strip",
         *(build_tools / name for name in ("d8", "aapt2", "zipalign", "apksigner")),
     ]:
         if not required.is_file():
             raise FileNotFoundError(f"Missing Android package input: {required}")
-    sdl = sdl_source(native)
+    builds = config.android_builds
+    # SDL Java sources and licenses are identical across ABIs.
+    sdl = sdl_source(builds[0].work / "native")
     app = config.root / "platform/android"
     sources = sorted(app.glob("java/**/*.java")) + sorted(
         (sdl / "android-project/app/src/main/java").rglob("*.java")
@@ -355,11 +386,6 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
             build_tools / "d8", "--lib", android, "--min-api", str(ANDROID_MIN_API),
             "--output", dex, *sorted(classes.rglob("*.class")),
         ])  # fmt: skip
-        libraries = [
-            (config.binary_directory if name == "libRangers.so" else native) / name
-            for name in LIBRARIES
-            if config.matrix or name != "libsr_gpu.so"
-        ]
         licenses = {
             **package_licenses(config),
             "port.txt": config.root / "LICENSE",
@@ -370,17 +396,20 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
         with zipfile.ZipFile(unsigned, "a", compression=zipfile.ZIP_DEFLATED) as archive:
             for item in sorted(dex.glob("*.dex")):
                 archive.write(item, item.name)
-            for library in libraries:
-                packaged = work / library.name
-                shutil.copy2(library, packaged)
-                if config.release:
-                    run_step(
-                        work,
-                        f"strip-{library.stem}",
-                        [llvm / "llvm-strip", "--strip-unneeded", packaged],
-                    )
-                verify_library(packaged, llvm / "llvm-readelf", config)
-                archive.write(packaged, f"lib/{config.android_abi}/" + library.name)
+            for build in builds:
+                for entry, library in android_libraries(build).items():
+                    packaged = library
+                    if config.release:
+                        # Remove DWARF only from the APK copy. Keep internal function names.
+                        packaged = Path(temporary) / entry
+                        packaged.parent.mkdir(parents=True, exist_ok=True)
+                        run_step(
+                            work,
+                            f"strip-{build.android_abi}-{library.stem}",
+                            [llvm / "llvm-strip", "--strip-debug", "-o", packaged, library],
+                        )
+                    verify_library(packaged, llvm / "llvm-readelf", build)
+                    archive.write(packaged, entry)
             for name, path in licenses.items():
                 archive.write(path, "assets/licenses/" + name)
     aligned = work / "aligned.apk"
@@ -447,27 +476,12 @@ def package_android(config: BuildConfig, native: Path, ndk: Path) -> Path:
         names = archive.namelist()
         if len(names) != len(set(names)):
             raise RuntimeError("APK contains duplicate entries")
-        expected = {f"lib/{config.android_abi}/{lib.name}" for lib in libraries}
-        if {name for name in names if name.startswith("lib/")} != expected:
-            raise RuntimeError(
-                f"APK does not contain exactly the required {config.android_abi} libraries"
-            )
+        expected = {entry for build in builds for entry in android_libraries(build)}
+        actual = {name for name in names if name.startswith("lib/")}
+        if actual != expected:
+            raise RuntimeError(f"Unexpected or missing APK libraries: {sorted(actual ^ expected)}")
         if not {"classes.dex", "AndroidManifest.xml", "resources.arsc"} <= set(names):
             raise RuntimeError("APK is missing its application metadata")
-    if config.release:
-        # Build IDs match crash reports even when APK versions stay unchanged.
-        symbols = config.root / "build/android-symbols"
-        for library in libraries:
-            notes = output(str(llvm / "llvm-readelf"), "--notes", str(library))
-            build_id = re.search(r"Build ID: ([0-9a-f]+)", notes)
-            if build_id is None:
-                raise RuntimeError(f"{library.name}: missing ELF build ID")
-            directory = symbols / build_id[1]
-            directory.mkdir(parents=True, exist_ok=True)
-            temporary = directory / (library.name + ".tmp")
-            shutil.copy2(library, temporary)
-            temporary.replace(directory / library.name)
-        print(f"Saved release symbols: {symbols}", flush=True)
-    # Keep the old APK until all checks and archival have succeeded.
+    # Keep the old APK until all checks have succeeded.
     signed.replace(config.artifact)
     return config.artifact
