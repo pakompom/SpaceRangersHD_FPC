@@ -187,10 +187,11 @@ bool setup(sg_environment environment) {
     sg_desc desc{};
     desc.environment = environment;
     desc.logger.func = log_message;
-    // Large maps can use over 3400 images alongside the suspended game.
+    // Large mod maps use over 6500 images and 11000 views before accounting
+    // for the suspended game.
     // These are handle slots. The images themselves are allocated on demand.
-    desc.image_pool_size = 6144;
-    desc.view_pool_size = 8192;
+    desc.image_pool_size = 8192;
+    desc.view_pool_size = 16384;
     desc.buffer_pool_size = 2048;
     desc.sampler_pool_size = 256;
     desc.pipeline_pool_size = 1024;
