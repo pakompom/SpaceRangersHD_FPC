@@ -24,10 +24,23 @@ type
     function SampleGradientColor(const ColorValues: array of Single; Phase: Single): Cardinal;
   end;
 
+function ResolveWeaponPalette(Index, Count: Integer): Integer;
+
 implementation
 
 uses
+  SysUtils,
   GR_Main;
+
+function ResolveWeaponPalette(Index, Count: Integer): Integer;
+begin
+  // A sound override can select a shot ID missing from the visual resource.
+  if Count = 0 then
+    raise ERangeError.Create('Empty weapon palette table');
+  if (Index < 0) or (Index >= Count) then
+    Exit(0);
+  Result := Index;
+end;
 
 constructor TPSWeaponGI.Create(Owner: TObjectGI);
 begin

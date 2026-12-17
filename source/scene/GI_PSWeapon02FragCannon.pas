@@ -93,6 +93,7 @@ end;
 constructor TPSWeapon02FragCannon.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(FragCannonPalettes));
   HalfWidth := 4;
   UpdateProjectionBounds;
   RemainingTicks := 60;

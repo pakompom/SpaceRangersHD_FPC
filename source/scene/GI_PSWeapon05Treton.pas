@@ -82,6 +82,7 @@ uses
 constructor TPSWeapon05Treton.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(TretonPalettes));
   HalfWidth := 3;
   RemainingTicks := 60;
   LifetimeTicks := 60;

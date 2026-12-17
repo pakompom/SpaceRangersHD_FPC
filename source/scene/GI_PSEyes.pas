@@ -110,6 +110,7 @@ uses
 constructor TPSEyesGI.Create(Owner: TObjectGI; PaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  PaletteIndex := ResolveWeaponPalette(PaletteIndex, Length(EyesPalettes));
   HalfWidth := EyesWidths[PaletteIndex];
   SegmentLength := EyesSegmentLengths[PaletteIndex];
   Dispersion := EyesDispersions[PaletteIndex];
@@ -361,11 +362,7 @@ begin
   if Distance = 0 then
     Distance := 1;
   Progress := 0;
-  Step := Distance div 4;
-  if Step < 1 then
-    Step := 1;
-  if Step > SegmentLength then
-    Step := SegmentLength;
+  Step := Math.Max(1, Math.Min(Distance div 4, SegmentLength));
   if BeamTicks > 0 then
   begin
     P := Classes.Point(X, Y);

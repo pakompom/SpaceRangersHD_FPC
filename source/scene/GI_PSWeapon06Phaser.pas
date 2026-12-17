@@ -83,7 +83,7 @@ begin
   inherited Create(Owner);
   RemainingTicks := 60;
   LifetimeTicks := 60;
-  PaletteIndex := APaletteIndex;
+  PaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(PhaserPalettes));
 end;
 
 destructor TPSWeapon06Phaser.Destroy;

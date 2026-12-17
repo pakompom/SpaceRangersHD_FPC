@@ -109,6 +109,7 @@ uses
 constructor TPSWeapon09BranchGI.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(MResonatorPalettes));
   RemainingTicks := 90;
   Unknown130 := 0;
   Unknown144 := 20;
@@ -329,6 +330,7 @@ end;
 constructor TPSWeapon09MResonator.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(MResonatorAnimationPaths));
   RemainingTicks := 90;
   Unknown130 := 0;
   Animation := nil;

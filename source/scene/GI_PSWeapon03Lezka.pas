@@ -89,7 +89,7 @@ begin
   LengthScale := 1;
   OriginalLength := 1;
   UpdateProjectionBounds;
-  PaletteIndex := APaletteIndex;
+  PaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(LezkaPrimaryPalettes));
 end;
 
 destructor TPSWeapon03Lezka.Destroy;

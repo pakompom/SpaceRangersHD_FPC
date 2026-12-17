@@ -78,6 +78,7 @@ uses
 constructor TPSWeapon16Esodafer.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(EsodaferPalettes));
   HalfWidth := 50;
   LengthScale := 1;
   OriginalLength := 1;

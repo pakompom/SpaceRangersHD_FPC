@@ -75,6 +75,7 @@ uses
 constructor TPSWeapon13IMHO.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(IMHOPalettes));
   RemainingTicks := 55;
   LifetimeTicks := 55;
   Colors[0] := IMHOPalettes[APaletteIndex][0];

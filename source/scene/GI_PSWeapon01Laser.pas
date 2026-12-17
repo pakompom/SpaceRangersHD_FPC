@@ -82,6 +82,7 @@ uses
 constructor TPSWeapon01Laser.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(BeamLaserPalettes));
   HalfWidth := BeamLaserWidths[APaletteIndex];
   LengthScale := 1;
   OriginalLength := 1;

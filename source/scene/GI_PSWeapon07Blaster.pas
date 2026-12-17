@@ -95,6 +95,7 @@ end;
 constructor TPSWeapon07Blaster.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(BlasterPalettes));
   HalfWidth := 4;
   UpdateProjectionBounds;
   RemainingTicks := 60;

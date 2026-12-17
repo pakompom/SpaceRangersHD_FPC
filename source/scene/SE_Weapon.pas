@@ -170,7 +170,7 @@ end;
 procedure TWeaponSE.AttachToSpace(ASpace: TSpaceSE);
 var
   Distance, Angle: Single;
-  I: Integer;
+  I, AnimationIndex: Integer;
   WeaponConfig, VisualConfig: TBlockParEC;
   HasDestruction, UseRandomHit: Boolean;
   Key: WideString;
@@ -233,7 +233,8 @@ begin
     Projectile := nil;
     UseRandomHit := False;
     SourceAnimation := TgaiGI.Create(Space.MapPanel);
-    SourceAnimation.SetImagePath(MissileHitAnimationPaths[ShotVisual][0]);
+    AnimationIndex := ResolveWeaponPalette(ShotVisual, Length(MissileHitAnimationPaths));
+    SourceAnimation.SetImagePath(MissileHitAnimationPaths[AnimationIndex][0]);
     SourceAnimation.SetSize(SourceAnimation.GetContentSize);
     SourceAnimation.SetOrigin(HalfPoint(SourceAnimation.ClientSize));
     SourceAnimation.SetDepthByName('Weapon');
@@ -273,7 +274,8 @@ begin
     Projectile := nil;
     UseRandomHit := False;
     TargetAnimation := TgaiGI.Create(Space.MapPanel);
-    TargetAnimation.SetImagePath(AuraAnimationPaths[ShotVisual]);
+    AnimationIndex := ResolveWeaponPalette(ShotVisual, Length(AuraAnimationPaths));
+    TargetAnimation.SetImagePath(AuraAnimationPaths[AnimationIndex]);
     TargetAnimation.SetSize(TargetAnimation.GetContentSize);
     TargetAnimation.SetOrigin(HalfPoint(TargetAnimation.ClientSize));
     TargetAnimation.SetDepthByName('Weapon');
@@ -306,7 +308,8 @@ begin
     Projectile := TPSWeapon10AVision.Create(Space.MapPanel, ShotVisual);
     UseRandomHit := False;
     TargetAnimation := TgaiGI.Create(Space.MapPanel);
-    TargetAnimation.SetImagePath(AVisionAnimationPaths[ShotVisual][0]);
+    AnimationIndex := ResolveWeaponPalette(ShotVisual, Length(AVisionAnimationPaths));
+    TargetAnimation.SetImagePath(AVisionAnimationPaths[AnimationIndex][0]);
     TargetAnimation.SetSize(TargetAnimation.GetContentSize);
     TargetAnimation.SetOrigin(HalfPoint(TargetAnimation.ClientSize));
     TargetAnimation.SetDepthByName('Weapon');
@@ -326,7 +329,8 @@ begin
     Projectile := nil;
     UseRandomHit := False;
     SourceAnimation := TgaiGI.Create(Space.MapPanel);
-    SourceAnimation.SetImagePath(Weapon14AnimationPaths[ShotVisual][0]);
+    AnimationIndex := ResolveWeaponPalette(ShotVisual, Length(Weapon14AnimationPaths));
+    SourceAnimation.SetImagePath(Weapon14AnimationPaths[AnimationIndex][0]);
     SourceAnimation.SetSize(SourceAnimation.GetContentSize);
     SourceAnimation.SetOrigin(HalfPoint(SourceAnimation.ClientSize));
     SourceAnimation.SetDepthByName('Weapon');
@@ -343,7 +347,8 @@ begin
   begin
     Projectile := TPSWeapon17Kafacitor.Create(Space.MapPanel, ShotVisual);
     TargetAnimation := TgaiGI.Create(Space.MapPanel);
-    TargetAnimation.SetImagePath(KafacitorAnimationPaths[ShotVisual][0]);
+    AnimationIndex := ResolveWeaponPalette(ShotVisual, Length(KafacitorAnimationPaths));
+    TargetAnimation.SetImagePath(KafacitorAnimationPaths[AnimationIndex][0]);
     TargetAnimation.SetSize(TargetAnimation.GetContentSize);
     TargetAnimation.SetOrigin(HalfPoint(TargetAnimation.ClientSize));
     TargetAnimation.SetDepthByName('Weapon');

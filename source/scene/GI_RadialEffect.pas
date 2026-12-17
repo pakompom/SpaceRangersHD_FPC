@@ -98,6 +98,7 @@ uses
 constructor TPSRadEffectGI.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(RadiationPalettes));
   RemainingTicks := 340;
   // Native initializes bounds before assigning the requested palette index.
   UpdateProjectionBounds;

@@ -84,6 +84,7 @@ uses
 constructor TPSWeapon17Kafacitor.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(KafacitorPalettes));
   HalfWidth := 10;
   LengthScale := 1;
   OriginalLength := 1;

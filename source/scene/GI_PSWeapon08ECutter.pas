@@ -75,6 +75,7 @@ uses
 constructor TPSWeapon08ECutter.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(ECutterPalettes));
   RemainingTicks := 55;
   LifetimeTicks := 55;
   Colors[0] := ECutterPalettes[APaletteIndex][0];

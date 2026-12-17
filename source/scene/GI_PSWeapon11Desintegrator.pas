@@ -86,6 +86,7 @@ uses
 constructor TPSWeapon11Desintegrator.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(DesintegratorPalettes));
   HalfWidth := 4;
   Wavelength := 32;
   LengthScale := 1;

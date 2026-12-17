@@ -107,7 +107,7 @@ begin
   BuildWaveTables;
   UpdateProjectionBounds;
   EnabledStrands := 3;
-  PaletteIndex := APaletteIndex;
+  PaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(TurbogravirPrimaryPalettes));
 end;
 
 destructor TPSWeapon12Turbogravir.Destroy;

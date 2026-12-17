@@ -81,6 +81,7 @@ uses
 constructor TPSWeapon10AVision.Create(Owner: TObjectGI; APaletteIndex: Integer);
 begin
   inherited Create(Owner);
+  APaletteIndex := ResolveWeaponPalette(APaletteIndex, Length(AVisionPalettes));
   RemainingTicks := 40;
   LifetimeTicks := 40;
   Unknown130 := 0;
