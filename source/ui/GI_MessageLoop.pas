@@ -1672,6 +1672,8 @@ end;
 constructor TMessageLoopGI.Create;
 begin
   inherited Create;
+  // Animated controls can schedule callbacks while loading the screen layout.
+  RefreshTimerTick;
   UpdateRects := TArrayRectGR.Create;
   MouseViewUpdateControls := TList.Create;
   UpdateRectsEnabled := True;
@@ -1827,13 +1829,14 @@ begin
       ExitCode := 0;
       ContinuousLoop := False;
       Stage := 2;
+      // Setting the cursor can start its animation before OnOpen.
+      RefreshTimerTick;
       SetCursorByName('Main');
       Stage := 3;
       GetGameMouse(Point);
       CursorControl.SetPosition(Point);
       if CustomCursorEnabled then
         SetCursorActive(True);
-      TimerTick := GameTickCount;
       Stage := 4;
       OnOpen;
       Stage := 5;
@@ -1972,13 +1975,13 @@ begin
       ExitCode := 0;
       ContinuousLoop := True;
       Stage := 4;
+      RefreshTimerTick;
       SetCursorByName('Main');
       GetGameMouse(Point);
       Stage := 5;
       CursorControl.SetPosition(Point);
       if CustomCursorEnabled then
         SetCursorActive(True);
-      TimerTick := GameTickCount;
       Stage := 6;
       OnOpen;
       Stage := 7;
@@ -2104,6 +2107,13 @@ begin
   end;
 end;
 
+// UI deadlines are less than half a 32-bit tick cycle apart. Use the signed
+// distance for queue ordering, waiting and dispatch, including across wrap.
+function TimerDelta(Tick, BaseTick: Cardinal): Integer; inline;
+begin
+  Result := Integer(Tick - BaseTick);
+end;
+
 procedure TMessageLoopGI.AdvanceTimerTick;
 var
   Timer: PCallbackTimerGI;
@@ -2117,7 +2127,7 @@ begin
     while NextTimerToProcess <> nil do
     begin
       Stage := 2;
-      if NextTimerToProcess.DueTick > TimerTick then
+      if TimerDelta(NextTimerToProcess.DueTick, TimerTick) > 0 then
         Break;
       Stage := 3;
       Timer := NextTimerToProcess;
@@ -2749,7 +2759,7 @@ begin
   NowTick := GameTickCount;
   if FirstTimer <> nil then
   begin
-    WaitMs := Integer(FirstTimer.DueTick - NowTick);
+    WaitMs := TimerDelta(FirstTimer.DueTick, NowTick);
     if WaitMs > 0 then
     begin
       WaitGameMessages(WaitMs);
@@ -2759,7 +2769,7 @@ begin
   NextTimerToProcess := FirstTimer;
   while NextTimerToProcess <> nil do
   begin
-    if NextTimerToProcess.DueTick > NowTick then
+    if TimerDelta(NextTimerToProcess.DueTick, NowTick) > 0 then
       Break;
     Timer := NextTimerToProcess;
     NextTimerToProcess := NextTimerToProcess.Next;
@@ -2850,7 +2860,7 @@ begin
     Current.Next := nil;
     Exit;
   end;
-  if LastTimer.DueTick < Current.DueTick then
+  if TimerDelta(LastTimer.DueTick, Current.DueTick) < 0 then
   begin
     LastTimer.Next := Current;
     Current.Prev := LastTimer;
@@ -2858,7 +2868,7 @@ begin
     LastTimer := Current;
     Exit;
   end;
-  if FirstTimer.DueTick >= Current.DueTick then
+  if TimerDelta(FirstTimer.DueTick, Current.DueTick) >= 0 then
   begin
     Current.Prev := nil;
     Current.Next := FirstTimer;
@@ -2868,7 +2878,7 @@ begin
   end;
   begin
     Before := LastTimer.Prev;
-    while Current.DueTick <= Before.DueTick do
+    while TimerDelta(Current.DueTick, Before.DueTick) <= 0 do
       Before := Before.Prev;
     Current.Prev := Before;
     Current.Next := Before.Next;
