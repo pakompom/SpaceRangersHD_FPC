@@ -24,6 +24,14 @@ alive through shutdown. Advance `frame` on every submission and `generation`
 on device replacement, including during loading. The optional `screen` view
 borrows the host's last frame for the transition.
 
+Leave `queue` null for synchronous rendering. A host that presents on a
+separate thread can take one completed scene pass at a time. It must drain
+that pass before synchronous device work and return the context before
+surface changes or host drawing. On Android the SDL event thread also
+needs the context back before SDL saves it on pause. See the queue contract
+in the device record and the host implementation in
+[`sr_graphics.cpp`](../../gpu/sr_graphics.cpp).
+
 ## Native tests
 
 The [basic build](../README.md#building-the-portable-engine) runs without a

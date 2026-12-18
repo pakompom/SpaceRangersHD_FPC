@@ -306,6 +306,9 @@ void sr_device_close(void) {
 }
 
 int sr_gpu_vsync(int enabled) {
+#if defined(__ANDROID__)
+    sr_device_sync();
+#endif
 #if defined(__EMSCRIPTEN__)
     (void)enabled; // BrowserWaitFrame owns pacing for the proxied canvas.
     return 0;
@@ -326,6 +329,9 @@ int sr_device_end(bool present) {
 }
 
 int sr_gpu_samples(int requested) {
+#if defined(__ANDROID__)
+    sr_device_sync();
+#endif
     if (!context)
         return 1;
     GLint limit = 0;

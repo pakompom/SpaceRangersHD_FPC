@@ -1,4 +1,4 @@
-// Shared screen and scene targets. All Sokol submissions run on the game thread.
+// Shared screen and scene targets.
 #include "sr_device.h"
 #include <MatrixPlatform/RenderTarget.h>
 #include <SDL.h>
@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 static_assert(sizeof(SDL_Vertex) == 20 && sizeof(SDL_Rect) == 16, "Pascal ABI mismatch");
@@ -33,7 +34,7 @@ struct Pixels {
 };
 
 void commit();
-MatrixRenderDevice device{0, 1, commit, {}};
+MatrixRenderDevice device{0, 1, commit, {}, nullptr};
 
 struct Surface {
     MatrixRenderTarget target{};
@@ -392,14 +393,14 @@ void copy_surface(const Surface &src, const Surface &dst) {
     sg_end_pass();
 }
 
-int present(const Surface *src, const SDL_Rect *output) {
+int presentAcquired(const Surface *src, const SDL_Rect *output, sg_swapchain target, int acquired) {
     sg_pass pass{};
+    pass.swapchain = target;
     pass.swapchain.color_format = gpu.output;
     pass.swapchain.depth_format = SG_PIXELFORMAT_NONE;
     pass.swapchain.sample_count = 1;
     pass.action.colors[0].load_action = SG_LOADACTION_CLEAR;
     pass.action.colors[0].clear_value = {0, 0, 0, 1};
-    const int acquired = sr_device_acquire(&pass.swapchain);
     if (acquired > 0) {
         sg_begin_pass(pass);
         if (src && output && output->w > 0 && output->h > 0) {
@@ -411,7 +412,185 @@ int present(const Surface *src, const SDL_Rect *output) {
     const int result = sr_device_end(acquired > 0);
     return acquired < 0 ? acquired : result;
 }
+
+int present(const Surface *src, const SDL_Rect *output) {
+    sg_swapchain target{};
+    const int acquired = sr_device_acquire(&target);
+    return presentAcquired(src, output, target, acquired);
+}
+
+#if defined(__ANDROID__)
+// One GL context, one outstanding packet. Keep the context on this
+// thread across battle frames. SDL must have it back on the event thread
+// before backing up the surface on pause, or before any host 2D work.
+struct SceneWorker {
+    SDL_Thread *thread{};
+    SDL_sem *ready{}, *done{};
+    SDL_Window *window{};
+    SDL_GLContext context{};
+    MatrixRenderTask task{};
+    void *data{};
+    bool busy{}, attached{};
+
+    static int SDLCALL loop(void *self) {
+        auto &w = *static_cast<SceneWorker *>(self);
+        w.attached = SDL_GL_MakeCurrent(w.window, w.context) == 0;
+        if (!w.attached)
+            SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "Cannot attach scene context: %s", SDL_GetError());
+        SDL_SemPost(w.done);
+        if (!w.attached)
+            return 0;
+        for (;;) {
+            SDL_SemWait(w.ready);
+            if (!w.task)
+                break;
+            w.task(w.data);
+            SDL_SemPost(w.done);
+        }
+        SDL_GL_MakeCurrent(w.window, nullptr);
+        return 0;
+    }
+
+    bool start() {
+        if (thread)
+            return true;
+        window = SDL_GL_GetCurrentWindow();
+        context = SDL_GL_GetCurrentContext();
+        ready = SDL_CreateSemaphore(0);
+        done = SDL_CreateSemaphore(0);
+        if (ready && done && context && SDL_GL_MakeCurrent(window, nullptr) == 0) {
+            thread = SDL_CreateThread(loop, "Matrix GL", this);
+            if (thread) {
+                SDL_SemWait(done);
+                if (attached)
+                    return true;
+                SDL_WaitThread(thread, nullptr);
+                thread = nullptr;
+            }
+            if (SDL_GL_MakeCurrent(window, context) < 0)
+                SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Restoring scene context: %s", SDL_GetError());
+        }
+        SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "Keeping GL on the game thread");
+        stop();
+        return false;
+    }
+
+    void wait() {
+        if (busy) {
+            SDL_SemWait(done);
+            busy = false;
+        }
+    }
+
+    void submit(MatrixRenderTask fn, void *arg) {
+        SDL_assert(thread && !busy);
+        task = fn;
+        data = arg;
+        busy = true;
+        SDL_SemPost(ready);
+    }
+
+    void run(MatrixRenderTask fn, void *arg) {
+        if (thread) {
+            submit(fn, arg);
+            wait();
+        } else {
+            fn(arg);
+        }
+    }
+
+    void stop() {
+        if (thread) {
+            wait();
+            submit(nullptr, nullptr);
+            SDL_WaitThread(thread, nullptr);
+            if (SDL_GL_MakeCurrent(window, context) < 0)
+                SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Restoring scene context: %s", SDL_GetError());
+        }
+        if (ready) SDL_DestroySemaphore(ready);
+        if (done) SDL_DestroySemaphore(done);
+        *this = {};
+    }
+};
+SceneWorker worker;
+bool sceneSuspended;
+
+void invoke(MatrixRenderTask fn, void *data);
+void releaseSceneContext();
+MatrixRenderQueue queue{invoke, releaseSceneContext, nullptr, nullptr};
+
+void invoke(MatrixRenderTask fn, void *data) {
+    // Both previously presented work and an EndScene still waiting for
+    // its present must execute before a synchronous device operation.
+    worker.wait();
+    if (auto draw = std::exchange(queue.draw, nullptr))
+        worker.run(draw, queue.data);
+    if (fn)
+        worker.run(fn, data);
+}
+
+void releaseSceneContext() {
+    invoke(nullptr, nullptr);
+    if (worker.thread)
+        worker.stop();
+}
+
+int SDLCALL watchLifecycle(void *, SDL_Event *event) {
+    // Android emits this on the event thread before backing up EGL.
+    // Resize events can hold the activity mutex needed by SwapWindow,
+    // and termination can run on the Java thread. Drain those at the
+    // normal scene resize and shutdown boundaries instead.
+    if (event->type == SDL_APP_WILLENTERBACKGROUND) {
+        // The app can drain queued input over several polls before SDL
+        // backs up EGL. Don't let an intervening frame restart the worker.
+        sceneSuspended = true;
+        releaseSceneContext();
+    } else if (event->type == SDL_APP_DIDENTERFOREGROUND) {
+        sceneSuspended = false;
+    }
+    return 1;
+}
+
+// Do all window queries on the game thread. The worker only needs the
+// existing scene, the output rectangle and the acquired swapchain.
+bool presentScene(const SDL_Rect &out) {
+    if (sceneSuspended)
+        return false;
+    worker.wait();
+    struct Presentation {
+        sg_swapchain target;
+        SDL_Rect output;
+        MatrixRenderTask draw;
+        void *data;
+    };
+    // One slot, reused only after wait(). No references to the caller's
+    // stack or the pending pass the game may record next.
+    static Presentation frame;
+    frame.target = {};
+    if (sr_device_acquire(&frame.target) <= 0)
+        return false;
+    if (!worker.start()) {
+        device.queue = nullptr;
+        return false;
+    }
+    frame.output = out;
+    frame.draw = std::exchange(queue.draw, nullptr);
+    frame.data = queue.data;
+    worker.submit([](void *data) {
+        const auto &p = *static_cast<const Presentation *>(data);
+        p.draw(p.data);
+        presentAcquired(&gpu.scene, &p.output, p.target, 1);
+    }, &frame);
+    return true;
+}
+#else
+void releaseSceneContext() {}
+#endif
 } // namespace
+
+#if defined(__ANDROID__)
+extern "C" void sr_device_sync(void) { releaseSceneContext(); }
+#endif
 
 struct sr_texture {
     Pixels pixels;
@@ -474,17 +653,28 @@ int sr_gpu_open(SDL_Window *window, int vsync) {
         sr_gpu_close();
         return SDL_SetError("Failed to initialize the %s graphics pipeline", sr_gpu_backend());
     }
+#if defined(__ANDROID__)
+    sceneSuspended = false;
+    SDL_AddEventWatch(watchLifecycle, nullptr);
+    device.queue = &queue;
+#endif
     if (sr_gpu_vsync(vsync) < 0)
         SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "Swap interval: %s", SDL_GetError());
     return 0;
 }
 
 void sr_gpu_close() {
+#if defined(__ANDROID__)
+    SDL_DelEventWatch(watchLifecycle, nullptr);
+    device.queue = nullptr;
+#endif
+    releaseSceneContext();
     release_graphics();
     sr_device_close();
 }
 
 int sr_gpu_reset() {
+    releaseSceneContext();
     if (!sg_isvalid())
         return SDL_SetError("Graphics device is closed");
     auto env = sg_query_desc().environment;
@@ -503,6 +693,7 @@ int sr_gpu_reset() {
 int sr_gpu_limit() { return sg_isvalid() ? sg_query_limits().max_image_size_2d : 0; }
 
 int sr_gpu_blank() {
+    releaseSceneContext();
     if (!sg_isvalid())
         return SDL_SetError("Graphics device is closed");
     sr_device_begin();
@@ -510,6 +701,7 @@ int sr_gpu_blank() {
 }
 
 int sr_gpu_resize(int w, int h, int preserve) {
+    releaseSceneContext();
     if (w < 1 || h < 1 || w > sr_gpu_limit() || h > sr_gpu_limit())
         return SDL_SetError("Invalid game resolution %dx%d", w, h);
     sr_device_begin();
@@ -543,12 +735,14 @@ int sr_gpu_resize(int w, int h, int preserve) {
 }
 
 void sr_gpu_clear(uint32_t color) {
+    releaseSceneContext();
     gpu.queue.reset();
     gpu.queue.clear = true;
     gpu.queue.background = color;
 }
 
 int sr_gpu_upload(sr_texture **handle, int format, int w, int h, const void *data, int pitch) try {
+    releaseSceneContext();
     if (!handle || !data || format < SR_RGB565 || format > SR_ARGB8888 || w <= 0 || h <= 0 ||
         w > sr_gpu_limit() || h > sr_gpu_limit() || pitch < w * (format == SR_RGB565 ? 2 : 4))
         return SDL_SetError("Invalid 2D texture");
@@ -611,6 +805,7 @@ int sr_gpu_upload(sr_texture **handle, int format, int w, int h, const void *dat
 void sr_gpu_destroy(sr_texture *handle) {
     if (!handle)
         return;
+    releaseSceneContext();
     if (handle->generation == device.generation && sg_isvalid()) {
         // Normally destroyed by the host just after present. If an image
         // goes away sooner, a queued batch can still reference its view.
@@ -626,6 +821,7 @@ void sr_gpu_destroy(sr_texture *handle) {
 
 int sr_gpu_triangles(const SDL_Vertex *vertices, int count, const SDL_Rect *clip,
                      sr_texture *texture, int linear) try {
+    releaseSceneContext();
     if (!sg_isvalid() || !vertices || count <= 0 || (count != 4 && count % 3 != 0))
         return SDL_SetError("Invalid 2D geometry");
     if (texture && (texture->generation != device.generation || !texture->pixels.view.id))
@@ -645,6 +841,13 @@ int sr_gpu_triangles(const SDL_Vertex *vertices, int count, const SDL_Rect *clip
 }
 
 int sr_gpu_present(const SDL_Rect *output, const uint8_t *gamma, int scene) {
+#if defined(__ANDROID__)
+    if (scene && output && device.queue && queue.draw && gpu.queue.batches.empty() &&
+        !gpu.queue.clear && (!gamma || !std::memcmp(gamma, gpu.gamma.data(), 256)) &&
+        presentScene(*output))
+        return 0;
+#endif
+    releaseSceneContext();
     const auto &surface = scene ? gpu.scene : gpu.screen;
     if (!surface.color.image.id)
         return SDL_SetError("No current screen");
@@ -657,6 +860,7 @@ int sr_gpu_present(const SDL_Rect *output, const uint8_t *gamma, int scene) {
 }
 
 int sr_gpu_capture(void *argb, int w, int h, int scene) {
+    releaseSceneContext();
     const auto &source = scene ? gpu.scene : gpu.screen;
     if (!source.color.image.id || !argb || w <= 0 || h <= 0 || w > sr_gpu_limit() ||
         h > sr_gpu_limit())
@@ -697,6 +901,7 @@ MatrixRenderTarget *sr_gpu_scene_target(int w, int h, int samples) {
     if (scene.color.image.id && scene.target.width == w && scene.target.height == h &&
         samples == gpu.requested_samples)
         return &scene.target;
+    releaseSceneContext();
     if (w < 1 || h < 1 || w > sr_gpu_limit() || h > sr_gpu_limit()) {
         SDL_SetError("Invalid scene resolution %dx%d", w, h);
         return nullptr;
@@ -713,6 +918,7 @@ MatrixRenderTarget *sr_gpu_scene_target(int w, int h, int samples) {
 }
 
 void sr_gpu_release_scene() {
+    releaseSceneContext();
     if (gpu.scene.color.image.id) {
         sr_device_begin();
         commit();
