@@ -5,12 +5,12 @@
 
 #include "MatrixEffect.hpp"
 #include "../MatrixMap.hpp"
-#include <math.h>
+#include <cmath>
 
 #include "MatrixEffectKonus.hpp"
 
 D3D_VB CMatrixEffectKonus::m_VB;
-int CMatrixEffectKonus::m_VB_ref;
+D3D_IB CMatrixEffectKonus::m_IB;
 
 CMatrixEffectKonus::CMatrixEffectKonus(const D3DXVECTOR3 &start, const D3DXVECTOR3 &dir, float radius, float height,
                                        float an, float ttl, bool intense, CTextureManaged *tex)
@@ -23,8 +23,6 @@ CMatrixEffectKonus::CMatrixEffectKonus(const D3DXVECTOR3 &start, const D3DXVECTO
     m_EffectType = EFFECT_KONUS;
     // D3DXVec3Normalize(&m_Dir, &(m_End-m_Pos));
     // m_Prevdist = D3DXVec3Length(&(m_End-m_Pos));
-
-    ++m_VB_ref;
 
     if (!m_Tex)
         m_Tex = (CTextureManaged *)g_Cache->Get(CacheClass::TextureManaged, TEXTURE_PATH_GUN_FIRE);
@@ -66,22 +64,27 @@ bool CMatrixEffectKonus::PrepareDX(void) {
         v[i].tv = (ss + 1.0f) * 0.5f;
     }
     UNLOCK_VB(m_VB);
+    // Keep this shared fan indexed. Expanding it at every muzzle flash
+    // allocates and streams the same indices on portable renderers.
+    CREATE_IB16(3 * KONUS_NUM_SECTORS, m_IB);
+    if (!IS_IB(m_IB)) {
+        DESTROY_VB(m_VB);
+        return false;
+    }
+    WORD *indices;
+    LOCK_IB(m_IB, &indices);
+    for (int i = 0; i < KONUS_NUM_SECTORS; ++i) {
+        *indices++ = 0;
+        *indices++ = WORD(i + 1);
+        *indices++ = WORD(i + 2);
+    }
+    UNLOCK_IB(m_IB);
 
     return true;
 }
 
 CMatrixEffectKonus::~CMatrixEffectKonus() {
     DTRACE();
-    if ((--m_VB_ref) <= 0) {
-        DCP();
-        m_VB_ref = 0;
-        if (IS_VB(m_VB)) {
-            DESTROY_VB(m_VB);
-        }
-    }
-
-    DCP();
-
     m_Tex->RefDecUnload();
 }
 
@@ -116,8 +119,15 @@ void CMatrixEffectKonus::Draw(void) const
 
     SetTextureStages(TextureStages::Tinted);
 
-    g_D3DD->DrawPrimitive(D3DPT_TRIANGLEFAN, 0, KONUS_NUM_SECTORS);
-    // g_D3DD->DrawPrimitive(D3DPT_TRIANGLELIST,0, 1);
+    // Bound the transformed unit cone, including non-unit weapon directions.
+    const auto &m = m_Mat;
+    const D3DXVECTOR3 radius(std::abs(m._11) + std::abs(m._21) + std::abs(m._31),
+                             std::abs(m._12) + std::abs(m._22) + std::abs(m._32),
+                             std::abs(m._13) + std::abs(m._23) + std::abs(m._33));
+    if (g_MatrixMap->m_Camera.IsBoxVisible(m_Pos - radius, m_Pos + radius)) {
+        g_D3DD->SetIndices(GET_IB(m_IB));
+        g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, 2 + KONUS_NUM_SECTORS, 0, KONUS_NUM_SECTORS);
+    }
 
     if (m_Intense)
         g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);

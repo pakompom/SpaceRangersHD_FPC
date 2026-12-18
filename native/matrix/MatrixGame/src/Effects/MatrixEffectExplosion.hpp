@@ -98,8 +98,6 @@ struct SDebris
                 struct _s4 {
                     _s4() {}
 
-                    float alpha;  // 1.0 - visible
-                    float scale;
                     float angley;
                     float anglep;
                     float angler;

@@ -14,8 +14,9 @@ struct TerrainSample {
 // Emit each referenced sample once, in first-use order. A new run repeats
 // the previous end and the next start to join strips without changing winding.
 template <class Sample, class Emit, class Include>
-std::vector<std::uint16_t> BuildTerrainStrip(std::vector<Sample> &grid, int width, Emit emit, Include include) {
-    std::vector<std::uint16_t> indices;
+std::vector<std::uint16_t> BuildTerrainStrip(std::vector<Sample> &grid, int width, Emit emit, Include include,
+                                            std::vector<std::uint16_t> indices = {}) {
+    indices.clear();
     indices.reserve(grid.size() * 2);
     int count = 0;
     auto vertex = [&](Sample &sample) {

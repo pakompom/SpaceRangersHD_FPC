@@ -8,7 +8,7 @@
 
 #include "D3DControl.hpp"
 
-#define SORTABLE_FLAG_INTENSE SETBIT(0)
+#include <cmath>
 
 #define BILLBOARD_FVF (D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1)
 struct SBillboardVertex {
@@ -27,9 +27,7 @@ class CBillboard : public Base::CMain {
     static D3D_IB m_IB;
 
     static CTextureManaged *m_SortableTex;
-    // static CTextureManaged * m_IntenseTex;
-
-    DWORD m_Flags;
+    bool m_Intense;
 
 public:
 #ifdef _DEBUG
@@ -47,10 +45,8 @@ private:
         CTextureManaged *m_Tex;
     };
 
-    D3DXMATRIX m_Rot;
-
-    bool IsIntense(void) const { return (m_Flags & SORTABLE_FLAG_INTENSE) != 0; }
-    void SetIntense(bool f) { m_Flags = (m_Flags & (~SORTABLE_FLAG_INTENSE)) | (f ? SORTABLE_FLAG_INTENSE : 0); }
+    float m_Cos, m_Sin;
+    D3DXVECTOR2 m_Offset;
 
     void UpdateVBSlot(SBillboardVertex *vb, const D3DXMATRIX &iview) const;
 
@@ -72,8 +68,13 @@ public:
 
     void Release(void);
 
-    static void SortEndDraw(const D3DXMATRIX &iview,
-                            const D3DXVECTOR3 &campos);  // its actualy draw all sortable from sorted list
+    struct View {
+        const D3DXMATRIX &inverse;
+        const D3DXVECTOR3 &eye;
+        const SPlane *sides[4];
+        float margin;
+    };
+    static void SortEndDraw(const View &view);
 
     void Sort(const D3DXMATRIX &sort) const;
     void SortIntense(void) const;
@@ -83,32 +84,23 @@ public:
     static void BeforeDraw(void) { m_SortableTex->Preload(); }
 
     void SetAngle(float angle, float dx, float dy) {
-        D3DXMatrixRotationZ(&m_Rot, angle);
-        // m_Rot._11 *= m_Scale; m_Rot._12 *= m_Scale;
-        // m_Rot._21 *= m_Scale; m_Rot._22 *= m_Scale;
-        m_Rot._41 = dx;
-        m_Rot._42 = dy;
+        m_Cos = std::cos(angle);
+        m_Sin = std::sin(angle);
+        m_Offset = {dx, dy};
     }
 
     void SetPos(const D3DXVECTOR3 &pos) { m_Pos = pos; }
     const D3DXVECTOR3 &GetPos(void) { return m_Pos; }
-    void DisplaceTo(const D3DXVECTOR2 &d) {
-        m_Rot._41 = d.x;
-        m_Rot._42 = d.y;
-    }
+    void DisplaceTo(const D3DXVECTOR2 &d) { m_Offset = d; }
     void SetScale(float scale) { m_Scale = scale; }
     float GetScale(void) const { return m_Scale; }
     void SetAlpha(BYTE a) { m_Color = (m_Color & 0x00FFFFFF) | (a << 24); }
     void SetColor(DWORD c) { m_Color = c; }
 
-    // static CTextureManaged * GetIntenseTex(void) {return m_IntenseTex;}
-    // static void SetTextures(CTextureManaged *st, CTextureManaged *it) {m_SortableTex = st; m_IntenseTex = it;};
     static void SetSortTexture(CTextureManaged *st) { m_SortableTex = st; };
 };
 
 class CBillboardLine : public CMain {
-    D3DXMATRIX m_Rot;
-
     float m_Width;
     DWORD m_Color;
     CTextureManaged *m_Tex;
@@ -123,7 +115,7 @@ public:
 #endif
 
 public:
-    friend void CBillboard::SortEndDraw(const D3DXMATRIX &iview, const D3DXVECTOR3 &campos);
+    friend void CBillboard::SortEndDraw(const CBillboard::View &view);
 
     CBillboardLine(void) {
 #ifdef _DEBUG

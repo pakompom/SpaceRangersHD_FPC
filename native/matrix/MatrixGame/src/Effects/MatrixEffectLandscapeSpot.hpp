@@ -15,7 +15,6 @@ void SpotTaktMoveTo(CMatrixEffectLandscapeSpot *spot, float takt);
 void SpotTaktPointlight(CMatrixEffectLandscapeSpot *spot, float takt);
 void SpotTaktVoronka(CMatrixEffectLandscapeSpot *spot, float takt);
 
-#define LANDSCAPESPOT_FVF (D3DFVF_XYZ | D3DFVF_TEX1)
 typedef struct {
     D3DXVECTOR3 p;  // Vertex position
     float tu, tv;   // Vertex texture coordinates
@@ -30,9 +29,6 @@ class CMatrixEffectLandscapeSpot : public CMatrixEffect {
 
     CMatrixEffectLandscapeSpot *m_Next;
     CMatrixEffectLandscapeSpot *m_Prev;
-
-    D3D_VB m_VB;
-    D3D_IB m_IB;
 
     D3DXVECTOR3 m_BoundsMin{}, m_BoundsMax{};
 
@@ -50,20 +46,16 @@ class CMatrixEffectLandscapeSpot : public CMatrixEffect {
 
     CMatrixEffectLandscapeSpot(const D3DXVECTOR2 &pos, float angle, float scale, ESpotType type = SPOT_CONSTANT);
     virtual ~CMatrixEffectLandscapeSpot();
-    void DrawActual(void) const;
 
 #ifdef _DEBUG
     const char *_file;
     int _line;
 #endif
 
-    bool PrepareDX(void);
     static void StaticInit(void) {
         m_First = NULL;
         m_Last = NULL;
     }
-
-    static void MarkAllBuffersNoNeed(void);
 
 public:
     friend class CMatrixEffect;
@@ -76,7 +68,6 @@ public:
 
     virtual void BeforeDraw(void) override {
         DTRACE();
-        PrepareDX();
         m_Texture->Preload();
     };
     virtual void Draw(void) const override {};

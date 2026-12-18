@@ -10,6 +10,7 @@
 
 #include "MatrixEffectLandscapeSpot.hpp"
 #include "../TerrainStrip.hpp"
+#include "../MatrixInstantDraw.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////
@@ -137,45 +138,6 @@ void SpotTaktPlasmaHit(CMatrixEffectLandscapeSpot *spot, float) {
     spot->m_Color = (a << 24) | (r << 16) | (g << 8) | (b);
 }
 
-void CMatrixEffectLandscapeSpot::MarkAllBuffersNoNeed(void) {
-    CMatrixEffectLandscapeSpot *ls = m_First;
-    for (; ls; ls = ls->m_Next) {
-        if (ls->m_VB)
-            DESTROY_VB(ls->m_VB);
-        if (ls->m_IB)
-            DESTROY_IB(ls->m_IB);
-    }
-}
-
-bool CMatrixEffectLandscapeSpot::PrepareDX(void) {
-    if (IS_VB(m_VB) || IS_IB(m_IB))
-        return true;
-    if (m_Vertices.empty())
-        return false;
-
-    CREATE_VB(m_Vertices.size() * sizeof(SLandscapeSpotVertex), LANDSCAPESPOT_FVF, m_VB);
-    if (!IS_VB(m_VB))
-        return false;
-
-    CREATE_IB16(m_Indices.size(), m_IB);
-    if (!IS_IB(m_IB)) {
-        DESTROY_VB(m_VB);
-        return false;
-    }
-
-    void *buf;
-
-    LOCK_VB(m_VB, &buf);
-    memcpy(buf, m_Vertices.data(), m_Vertices.size() * sizeof(SLandscapeSpotVertex));
-    UNLOCK_VB(m_VB);
-
-    LOCK_IB(m_IB, &buf);
-    memcpy(buf, m_Indices.data(), m_Indices.size() * sizeof(WORD));
-    UNLOCK_IB(m_IB);
-
-    return true;
-}
-
 void CMatrixEffectLandscapeSpot::BuildLand(const D3DXVECTOR2 &pos, float angle, float scale) {
     DTRACE();
 
@@ -253,7 +215,7 @@ void CMatrixEffectLandscapeSpot::BuildLand(const D3DXVECTOR2 &pos, float angle, 
 }
 
 CMatrixEffectLandscapeSpot::CMatrixEffectLandscapeSpot(const D3DXVECTOR2 &pos, float angle, float scale, ESpotType type)
-  : CMatrixEffect(), m_VB(nullptr), m_IB(nullptr), m_Props(&m_SpotProperties[type]), m_Texture(m_Props->texture),
+  : CMatrixEffect(), m_Props(&m_SpotProperties[type]), m_Texture(m_Props->texture),
     m_LifeTime(0), m_Color(m_Props->color) {
     DTRACE();
     m_EffectType = EFFECT_LANDSCAPE_SPOT;
@@ -267,12 +229,6 @@ CMatrixEffectLandscapeSpot::~CMatrixEffectLandscapeSpot() {
     DTRACE();
     DCS_INDESTRUCTOR();
 
-    if (IS_VB(m_VB)) {
-        DESTROY_VB(m_VB);
-    }
-    if (IS_IB(m_IB)) {
-        DESTROY_IB(m_IB);
-    }
     LIST_DEL(this, m_First, m_Last, m_Prev, m_Next);
     m_Texture->RefDecUnload();
 
@@ -299,20 +255,6 @@ void CMatrixEffectLandscapeSpot::Takt(float step) {
     m_Props->func(this, step);
 }
 
-void CMatrixEffectLandscapeSpot::DrawActual() const
-{
-    DTRACE();
-    if (!IS_VB(m_VB) || !IS_IB(m_IB))
-        return;
-
-    g_D3DD->SetStreamSource(0, GET_VB(m_VB), 0, sizeof(SLandscapeSpotVertex));
-    g_D3DD->SetIndices(GET_IB(m_IB));
-
-    g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, m_Color);
-
-    g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLESTRIP, 0, 0, UINT(m_Vertices.size()), 0, UINT(m_Indices.size() - 2));
-}
-
 void CMatrixEffectLandscapeSpot::DrawAll(void)
 {
     DTRACE();
@@ -323,30 +265,51 @@ void CMatrixEffectLandscapeSpot::DrawAll(void)
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE));
 
     ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &g_MatrixMap->GetIdentityMatrix()));
-    ASSERT_DX(g_D3DD->SetFVF(LANDSCAPESPOT_FVF));
+    ASSERT_DX(g_D3DD->SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE));
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP));
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP));
 
-    SetTextureStages(TextureStages::Tinted);
+    SetTextureStages(TextureStages::Sprite);
 
-    CTextureManaged *lastTexture = 0;
+    // Keep painter order for overlapping craters and flashes. Join adjacent
+    // strips of the same material with degenerate triangles, carrying the
+    // fade in each vertex instead of a draw-wide texture factor.
+    static std::vector<SVert_V3_C_UV> vertices;
+    static std::vector<WORD> indices;
+    auto flush = [] {
+        if (indices.empty()) return;
+        ASSERT_DX(g_D3DD->DrawIndexedPrimitiveUP(D3DPT_TRIANGLESTRIP, 0, UINT(vertices.size()), UINT(indices.size() - 2),
+                                                indices.data(), D3DFMT_INDEX16, vertices.data(), sizeof(vertices[0])));
+        vertices.clear();
+        indices.clear();
+    };
+
+    CTextureManaged *texture = nullptr;
+    bool additive = false;
     for (auto *el = m_First; el; el = el->m_Next) {
-        if (el->m_Vertices.empty() || !g_MatrixMap->m_Camera.IsBoxVisible(el->m_BoundsMin, el->m_BoundsMax))
+        if (el->m_Indices.empty() || !g_MatrixMap->m_Camera.IsBoxVisible(el->m_BoundsMin, el->m_BoundsMax))
             continue;
-        if (FLAG(el->m_Props->flags, LSFLAG_INTENSE)) {
-            g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        const bool intense = FLAG(el->m_Props->flags, LSFLAG_INTENSE);
+        if (texture != el->m_Texture || additive != intense || vertices.size() + el->m_Vertices.size() > UINT16_MAX) {
+            flush();
+            texture = el->m_Texture;
+            additive = intense;
+            ASSERT_DX(g_D3DD->SetTexture(0, texture->Tex()));
+            g_D3DD->SetRenderState(D3DRS_DESTBLEND, additive ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
         }
-        else {
-            g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        const WORD base = WORD(vertices.size());
+        for (const auto &v : el->m_Vertices)
+            vertices.push_back({{}, v.p, el->m_Color, v.tu, v.tv});
+        if (!indices.empty()) {
+            indices.push_back(indices.back());
+            indices.push_back(WORD(base + el->m_Indices.front()));
         }
-        if (lastTexture != el->m_Texture) {
-            ASSERT_DX(g_D3DD->SetTexture(0, el->m_Texture->Tex()));
-            lastTexture = el->m_Texture;
-        }
-        el->DrawActual();
+        for (const auto index : el->m_Indices)
+            indices.push_back(WORD(base + index));
     }
+    flush();
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE));

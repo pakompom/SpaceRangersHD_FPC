@@ -3,7 +3,9 @@
 // Licensed under GPLv2 or any later version
 // Refer to the LICENSE file included
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 #include <new>
 
 #include "MatrixEffect.hpp"
@@ -196,7 +198,7 @@ void CMatrixEffect::ClearEffects(void) {
     m_Debris = 0;
 
     CBillboard::Deinit();
-    CMatrixEffectPointLight::ClearAll();
+    CMatrixEffectKonus::MarkAllBuffersNoNeed();
 
     if (m_Heap) {
         HDelete(CHeap, m_Heap, NULL);
@@ -215,8 +217,18 @@ void CMatrixEffect::ReleasePoolDefaultResources(void) {
 
     CMatrixEffectBigBoom::MarkAllBuffersNoNeed();
     CMatrixEffectKonus::MarkAllBuffersNoNeed();
-    CMatrixEffectLandscapeSpot::MarkAllBuffersNoNeed();
-    CMatrixEffectPointLight::MarkAllBuffersNoNeed();
+}
+
+void CDebris::Init(CVectorObject *vo, int type) {
+    CVectorObjectAnim::Init(vo, nullptr);
+    m_DebrisType = type;
+    D3DXVECTOR3 lo, hi;
+    GetBound(lo, hi);
+    const D3DXVECTOR3 corner(std::max(std::abs(lo.x), std::abs(hi.x)),
+                             std::max(std::abs(lo.y), std::abs(hi.y)),
+                             std::max(std::abs(lo.z), std::abs(hi.z)));
+    const float r = D3DXVec3Length(&corner);
+    extent = {r, r, r};
 }
 
 void CMatrixEffect::InitEffects(CBlockPar &bp_in) {
@@ -225,11 +237,8 @@ void CMatrixEffect::InitEffects(CBlockPar &bp_in) {
     // Static Init
 
     CMatrixEffectBigBoom::StaticInit();
-    CMatrixEffectKonus::StaticInit();
     CMatrixEffectLandscapeSpot::StaticInit();
     CMatrixEffectMoveto::StaticInit();
-
-    CMatrixEffectPointLight::StaticInit();
 
     ELIST_INIT(EFFECT_EXPLOSION);
     ELIST_INIT(EFFECT_POINT_LIGHT);
@@ -252,10 +261,8 @@ void CMatrixEffect::InitEffects(CBlockPar &bp_in) {
 
         CVectorObject *vo = (CVectorObject *)g_Cache->Get(CacheClass::VO, bp.ParGet(i).c_str());
         vo->PrepareSpecial(OLF_AUTO, CSkinManager::GetSkin, GSP_ORDINAL);
-        m_Debris[i].Init(vo, NULL);
-
         int n = bp.ParGetName(i).GetStrPar(0, L",").GetInt();
-        m_Debris[i].SetDebType(n);
+        m_Debris[i].Init(vo, n);
     }
 
     // init spots
@@ -914,7 +921,7 @@ CMatrixEffectFireStream *CMatrixEffect::CreateFireStream(const D3DXVECTOR3 &pos0
     return e;
 }
 
-void CMatrixEffect::DrawBegin(void) {
+void CMatrixEffect::DrawAll(CMatrixEffect *first, const CBillboard::View &view) {
     DTRACE();
 
     float fBias = -1.0f;
@@ -927,14 +934,37 @@ void CMatrixEffect::DrawBegin(void) {
     ASSERT_DX(g_D3DD->SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP));
     ASSERT_DX(g_D3DD->SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP));
 
-    // ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE,	FALSE));
+    // Keep additive quads together across effects which only queue particles
+    // for the final sorted pass. Flush before anything that might draw now.
+    CMatrixEffectBillboard::Batch additive;
+    for (auto *effect = first; effect; effect = effect->m_Next) {
+        switch (effect->GetType()) {
+            case EFFECT_BILLBOARD: {
+                auto *bill = static_cast<CMatrixEffectBillboard *>(effect);
+                additive.Add(bill->m_Mat, bill->m_Color, bill->m_Tex);
+                continue;
+            }
+            case EFFECT_LANDSCAPE_SPOT: // Drawn with terrain.
+            case EFFECT_FIRE:
+            case EFFECT_FIRE_INTENSE:
+            case EFFECT_FIREANIM:
+            case EFFECT_SMOKE:
+            case EFFECT_SMOKE_INTENSE:
+            case EFFECT_SMOKESHLEIF:
+            case EFFECT_LASER:
+            case EFFECT_BILLBOARDLINE:
+            case EFFECT_FIRE_PLASMA:
+                break;
+            default:
+                additive.Draw(true);
+        }
+        effect->Draw();
+    }
+    additive.Draw(true);
 
-    // DCPO_START();
-}
+    ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &g_MatrixMap->GetIdentityMatrix()));
+    CBillboard::SortEndDraw(view);
 
-void CMatrixEffect::DrawEnd(void) {
-    DTRACE();
-    // ASSERT_DX(g_D3DD->SetRenderState( D3DRS_ALPHABLENDENABLE,   FALSE ));
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
     ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP));
     ASSERT_DX(g_D3DD->SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
@@ -942,40 +972,5 @@ void CMatrixEffect::DrawEnd(void) {
 
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
 
-    // restore view matrix
-
-    // ASSERT_DX(g_D3DD->SetTransform(D3DTS_VIEW,&g_MatrixMap->GetViewMatrix()));
-
     m_before_draw_done = 0;
-
-    //#ifdef _TRACE
-    //    int pri[16];
-    //    int pric[16];
-    //    memset(pri,-1,sizeof(pri));
-    //    memset(pric,0,sizeof(pri));
-    //
-    //    CMatrixEffectLandscapeSpot *ls = (CMatrixEffectLandscapeSpot *)ELIST_FIRST(EFFECT_LANDSCAPE_SPOT);
-    //    for (;ls;ls = (CMatrixEffectLandscapeSpot *)ls->m_TypeNext)
-    //    {
-    //        int pr = ls->Priority();
-    //        for (int i=0;i<16;++i)
-    //        {
-    //            if (pri[i] == -1 || pri[i] == pr)
-    //            {
-    //                pri[i] = pr;
-    //                ++pric[i];
-    //                break;
-    //            }
-    //        }
-    //    }
-    //
-    //    for (int i=0; i<16;++i)
-    //    {
-    //        if (pri[i] == -1) break;
-    //        g_MatrixMap->m_DI.T(L"ls:" + std::wstring(pri[i]), std::wstring(pric[i]), 1000);
-    //
-    //
-    //    }
-    //
-    //#endif
 }

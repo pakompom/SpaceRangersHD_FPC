@@ -36,79 +36,6 @@ struct SMapPointLight {
     int addlum_r, addlum_g, addlum_b;
 };
 
-struct SPL_VBIB {
-private:
-    static SPL_VBIB *m_FirstFree;
-    static SPL_VBIB *m_LastFree;
-
-    static SPL_VBIB *m_FirstAll;
-    static SPL_VBIB *m_LastAll;
-
-    D3D_VB m_VB;
-    D3D_IB m_IB;
-
-    int m_VBSize;
-    int m_IBSize;
-
-    SRemindCore m_RemindCore;
-    SPL_VBIB *m_PrevFree;
-    SPL_VBIB *m_NextFree;
-    SPL_VBIB *m_PrevAll;
-    SPL_VBIB *m_NextAll;
-
-    DWORD m_FVF;
-
-public:
-    void NoNeed(void) {
-        if (!IS_VB(m_VB)) {
-            Release();
-        }
-        else {
-            LIST_ADD(this, m_FirstFree, m_LastFree, m_PrevFree, m_NextFree);
-            m_RemindCore.Use(5000);
-        }
-    }
-    void Release(void);  // phisicaly delete
-
-    static void StaticInit(void) {
-        m_FirstFree = NULL;
-        m_LastFree = NULL;
-        m_FirstAll = NULL;
-        m_LastAll = NULL;
-    }
-    static void ReleaseFree(void) {
-        while (m_FirstFree)
-            m_FirstFree->Release();
-    }
-
-    static void ReleaseBuffers(void) {
-        SPL_VBIB *b = m_FirstAll;
-        for (; b; b = b->m_NextAll) {
-            b->DX_Free();
-        }
-    }
-
-    static SPL_VBIB *GetCreate(int vbsize, int ibsize, DWORD fvf);
-
-    void *LockVB(int vb_size);
-    void *LockIB(int ib_size);
-
-    void UnLockVB() { UNLOCK_VB(m_VB); };
-    void UnLockIB() { UNLOCK_IB(m_IB); };
-
-    D3D_VB DX_GetVB(void) { return m_VB; };
-    D3D_IB DX_GetIB(void) { return m_IB; };
-
-    void DX_Free(void) {
-        if (IS_VB(m_VB))
-            DESTROY_VB(m_VB);
-        if (IS_IB(m_IB))
-            DESTROY_IB(m_IB);
-    }
-
-    bool DX_Ready(void) const { return IS_VB(m_VB) && IS_IB(m_IB); }
-};
-
 class CMatrixEffectPointLight : public CMatrixEffect {
     D3DXVECTOR3 m_Pos;
     float m_Radius;
@@ -119,12 +46,10 @@ class CMatrixEffectPointLight : public CMatrixEffect {
     float m_Time;
     float _m_KT;
 
-    int m_NumVerts;
-    int m_NumTris;
-
-    D3DXVECTOR2 m_RealDisp;
-
-    SPL_VBIB *m_DX;
+    D3DXVECTOR3 m_BoundsMin{}, m_BoundsMax{};
+    std::vector<SPointLightVertexV> m_Lit;
+    std::vector<SPointLightVertex> m_Textured;
+    std::vector<WORD> m_Indices;
 
     CTextureManaged *m_Tex;
 
@@ -135,21 +60,14 @@ class CMatrixEffectPointLight : public CMatrixEffect {
     CMatrixEffectPointLight(const D3DXVECTOR3 &pos, float r, DWORD color, bool drawbill = false);
     virtual ~CMatrixEffectPointLight();
 
-    template <class Vertex> void BuildLand();
+    template <class Vertex> void BuildLand(std::vector<Vertex> &vertices);
 
     void UpdateData(void);
     void RemoveColorData(void);
     void AddColorData(void);
 
-    void Clear(void);
-
-    static void MarkAllBuffersNoNeed(void);
-
 public:
     friend class CMatrixEffect;
-
-    static void StaticInit(void) { SPL_VBIB::StaticInit(); }
-    static void ClearAll(void) { SPL_VBIB::ReleaseFree(); }
 
     void SetPosAndRadius(const D3DXVECTOR3 &pos, float r) {
         ASSERT(r > 0);
@@ -164,6 +82,7 @@ public:
     }
 
     void SetColor(DWORD c) {
+        if (m_Color == c) return;
         if (m_Bill) {
             m_Bill->SetColor(c);
         }
@@ -173,9 +92,19 @@ public:
     }
 
     void SetRadius(float r) {
+        if (m_Radius == r) return;
         ASSERT(r > 0);
         m_Radius = r;
         UpdateData();
+    }
+
+    void SetColorAndRadius(DWORD c, float r) {
+        if (r == m_Radius) {
+            SetColor(c);
+            return;
+        }
+        m_Color = c;
+        SetRadius(r);
     }
 
     void Kill(float time);
@@ -187,9 +116,6 @@ public:
             return;
         if (m_Tex)
             m_Tex->Preload();
-
-        // CTexture *tex = (CTexture *)g_Cache->Get(CacheClass::Texture,TEXTURE_PATH_POINTLIGHT_INV, NULL);
-        // tex->Preload();
 
         SETFLAG(m_before_draw_done, BDDF_PLIGHT);
     };

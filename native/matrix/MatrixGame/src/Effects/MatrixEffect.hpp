@@ -101,7 +101,8 @@ class CDebris : public CVectorObjectAnim {
     int m_DebrisType;
 
 public:
-    void SetDebType(int type) { m_DebrisType = type; };
+    D3DXVECTOR3 extent;
+    void Init(CVectorObject *vo, int type);
     int GetDebType(void) { return m_DebrisType; }
 };
 
@@ -397,11 +398,8 @@ protected:
     void SetDIP(void) { SETFLAG(m_Flags, EFFF_DIP); }
 
     CMatrixEffect(void)
-      : CMain(), m_EffectHandler(NULL), m_TypePrev(NULL), m_TypeNext(NULL), m_Prev(NULL), m_Next(NULL), m_Flags(0)
-#ifdef _DEBUG
-        ,
-        m_EffectType(EFFECT_UNDEFINED)
-#endif
+      : CMain(), m_EffectType(EFFECT_UNDEFINED), m_EffectHandler(nullptr), m_Flags(0),
+        m_TypePrev(nullptr), m_TypeNext(nullptr), m_Prev(nullptr), m_Next(nullptr)
     {
         // DPTR_MEM_SIGNATURE_INIT(sizeof(CMatrixEffect));
         DCS_INCONSTRUCTOR();
@@ -504,8 +502,7 @@ public:
     static CMatrixEffect *CreateRepair(const D3DXVECTOR3 &pos, const D3DXVECTOR3 &dir, float seekradius,
                                        CMatrixMapStatic *skip);
 
-    static void DrawBegin(void);
-    static void DrawEnd(void);
+    static void DrawAll(CMatrixEffect *first, const CBillboard::View &view);
 
     virtual void BeforeDraw(void) = 0;
     virtual void Draw(void) const = 0;

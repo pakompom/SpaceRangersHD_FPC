@@ -1754,17 +1754,12 @@ void CMatrixMap::DrawShadows(void) {
 void CMatrixMap::DrawEffects(void) {
     DTRACE();
 
-    CMatrixEffect::DrawBegin();
-
-    // CSortable::SortBegin();
-
-    for (PCMatrixEffect e = m_EffectsFirst; e != NULL; e = e->m_Next) {
-        e->Draw();
-    }
-
-    ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &GetIdentityMatrix()));
-    CBillboard::SortEndDraw(m_Camera.GetViewInversedMatrix(), m_Camera.GetFrustumCenter());
-    CMatrixEffect::DrawEnd();
+    const CBillboard::View view{
+        m_Camera.GetViewInversedMatrix(), m_Camera.GetFrustumCenter(),
+        {&m_Camera.GetFrustPlaneL(), &m_Camera.GetFrustPlaneR(), &m_Camera.GetFrustPlaneT(), &m_Camera.GetFrustPlaneB()},
+        MAX_VIEW_DISTANCE * m_Camera.GetResYInversed()
+    };
+    CMatrixEffect::DrawAll(m_EffectsFirst, view);
 }
 
 void CMatrixMap::DrawSky(void) {

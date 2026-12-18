@@ -34,12 +34,11 @@ protected:
         m_Color2 = color2;
         UpdateData();
     }
-    // A group shares one texture and one blend mode. Quads stay in submission order.
+    // The instant draw groups quads by texture. Only additive batches mix textures.
     struct Batch {
-        CTextureManaged *texture;
         bool started = false;
 
-        void Add(const D3DXMATRIX &m, DWORD color);
+        void Add(const D3DXMATRIX &m, DWORD color, CTextureManaged *texture);
         void Draw(bool additive = false);
     };
     static void DrawGroup(const CMatrixEffectBillboard *group, int count);

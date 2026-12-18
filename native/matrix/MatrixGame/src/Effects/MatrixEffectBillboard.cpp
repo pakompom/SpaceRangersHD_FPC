@@ -63,7 +63,7 @@ void CMatrixEffectBillboard::Release(void) {
     HDelete(CMatrixEffectBillboard, this, m_Heap);
 }
 
-void CMatrixEffectBillboard::Batch::Add(const D3DXMATRIX &m, DWORD color) {
+void CMatrixEffectBillboard::Batch::Add(const D3DXMATRIX &m, DWORD color, CTextureManaged *texture) {
     // The local quad spans [-1, 1] on each of its two axes.
     const D3DXVECTOR3 p(m._41, m._42, m._43), x(m._11, m._12, m._13), y(m._21, m._22, m._23);
     const D3DXVECTOR3 r(std::abs(x.x) + std::abs(y.x), std::abs(x.y) + std::abs(y.y), std::abs(x.z) + std::abs(y.z));
@@ -92,24 +92,23 @@ void CMatrixEffectBillboard::Batch::Draw(bool additive) {
     ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &g_MatrixMap->GetIdentityMatrix()));
     SetTextureStages(TextureStages::Sprite);
     CInstDraw::ActualDraw();
+    started = false;
     if (additive)
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA));
 }
 
 void CMatrixEffectBillboard::DrawGroup(const CMatrixEffectBillboard *group, int count) {
-    if (!count)
-        return;
-    Batch batch{group->m_Tex};
+    Batch batch;
     for (int i = 0; i < count; ++i) {
-        ASSERT(group[i].m_Tex == batch.texture);
-        batch.Add(group[i].m_Mat, group[i].m_Color);
+        ASSERT(group[i].m_Tex == group->m_Tex);
+        batch.Add(group[i].m_Mat, group[i].m_Color, group[i].m_Tex);
     }
     batch.Draw();
 }
 
 void CMatrixEffectBillboard::Draw() const {
-    Batch batch{m_Tex};
-    batch.Add(m_Mat, m_Color);
+    Batch batch;
+    batch.Add(m_Mat, m_Color, m_Tex);
     batch.Draw(true);
 }
 

@@ -32,7 +32,7 @@ protected:
     D3DXMATRIX m_Mat;
 
     static D3D_VB m_VB;
-    static int m_VB_ref;
+    static D3D_IB m_IB;
 
     CMatrixEffectKonus(const D3DXVECTOR3 &start, const D3DXVECTOR3 &dir, float radius, float height, float angle,
                        float ttl, bool intense, CTextureManaged *tex);
@@ -41,14 +41,12 @@ protected:
     void UpdateMatrix(void);
 
     static bool PrepareDX(void);
-    static void StaticInit(void) {
-        m_VB = NULL;
-        m_VB_ref = 0;
-    }
-
     static void MarkAllBuffersNoNeed(void) {
         if (IS_VB(m_VB)) {
             DESTROY_VB(m_VB);
+        }
+        if (IS_IB(m_IB)) {
+            DESTROY_IB(m_IB);
         }
     }
 

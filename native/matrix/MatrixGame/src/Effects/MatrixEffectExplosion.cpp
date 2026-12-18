@@ -426,8 +426,6 @@ CMatrixEffectExplosion::CMatrixEffectExplosion(const D3DXVECTOR3 &pos, const SEx
 
     for (; i < m_DebCnt; ++i) {
         m_Deb[i].u1.s1.pos = pos;
-        m_Deb[i].u1.s1.u2.s4.alpha = 1.0f;
-        m_Deb[i].u1.s1.u2.s4.scale = 1.0f;
 
         m_Deb[i].u1.s1.u2.s4.angley = FSRND(1);
         m_Deb[i].u1.s1.u2.s4.anglep = FSRND(1);
@@ -575,28 +573,26 @@ void CMatrixEffectExplosion::Draw(void) const
 
         g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFF000000 | (cc << 16) | (cc << 8) | (cc << 0));
 
-        D3DXMatrixRotationYawPitchRoll(
-            &mat,
-            m_Deb[i].u1.s1.u2.s4.angley * m_Time,
-            m_Deb[i].u1.s1.u2.s4.anglep * m_Time,
-            m_Deb[i].u1.s1.u2.s4.angler * m_Time);
+        auto &model = m_Debris[m_Deb[i].index];
+        const auto &debris = m_Deb[i].u1.s1;
+        if (const auto *skin = model.VO()->SingleSkin(model.GetSkin())) {
+            // Rotation about the model origin cannot move a corner outside
+            // this sphere. Keep the skin cleanup that later effects inherit.
+            const auto &r = model.extent;
+            if (!g_MatrixMap->m_Camera.IsBoxVisible(debris.pos - r, debris.pos + r)) {
+                skin->m_SetupClear(skin, 0);
+                ++i;
+                continue;
+            }
+        }
 
-        mat._11 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._12 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._13 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._21 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._22 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._23 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._31 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._32 *= m_Deb[i].u1.s1.u2.s4.scale;
-        mat._33 *= m_Deb[i].u1.s1.u2.s4.scale;
-
-        mat._41 = m_Deb[i].u1.s1.pos.x;
-        mat._42 = m_Deb[i].u1.s1.pos.y;
-        mat._43 = m_Deb[i].u1.s1.pos.z;
-
+        const auto &spin = debris.u2.s4;
+        D3DXMatrixRotationYawPitchRoll(&mat, spin.angley * m_Time, spin.anglep * m_Time, spin.angler * m_Time);
+        mat._41 = debris.pos.x;
+        mat._42 = debris.pos.y;
+        mat._43 = debris.pos.z;
         ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &mat));
-        m_Debris[m_Deb[i].index].Draw(0);
+        model.Draw(0);
         ++i;
     }
 
@@ -617,9 +613,9 @@ void CMatrixEffectExplosion::Takt(float step) {
         if (m_Time < m_Props->light_time1) {
             float k = (m_Time / m_Props->light_time1);
 
-            ((CMatrixEffectPointLight *)m_Light.effect)->SetColor(LIC(m_Props->light_color1, m_Props->light_color2, k));
-            ((CMatrixEffectPointLight *)m_Light.effect)
-                    ->SetRadius(LERPFLOAT(k, m_Props->light_radius1, m_Props->light_radius2));
+            static_cast<CMatrixEffectPointLight *>(m_Light.effect)->SetColorAndRadius(
+                LIC(m_Props->light_color1, m_Props->light_color2, k),
+                LERPFLOAT(k, m_Props->light_radius1, m_Props->light_radius2));
         }
         else {
             float kill_time = float(m_Props->light_time2 - m_Props->light_time1) / DEBRIS_SPEED;
@@ -627,13 +623,6 @@ void CMatrixEffectExplosion::Takt(float step) {
             m_Light.Unconnect();
         }
     }
-
-    /*
-    for (i = 0; i<m_DebrisCnt; ++i)
-    {
-        m_Debris[i].Takt(step);
-    }
-    */
 
     // update debrises lives
 

@@ -93,9 +93,9 @@ void CMatrixEffectMoveto::Draw(void) const
 {
     DTRACE();
 
-    CMatrixEffectBillboard::Batch batch{m_Tex};
+    CMatrixEffectBillboard::Batch batch;
     for (const auto &point : m_Pts)
-        batch.Add(point.m, 0xFFFFFFFF);
+        batch.Add(point.m, 0xFFFFFFFF, m_Tex);
     batch.Draw();
 }
 

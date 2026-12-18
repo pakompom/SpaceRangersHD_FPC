@@ -7,256 +7,185 @@
 
 #include "CBillboard.hpp"
 
-#include "preallocated_list.hpp"
-
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
-static constexpr int MAX_BB_TEXGROUPS = 64;
-static constexpr int MAX_BBOARDS = 8196;
-// Four vertices per quad. The combined sorted and additive batches share
-// one 16-bit index buffer, which can address exactly 16384 quads.
-static constexpr int MAX_BATCH = (1 << 16) / 4;
-
 CTextureManaged* CBillboard::m_SortableTex{nullptr};
-// CTextureManaged * CBillboard::m_IntenseTex{nullptr};
-
 D3D_VB CBillboard::m_VB{nullptr};
 D3D_IB CBillboard::m_IB{nullptr};
 
-static std::vector<std::pair<double, const CBillboard*>> _bboards;
-static preallocated_list<CBillboard> _intense_queue;
-static preallocated_list<CBillboardLine> _draw_queue;
+namespace {
+constexpr int MAX_BBOARDS = 8196;
+// Leave 0xffff unused for fixed index restart on WebGL.
+constexpr int MAX_BATCH = (1 << 16) / 4 - 1;
 
-/////////////////////////////////////////////////////////////
+struct SortedQuad {
+    int depth, order;
+    const CBillboard *quad;
+};
+std::vector<SortedQuad> sorted;
 
-void CBillboard::SortEndDraw(const D3DXMATRIX &iview, const D3DXVECTOR3 &campos) {
+// Additive light, flame and beam sprites can share a draw regardless of
+// their shape. Search the handful of textures instead of every particle.
+struct AdditiveGroup {
+    CTextureManaged *texture;
+    std::vector<const CBillboard *> quads;
+    std::vector<const CBillboardLine *> lines;
+    int first, count;
+};
+std::vector<AdditiveGroup> groups;
+size_t activeGroups;
+
+AdditiveGroup &groupFor(CTextureManaged *texture) {
+    for (size_t i = 0; i < activeGroups; ++i) {
+        if (groups[i].texture == texture)
+            return groups[i];
+    }
+    if (activeGroups == groups.size())
+        groups.emplace_back();
+    auto &group = groups[activeGroups++];
+    group.texture = texture;
+    return group;
+}
+
+void clearQueues() {
+    sorted.clear();
+    for (size_t i = 0; i < activeGroups; ++i) {
+        groups[i].quads.clear();
+        groups[i].lines.clear();
+    }
+    activeGroups = 0;
+}
+} // namespace
+
+void CBillboard::SortEndDraw(const View &view) {
     DTRACE();
 
-    if (m_VB == NULL || m_IB == NULL)
-        Init();
-
-    int ns = 0, ni = 0;
-    SBillboardVertex *vb;
-    const auto count = std::min<size_t>(MAX_BATCH, _bboards.size() + _intense_queue.size() + _draw_queue.size());
-    if (count) {
-        LOCKP_VB_DYNAMIC(m_VB, 0, count * 4 * sizeof(SBillboardVertex), &vb);
+    // Reject only sprites wholly outside a side plane. Include the rotated
+    // corners, animated position offset and half-pixel raster margin.
+    auto hidden = [&](const CBillboard *q) {
+        if (!(q->m_Color >> 24)) return true;
+        const float radius = std::abs(q->m_Scale) * 1.415f + std::abs(q->m_Offset.x) +
+                             std::abs(q->m_Offset.y) + view.margin;
+        for (auto *plane : view.sides)
+            if (plane->Distance(q->m_Pos) < -radius) return true;
+        return false;
+    };
+    auto hiddenLine = [&](const CBillboardLine *line) {
+        if (!(line->m_Color >> 24)) return true;
+        const float radius = std::abs(line->m_Width) * 0.5f + view.margin;
+        for (auto *plane : view.sides)
+            if (plane->Distance(line->m_Pos0) < -radius && plane->Distance(line->m_Pos1) < -radius)
+                return true;
+        return false;
+    };
+    std::erase_if(sorted, [&](const SortedQuad &item) { return hidden(item.quad); });
+    const int ns = int(sorted.size());
+    size_t count = sorted.size();
+    for (size_t i = 0; i < activeGroups; ++i) {
+        std::erase_if(groups[i].quads, hidden);
+        std::erase_if(groups[i].lines, hiddenLine);
+        count += groups[i].quads.size() + groups[i].lines.size();
     }
+    count = std::min<size_t>(MAX_BATCH, count);
 
-    if (!_bboards.empty())
-    {
-        ns = _bboards.size();
+    if (count) {
+        if (m_VB == NULL || m_IB == NULL)
+            Init();
 
-        for (auto bb : _bboards)
-        {
-            bb.second->UpdateVBSlot(vb, iview);
+        std::sort(sorted.begin(), sorted.end(), [](const SortedQuad &a, const SortedQuad &b) {
+            return a.depth == b.depth ? a.order < b.order : a.depth < b.depth;
+        });
+        SBillboardVertex *vb;
+        LOCKP_VB_DYNAMIC(m_VB, 0, count * 4 * sizeof(SBillboardVertex), &vb);
+        for (const auto &item : sorted) {
+            item.quad->UpdateVBSlot(vb, view.inverse);
             vb += 4;
         }
-    }
 
-    struct SDrawBillGroup {
-        int cntv;  // vertices
-        int cntt;  // triangles
-        // int vbase;    // no need, always 0
-        int ibase;
-        int min_idx;
-        CTextureManaged *tex;
-    };
-
-    SDrawBillGroup groups[MAX_BB_TEXGROUPS];
-    int groupscnt = 0;
-
-    if (!_intense_queue.empty() || !_draw_queue.empty())
-    {
-        int ost = MAX_BATCH - ns;
-
-        int n = 0, minvi = ns * 4;
-
-        groups[0].tex = NULL;
-
-        int ibt_ = ns * 6;
-
-        const auto process_queue = [&](auto& queue, const auto& update_param) {
-            for (auto iter = queue.begin(); iter != queue.end(); ++iter)
-            {
-                const auto* bl = *iter;
-                bl->UpdateVBSlot(vb, update_param);
+        int used = ns;
+        auto emit = [&](const auto &items, const auto &transform) {
+            for (auto *item : items) {
+                if (used == MAX_BATCH) break;
+                item->UpdateVBSlot(vb, transform);
                 vb += 4;
-
-                if (groups[groupscnt].tex == NULL) {
-                    // new group
-                    groups[groupscnt].tex = bl->m_Tex;
-                    groups[groupscnt].min_idx = minvi;
-    #ifdef _DEBUG
-                    if ((uintptr_t)groups[groupscnt].tex == 0xACACACAC)
-                        debugbreak();
-    #endif
-                    // groups[groupscnt].vbase = base;
-                    groups[groupscnt].ibase = ibt_;
-                }
-
-                ++n;
-                ++ni;
-                minvi += 4;
-                ibt_ += 6;
-                --ost;
-
-                auto next = iter.next();
-                if (ost == 0 || !next || bl->m_Tex != (*next)->m_Tex)
-                {
-                    // end of group
-                    groups[groupscnt].cntv = n * 4;
-                    groups[groupscnt].cntt = n * 2;
-                    n = 0;
-                    if (++groupscnt >= MAX_BB_TEXGROUPS)
-                        break;
-                    groups[groupscnt].tex = NULL;
-                }
-
-                if (ost <= 0)
-                    break;
+                ++used;
             }
         };
-
-        process_queue(_intense_queue, iview);
-
-        if (groupscnt < MAX_BB_TEXGROUPS && ost > 0)
-        {
-            ASSERT(n == 0);
-            process_queue(_draw_queue, campos);
-            ASSERT((ost > 0 && n == 0) || ost <= 0);
+        for (size_t i = 0; i < activeGroups; ++i) {
+            auto &group = groups[i];
+            group.first = used;
+            emit(group.quads, view.inverse);
+            emit(group.lines, view.eye);
+            group.count = used - group.first;
         }
-
-        _draw_queue.clear();
-    }
-    if (count) {
         UNLOCK_VB(m_VB);
-    }
 
-    // draw sorted
-
-    if (ns > 0) {
         ASSERT_DX(g_D3DD->SetFVF(BILLBOARD_FVF));
-
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE));
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE));
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0));
-
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_LIGHTING, FALSE));
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE));
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE));
-
         ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE));
         ASSERT_DX(g_D3DD->SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE));
         ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0));
         ASSERT_DX(g_D3DD->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1));
-
         ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_RESULTARG, D3DTA_CURRENT));
         ASSERT_DX(g_D3DD->SetTextureStageState(1, D3DTSS_RESULTARG, D3DTA_CURRENT));
-
         ASSERT_DX(g_D3DD->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA));
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA));
-
         SetTextureStages(TextureStages::Sprite);
-
         ASSERT_DX(g_D3DD->SetStreamSource(0, GET_VB(m_VB), 0, sizeof(SBillboardVertex)));
         ASSERT_DX(g_D3DD->SetIndices(GET_IB(m_IB)));
 
-        ASSERT_DX(g_D3DD->SetTexture(0, m_SortableTex->Tex()));
-
-        ASSERT_DX(g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, ns * 4, 0, ns * 2));
-    }
-
-    if (ni > 0) {
-        ASSERT_DX(g_D3DD->SetFVF(BILLBOARD_FVF));
-
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE));
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE));
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0));
-
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE));
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE));
-
-        SetTextureStages(TextureStages::Sprite);
-
-        g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-
-        g_D3DD->SetStreamSource(0, GET_VB(m_VB), 0, sizeof(SBillboardVertex));
-        ASSERT_DX(g_D3DD->SetIndices(GET_IB(m_IB)));
-
-        for (int i = 0; i < groupscnt; ++i) {
-            groups[i].tex->Preload();
-            ASSERT_DX(g_D3DD->SetTexture(0, groups[i].tex->Tex()));
-            ASSERT_DX(g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, groups[i].min_idx, groups[i].cntv,
-                                                   groups[i].ibase, groups[i].cntt));
+        if (ns) {
+            ASSERT_DX(g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA));
+            ASSERT_DX(g_D3DD->SetTexture(0, m_SortableTex->Tex()));
+            ASSERT_DX(g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, ns * 4, 0, ns * 2));
+        }
+        if (activeGroups) {
+            g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+            for (size_t i = 0; i < activeGroups; ++i) {
+                const auto &group = groups[i];
+                if (!group.count) continue;
+                group.texture->Preload();
+                ASSERT_DX(g_D3DD->SetTexture(0, group.texture->Tex()));
+                ASSERT_DX(g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, group.first * 4, group.count * 4,
+                                                       group.first * 6, group.count * 2));
+            }
         }
     }
+    clearQueues();
 
     g_D3DD->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE));
     g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
-
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0x08));
-
-    // m_First = NULL;
-    _bboards.clear();
-    // m_Root = NULL;
-
-    _intense_queue.clear();
 }
 
-void CBillboard::SortIntense(void) const
-{
-    auto iter =
-        std::find_if(
-            _intense_queue.begin(),
-            _intense_queue.end(),
-            [&](const auto& item) {
-                return m_Tex == item->m_Tex;
-            }
-        );
-
-    _intense_queue.insert(iter, this);
+void CBillboard::SortIntense() const {
+    groupFor(m_Tex).quads.push_back(this);
 }
 
-void CBillboard::Sort(const D3DXMATRIX &sort) const
-{
-    if (IsIntense())
-    {
+void CBillboard::Sort(const D3DXMATRIX &sort) const {
+    if (m_Intense) {
         SortIntense();
         return;
     }
-
-    if (_bboards.size() == MAX_BBOARDS)
-    {
-        return;
+    if (sorted.size() < MAX_BBOARDS) {
+        const int depth = Double2Int((sort._13 * m_Pos.x + sort._23 * m_Pos.y + sort._33 * m_Pos.z + sort._43) * 256.0);
+        sorted.push_back({depth, int(sorted.size()), this});
     }
-
-    // here was a smart-ass optimized algorithm to build a sorted list of billboard in a plain array
-    // trying to minimize memory copying/moving, but still using them to insert the element into
-    // correct position.
-    // i've thrown in away for the sake of code readability. now we'll have a vector here, which will
-    // most probably optimize all the movement under the hood anyway as long as we're storing POD types,
-    // but will do it in 3 lines of code instead of 50.
-    // yes, pessimization. on modern platform most probably it's not. shall not try to optimize it
-    // until performance gain is explicitly proven.
-
-    double z_index = Double2Int((sort._13 * m_Pos.x + sort._23 * m_Pos.y + sort._33 * m_Pos.z + sort._43) * 256.0);
-
-    auto comp = [](const double new_value, const auto item) { return new_value < item.first; };
-    auto position = std::upper_bound(_bboards.begin(), _bboards.end(), z_index, comp);
-    _bboards.emplace(position, z_index, this);
 }
 
 CBillboard::~CBillboard() {
     DTRACE();
-    // do nothing!
 #ifdef _DEBUG
-    if (!_intense_queue.empty())
-    // if (m_FirstIntense != NULL || m_Root != NULL)
-    // if (m_FirstIntense != NULL || m_First != NULL)
+    if (activeGroups)
     {
         debugbreak();
     }
@@ -272,7 +201,7 @@ void CBillboard::Release(void) {
     DTRACE();
 
 #ifdef _DEBUG
-    if (!_intense_queue.empty())
+    if (activeGroups)
     {
         debugbreak();
     }
@@ -294,12 +223,13 @@ void CBillboard::Init(void) {
             WORD *p;
             LOCK_IB(m_IB, &p);
             for (int i = 0; i < MAX_BATCH; ++i) {
-                DWORD vol = i * 4;
-                *(DWORD *)p = vol | ((vol + 1) << 16);
-                *(DWORD *)(p + 2) = (vol + 2) | ((vol + 1) << 16);
-                *(DWORD *)(p + 4) = (vol + 3) | ((vol + 2) << 16);
-
-                p += 6;
+                const int v = i * 4;
+                *p++ = WORD(v);
+                *p++ = WORD(v + 1);
+                *p++ = WORD(v + 2);
+                *p++ = WORD(v + 1);
+                *p++ = WORD(v + 3);
+                *p++ = WORD(v + 2);
             }
             UNLOCK_IB(m_IB);
         }
@@ -307,6 +237,7 @@ void CBillboard::Init(void) {
 }
 
 void CBillboard::Deinit(void) {
+    clearQueues();
     if (m_VB != NULL)
         DESTROY_VB(m_VB);
     if (m_IB != NULL)
@@ -319,10 +250,9 @@ CBillboard::CBillboard(TRACE_PARAM_DEF const D3DXVECTOR3 &pos, float scale, floa
 #ifdef _DEBUG
     m_file(_file), m_line(_line),
 #endif
-    m_Pos(pos), m_Scale(scale), m_Color(color), m_Texture(tex) {
+    m_Intense(false), m_Pos(pos), m_Scale(scale), m_Color(color), m_Texture(tex) {
     DTRACE();
 
-    SetIntense(false);
     SetAngle(angle, 0, 0);
 
 #ifdef _DEBUG
@@ -336,10 +266,9 @@ CBillboard::CBillboard(TRACE_PARAM_DEF const D3DXVECTOR3 &pos, float scale, floa
 #ifdef _DEBUG
     m_file(_file), m_line(_line),
 #endif
-    m_Pos(pos), m_Scale(scale), m_Color(color), m_Tex(tex) {
+    m_Intense(true), m_Pos(pos), m_Scale(scale), m_Color(color), m_Tex(tex) {
     DTRACE();
 
-    SetIntense(true);
     SetAngle(angle, 0, 0);
 
 #ifdef _DEBUG
@@ -349,84 +278,20 @@ CBillboard::CBillboard(TRACE_PARAM_DEF const D3DXVECTOR3 &pos, float scale, floa
 
 void CBillboard::UpdateVBSlot(SBillboardVertex *vb, const D3DXMATRIX &iview) const
 {
-    static const D3DXVECTOR3 base[4] = {
-            D3DXVECTOR3(-1, -1, 0),
-            D3DXVECTOR3(-1, 1, 0),
-            D3DXVECTOR3(1, -1, 0),
-            D3DXVECTOR3(1, 1, 0),
-    };
-
-    float r11 = m_Rot._11 * m_Scale;
-    float r12 = m_Rot._12 * m_Scale;
-    float r21 = m_Rot._21 * m_Scale;
-    float r22 = m_Rot._22 * m_Scale;
-
-    D3DXMATRIX m(
-
-            (r11 * iview._11 + r12 * iview._21), (r11 * iview._12 + r12 * iview._22),
-            (r11 * iview._13 + r12 * iview._23), 0,
-
-            (r21 * iview._11 + r22 * iview._21), (r21 * iview._12 + r22 * iview._22),
-            (r21 * iview._13 + r22 * iview._23), 0,
-
-            (iview._31) * m_Scale, (iview._32) * m_Scale, (iview._33) * m_Scale, 0,
-
-            m_Rot._41 * iview._11 + m_Rot._42 * iview._21 + m_Pos.x,
-            m_Rot._41 * iview._12 + m_Rot._42 * iview._22 + m_Pos.y,
-            m_Rot._41 * iview._13 + m_Rot._42 * iview._23 + m_Pos.z, 1);
-
-    D3DXVec3TransformCoordArray(&vb->p, sizeof(SBillboardVertex), base, sizeof(D3DXVECTOR3), &m, 4);
-
-    if (IsIntense()) {
-        vb->color = m_Color;
-        vb->tu = 0;
-        vb->tv = 1;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = 0;
-        vb->tv = 0;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = 1;
-        vb->tv = 1;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = 1;
-        vb->tv = 0;
-    }
-    else {
-        vb->color = m_Color;
-        vb->tu = m_Texture->tu0;
-        vb->tv = m_Texture->tv1;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = m_Texture->tu0;
-        vb->tv = m_Texture->tv0;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = m_Texture->tu1;
-        vb->tv = m_Texture->tv1;
-
-        ++vb;
-
-        vb->color = m_Color;
-        vb->tu = m_Texture->tu1;
-        vb->tv = m_Texture->tv0;
-    }
+    const D3DXVECTOR3 right(iview._11, iview._12, iview._13);
+    const D3DXVECTOR3 up(iview._21, iview._22, iview._23);
+    const auto x = right * (m_Cos * m_Scale) + up * (m_Sin * m_Scale);
+    const auto y = right * (-m_Sin * m_Scale) + up * (m_Cos * m_Scale);
+    const auto center = right * m_Offset.x + up * m_Offset.y + m_Pos;
+    const auto uv = m_Intense ? SBillboardTexture{0, 0, 1, 1} : *m_Texture;
+    vb[0] = {center - (x + y), m_Color, uv.tu0, uv.tv1};
+    vb[1] = {center - (x - y), m_Color, uv.tu0, uv.tv0};
+    vb[2] = {center + (x - y), m_Color, uv.tu1, uv.tv1};
+    vb[3] = {center + (x + y), m_Color, uv.tu1, uv.tv0};
 }
 
 void CBillboard::DrawNow(const D3DXMATRIX &iview) {
-    if (!IsIntense())
+    if (!m_Intense)
         return;
 
     ASSERT_DX(g_D3DD->SetFVF(BILLBOARD_FVF));
@@ -479,7 +344,7 @@ CBillboardLine::~CBillboardLine()
 {
     // do nothing
 #ifdef _DEBUG
-    if (!_draw_queue.empty())
+    if (activeGroups)
     {
         debugbreak();
     }
@@ -497,71 +362,21 @@ void CBillboardLine::Release(void)
 #ifdef _DEBUG
     release_called = true;
 #endif
-    ASSERT(_draw_queue.empty());
+    ASSERT(!activeGroups);
 }
 
 void CBillboardLine::UpdateVBSlot(SBillboardVertex *vb, const D3DXVECTOR3 &campos) const {
-    static const D3DXVECTOR3 base[4] = {
-            D3DXVECTOR3(0, 0.5f, 0),
-            D3DXVECTOR3(0, -0.5f, 0),
-            D3DXVECTOR3(1, 0.5f, 0),
-            D3DXVECTOR3(1, -0.5f, 0),
-    };
-
-    D3DXMATRIX m_Mat;
-
-    D3DXVECTOR3 dir(m_Pos1 - m_Pos0),
-            viewdir(campos.x - (m_Pos0.x + m_Pos1.x) * 0.5f, campos.y - (m_Pos0.y + m_Pos1.y) * 0.5f,
-                    campos.z - (m_Pos0.z + m_Pos1.z) * 0.5f);
-
-    m_Mat._11 = dir.x;  // x1
-    m_Mat._12 = dir.y;  // y1
-    m_Mat._13 = dir.z;  // z1
-    m_Mat._14 = 0;
-
-    m_Mat._31 = viewdir.x;  // x2
-    m_Mat._32 = viewdir.y;  // y2
-    m_Mat._33 = viewdir.z;  // z2
-    m_Mat._34 = 0;
-
-    D3DXVECTOR3 left((m_Mat._12 * m_Mat._33 - m_Mat._13 * m_Mat._32), (m_Mat._13 * m_Mat._31 - m_Mat._11 * m_Mat._33),
-                     (m_Mat._11 * m_Mat._32 - m_Mat._12 * m_Mat._31));
-
+    const auto dir = m_Pos1 - m_Pos0;
+    const auto view = campos - (m_Pos0 + m_Pos1) * 0.5f;
+    D3DXVECTOR3 left;
+    D3DXVec3Cross(&left, &dir, &view);
     D3DXVec3Normalize(&left, &left);
+    left *= m_Width * 0.5f;
 
-    m_Mat._21 = left.x * m_Width;
-    m_Mat._22 = left.y * m_Width;
-    m_Mat._23 = left.z * m_Width;
-    m_Mat._24 = 0;
-
-    m_Mat._41 = m_Pos0.x;
-    m_Mat._42 = m_Pos0.y;
-    m_Mat._43 = m_Pos0.z;
-    m_Mat._44 = 1;
-
-    D3DXVec3TransformCoordArray(&vb->p, sizeof(SBillboardVertex), base, sizeof(D3DXVECTOR3), &m_Mat, 4);
-
-    vb->color = m_Color;
-    vb->tu = 0;
-    vb->tv = 1;
-
-    ++vb;
-
-    vb->color = m_Color;
-    vb->tu = 0;
-    vb->tv = 0;
-
-    ++vb;
-
-    vb->color = m_Color;
-    vb->tu = 1;
-    vb->tv = 1;
-
-    ++vb;
-
-    vb->color = m_Color;
-    vb->tu = 1;
-    vb->tv = 0;
+    vb[0] = {m_Pos0 + left, m_Color, 0, 1};
+    vb[1] = {m_Pos0 - left, m_Color, 0, 0};
+    vb[2] = {m_Pos0 + (dir + left), m_Color, 1, 1};
+    vb[3] = {m_Pos0 + (dir - left), m_Color, 1, 0};
 }
 
 void CBillboardLine::DrawNow(const D3DXVECTOR3 &campos) const
@@ -595,16 +410,6 @@ void CBillboardLine::DrawNow(const D3DXVECTOR3 &campos) const
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
 }
 
-void CBillboardLine::AddToDrawQueue(void) const
-{
-    auto iter =
-        std::find_if(
-            _draw_queue.begin(),
-            _draw_queue.end(),
-            [&](const auto& item) {
-                return m_Tex == item->m_Tex;
-            }
-        );
-
-    _draw_queue.insert(iter, this);
+void CBillboardLine::AddToDrawQueue() const {
+    groupFor(m_Tex).lines.push_back(this);
 }
