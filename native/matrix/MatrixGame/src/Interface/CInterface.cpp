@@ -1000,22 +1000,36 @@ void CInterface::BeforeRender(void) {
 
 void CInterface::Render() {
     DTRACE();
-    if (m_VisibleAlpha == IS_VISIBLEA || m_AlwaysOnTop) {
-        CIFaceElement *pObjectsList = m_FirstElement;
+    if (m_VisibleAlpha != IS_VISIBLEA && !m_AlwaysOnTop)
+        return;
 
-        while (pObjectsList != NULL) {
-            if (pObjectsList->GetVisibility()) {
-                pObjectsList->Render(pObjectsList->m_VisibleAlpha);
-                if (pObjectsList->m_strName == IF_BASE_CONSTRUCTION_RIGHT) {
-                    if (g_MatrixMap->GetPlayerSide()->m_CurrSel == BASE_SELECTED &&
-                        g_MatrixMap->GetPlayerSide()->m_ConstructPanel->IsActive()) {
-                        g_MatrixMap->GetPlayerSide()->m_Constructor->Render();
-                    }
-                }
-            }
-            pObjectsList = pObjectsList->m_NextElement;
-        }
+    bool pending = false;
+    for (auto *el = m_FirstElement; el; el = el->m_NextElement) {
+        if (!el->GetVisibility())
+            continue;
+        if (!pending)
+            CInstDraw::BeginDraw(IDFVF_V4_C_UV);
+        el->AddToBatch();
+        pending = true;
+
+        // These panels insert their own draws between the frame and its controls.
+        auto *player = g_MatrixMap->GetPlayerSide();
+        const bool constructor = el->m_strName == IF_BASE_CONSTRUCTION_RIGHT &&
+            player->m_CurrSel == BASE_SELECTED && player->m_ConstructPanel->IsActive();
+        if (el->m_iParam != IF_MAP_PANELI && el->m_iParam != IF_RADAR_PNI && !constructor)
+            continue;
+        CIFaceElement::DrawBatch();
+        pending = false;
+        if (el->m_iParam == IF_MAP_PANELI)
+            g_MatrixMap->m_Minimap.Draw();
+        else if (el->m_iParam == IF_RADAR_PNI)
+            g_MatrixMap->m_Minimap.DrawRadar(float(g_IFaceList->m_IFRadarPosX + 90),
+                                             float(g_IFaceList->m_IFRadarPosY + 93), RADAR_RADIUS);
+        if (constructor)
+            player->m_Constructor->Render();
     }
+    if (pending)
+        CIFaceElement::DrawBatch();
 }
 
 bool CInterface::OnMouseMove(CPoint mouse) {

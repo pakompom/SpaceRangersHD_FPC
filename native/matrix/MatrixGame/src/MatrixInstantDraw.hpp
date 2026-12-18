@@ -22,6 +22,12 @@ struct SVert_V4_UV : public SVertBase {
     float tu, tv;
 };
 
+struct SVert_V4_C_UV {
+    D3DXVECTOR4 p;
+    DWORD color;
+    float tu, tv;
+};
+
 struct SVert_V4_C : public SVertBase {
     D3DXVECTOR4 p;
     DWORD col;
@@ -34,6 +40,7 @@ struct SVert_V4 : public SVertBase {
 enum E_FVF {
     IDFVF_V3_C_UV,
     IDFVF_V4_UV,
+    IDFVF_V4_C_UV,
     IDFVF_V4_C,
     IDFVF_V4,
 
@@ -77,6 +84,9 @@ public:
         m_FVFs[IDFVF_V4_UV].fvf = D3DFVF_XYZRHW | D3DFVF_TEX1;
         m_FVFs[IDFVF_V4_UV].stride = sizeof(SVert_V4_UV);
 
+        m_FVFs[IDFVF_V4_C_UV].fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+        m_FVFs[IDFVF_V4_C_UV].stride = sizeof(SVert_V4_C_UV);
+
         m_FVFs[IDFVF_V4_C].fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
         m_FVFs[IDFVF_V4_C].stride = sizeof(SVert_V4_C);
 
@@ -94,6 +104,7 @@ public:
     static void DrawFrameBegin(void);
     static void BeginDraw(E_FVF fvf);
     static void AddVerts(const void *v, CBaseTexture *tex, std::optional<DWORD> tf = {});  // add 4 verts
+    static void AddSprite(const SVert_V4_UV *quad, CBaseTexture *tex, DWORD color);
     static void ActualDraw(void);
 
     static void MarkAllBuffersNoNeed(void);

@@ -155,11 +155,9 @@ void CMatrixProgressBar::Draw(SPBPos *pos, bool pbd) {
     p[7].tv = 0;
 
     if (!pbd) {
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF));
-
-        CInstDraw::AddVerts(p, m_Tex);
-        CInstDraw::AddVerts(p + 2, m_Tex);
-        CInstDraw::AddVerts(p + 4, m_Tex);
+        CInstDraw::AddSprite(p, m_Tex, 0xffffffff);
+        CInstDraw::AddSprite(p + 2, m_Tex, 0xffffffff);
+        CInstDraw::AddSprite(p + 4, m_Tex, 0xffffffff);
     }
     else {
         DWORD c;
@@ -226,7 +224,7 @@ void CMatrixProgressBar::Draw(SPBPos *pos, bool pbd) {
             p[2].p = D3DXVECTOR4(posx + h + h, posy + h, PB_Z, 1.0f);
             p[3].p = D3DXVECTOR4(posx + h + h, posy, PB_Z, 1.0f);
 
-            CInstDraw::AddVerts(p, m_Tex, cc);
+            CInstDraw::AddSprite(p, m_Tex, cc);
         }
         else {
             p[0].p = D3DXVECTOR4(posx, posy + h, PB_Z, 1.0f);
@@ -250,24 +248,24 @@ void CMatrixProgressBar::Draw(SPBPos *pos, bool pbd) {
             if (w < (h + h)) {
                 float k = 0.25f * w / h;
 
-                CInstDraw::AddVerts(p + 4, m_Tex, cc);
+                CInstDraw::AddSprite(p + 4, m_Tex, cc);
 
                 p[4].tu = 0.25f + k;
                 p[5].tu = 0.25f + k;
 
-                CInstDraw::AddVerts(p, m_Tex, cc);
-                CInstDraw::AddVerts(p + 2, m_Tex, cc);
+                CInstDraw::AddSprite(p, m_Tex, cc);
+                CInstDraw::AddSprite(p + 2, m_Tex, cc);
             }
             else {
-                CInstDraw::AddVerts(p, m_Tex, cc);
-                CInstDraw::AddVerts(p + 2, m_Tex, cc);
-                CInstDraw::AddVerts(p + 4, m_Tex, cc);
+                CInstDraw::AddSprite(p, m_Tex, cc);
+                CInstDraw::AddSprite(p + 2, m_Tex, cc);
+                CInstDraw::AddSprite(p + 4, m_Tex, cc);
             }
         }
     }
 }
 
-static void bdi(void) {
+static void BeginBarBatch() {
     g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0));
@@ -278,18 +276,18 @@ static void bdi(void) {
     g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
     g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 
-    g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF);
-
-    SetTextureStages(TextureStages::Tinted);
+    SetTextureStages(TextureStages::Sprite);
 
     ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT));
     ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT));
     ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE));
 
     ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0));
+    CInstDraw::BeginDraw(IDFVF_V4_C_UV);
 }
 
-static void adb(void) {
+static void EndBarBatch() {
+    CInstDraw::ActualDraw();
     g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0x08));
@@ -304,79 +302,25 @@ void CMatrixProgressBar::DrawAll(void) {
     if (m_First == NULL && m_FirstClones == NULL)
         return;
 
-    bdi();
-
-    CInstDraw::BeginDraw(IDFVF_V4_UV);
-
-    CMatrixProgressBar *pb = m_First;
-    while (pb) {
-        pb->Draw(false);
-        pb = pb->m_Next;
+    BeginBarBatch();
+    for (bool fill : {false, true}) {
+        for (auto *pb = m_First; pb; pb = pb->m_Next)
+            pb->Draw(fill);
+        for (auto *pb = m_FirstClones; pb; pb = pb->m_Next)
+            pb->Draw(fill);
     }
-    pb = m_FirstClones;
-    while (pb) {
-        pb->Draw(false);
-        pb = pb->m_Next;
-    }
-
-    CInstDraw::ActualDraw();
-
-    CInstDraw::BeginDraw(IDFVF_V4_UV);
-
-    pb = m_First;
-    while (pb) {
-        pb->Draw(true);
-        pb = pb->m_Next;
-    }
-    pb = m_FirstClones;
-    while (pb) {
-        pb->Draw(true);
-        pb = pb->m_Next;
-    }
-
-    CInstDraw::ActualDraw();
-
-    adb();
+    EndBarBatch();
 }
 
 void CMatrixProgressBar::DrawAllClones(void) {
     DTRACE();
-
-    if (m_FirstClones == NULL)
+    if (!m_FirstClones)
         return;
 
-    bdi();
-
-    //   ASSERT_DX(g_Sampler.SetState(0,D3DSAMP_MAGFILTER,			D3DTEXF_LINEAR));
-    // ASSERT_DX(g_Sampler.SetState(0,D3DSAMP_MINFILTER,			D3DTEXF_NONE));
-    // ASSERT_DX(g_Sampler.SetState(0,D3DSAMP_MIPFILTER,			D3DTEXF_NONE));
-
-    //   g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU,  D3DTADDRESS_CLAMP);
-    //   g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV,  D3DTADDRESS_CLAMP);
-    // ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE,				D3DZB_FALSE));
-    // ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE,		FALSE));
-    // ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE,		TRUE));
-
-    //   SetColorOpAnyOrder(0, D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_TFACTOR);
-    //   SetAlphaOpAnyOrder(0, D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_TFACTOR);
-    //   SetColorOpDisable(1);
-
-    CInstDraw::BeginDraw(IDFVF_V4_UV);
-
-    CMatrixProgressBar *pb = m_FirstClones;
-    while (pb) {
-        pb->DrawClones(false);
-        pb = pb->m_Next;
+    BeginBarBatch();
+    for (bool fill : {false, true}) {
+        for (auto *pb = m_FirstClones; pb; pb = pb->m_Next)
+            pb->DrawClones(fill);
     }
-    CInstDraw::ActualDraw();
-
-    CInstDraw::BeginDraw(IDFVF_V4_UV);
-    pb = m_FirstClones;
-    while (pb) {
-        pb->DrawClones(true);
-        pb = pb->m_Next;
-    }
-    CInstDraw::ActualDraw();
-
-    adb();
+    EndBarBatch();
 }

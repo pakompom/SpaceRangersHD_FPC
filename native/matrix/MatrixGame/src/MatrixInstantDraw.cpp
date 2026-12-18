@@ -58,13 +58,22 @@ void CInstDraw::BeginDraw(E_FVF fvf) {
     m_Current = fvf;
 }
 
+void CInstDraw::AddSprite(const SVert_V4_UV *quad, CBaseTexture *tex, DWORD color) {
+    ASSERT(m_Current == IDFVF_V4_C_UV);
+    SVert_V4_C_UV vertices[4];
+    for (int i = 0; i < 4; ++i)
+        vertices[i] = {quad[i].p, color, quad[i].tu, quad[i].tv};
+    AddVerts(vertices, tex);
+}
+
 void CInstDraw::AddVerts(const void *v, CBaseTexture *tex, std::optional<DWORD> tf) {
 #ifdef _DEBUG
     if (m_Current == IDFVF_CNT)
         ERROR_S(L"Error #2 in instant draw");
 #endif
     auto &batch = m_FVFs[m_Current];
-    int i = 0;
+    // HUD sprites can overlap. Only extend the last run for these quads.
+    int i = m_Current == IDFVF_V4_C_UV && batch.sets_cnt ? batch.sets_cnt - 1 : 0;
     for (; i < batch.sets_cnt; ++i) {
         const auto &set = batch.sets[i];
         if (set.tex == tex && (!tf || (set.tf_used && set.tf == *tf)))

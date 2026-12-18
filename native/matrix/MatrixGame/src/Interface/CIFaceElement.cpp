@@ -170,25 +170,8 @@ static float touchIconScale(const CIFaceElement &e) {
 }
 #endif
 
-void CIFaceElement::Render(BYTE alpha) {
-    CMatrixSideUnit *player_side = g_MatrixMap->GetPlayerSide();
-
-    g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-    g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-    g_Sampler.SetState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-
-    g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
-    g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0);
-
-    g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
-    g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-    g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-    SetTextureStages(TextureStages::Faded);
-
-    g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, ((DWORD)alpha << 24));
-
-    CInstDraw::BeginDraw(IDFVF_V4_UV);
-
+void CIFaceElement::AddToBatch() {
+    const DWORD color = (DWORD(m_VisibleAlpha) << 24) | 0x00ffffff;
     if (m_nId == IF_CALLHELL_ID && GetState() == IFACE_DISABLED) {
         m_StateImages[GetState()].pImage->Prepare();
 
@@ -219,9 +202,9 @@ void CIFaceElement::Render(BYTE alpha) {
             geom[i].tu += d;
         }
 
-        CInstDraw::AddVerts(geom, m_StateImages[GetState()].pImage);
+        CInstDraw::AddSprite(geom, m_StateImages[GetState()].pImage, color);
 
-        CInstDraw::AddVerts(geom + 4, m_StateImages[GetState()].pImage);
+        CInstDraw::AddSprite(geom + 4, m_StateImages[GetState()].pImage, color);
     }
     else {
 #if defined _TRACE || defined _DEBUG
@@ -253,17 +236,31 @@ void CIFaceElement::Render(BYTE alpha) {
                 v.p.x = cx + (v.p.x - cx) * scale;
                 v.p.y = cy + (v.p.y - cy) * scale;
             }
-            CInstDraw::AddVerts(icon, image.pImage);
+            CInstDraw::AddSprite(icon, image.pImage, color);
         } else
 #endif
-            CInstDraw::AddVerts(image.m_Geom, image.pImage);
+            CInstDraw::AddSprite(image.m_Geom, image.pImage, color);
 
         if (m_Animation) {
             m_Animation->GetCurrentFrame()->m_StateImages[IFACE_NORMAL].pImage->Prepare();
-            CInstDraw::AddVerts(m_Animation->GetCurrentFrame()->m_StateImages[IFACE_NORMAL].m_Geom,
-                                m_Animation->GetCurrentFrame()->m_StateImages[IFACE_NORMAL].pImage);
+            CInstDraw::AddSprite(m_Animation->GetCurrentFrame()->m_StateImages[IFACE_NORMAL].m_Geom,
+                                m_Animation->GetCurrentFrame()->m_StateImages[IFACE_NORMAL].pImage, color);
         }
     }
+}
+
+void CIFaceElement::DrawBatch() {
+    g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+    g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+    g_Sampler.SetState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+
+    g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+    g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0);
+
+    g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+    g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    SetTextureStages(TextureStages::Sprite);
 
     g_D3DD->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, FALSE);
     CInstDraw::ActualDraw();
@@ -276,16 +273,6 @@ void CIFaceElement::Render(BYTE alpha) {
 
     g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0x08);
-
-    if (m_iParam == IF_MAP_PANELI) {
-        g_MatrixMap->m_Minimap.Draw();
-    }
-    else if (m_iParam == IF_RADAR_PNI) {
-        g_MatrixMap->m_Minimap.DrawRadar(float(g_IFaceList->m_IFRadarPosX + 90), float(g_IFaceList->m_IFRadarPosY + 93),
-                                         RADAR_RADIUS);  // 90,92
-    }
-
-    return;
 }
 
 bool CIFaceElement::ElementCatch(CPoint mouse) {

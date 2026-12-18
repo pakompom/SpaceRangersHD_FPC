@@ -99,7 +99,8 @@ public:
     virtual bool OnMouseLBDown() { return false; }
     virtual bool OnMouseRBDown() { return false; }
     virtual void BeforeRender(void);
-    virtual void Render(BYTE m_VisibleAlpha);
+    void AddToBatch();
+    static void DrawBatch();
     virtual void Reset();
     void LogicTakt(int ms);
 
