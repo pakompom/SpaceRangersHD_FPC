@@ -4,6 +4,7 @@
 // Refer to the LICENSE file included
 
 #include "ShadowStencil.hpp"
+#include <climits>
 #include <algorithm>
 #include <cmath>
 
@@ -20,17 +21,20 @@ static SVONormal quantizeLight(const D3DXVECTOR3 &light) {
 
 bool CVOShadowStencil::Frame::UpdateFacing(const SVOShadowFrame &mesh, SVONormal light, bool invert) {
     // Translation or a different floor may change ray lengths alone.
-    bool changed = m_invert != invert || m_facing.size() != mesh.normals.size();
+    int changed = m_invert != invert || m_facing.size() != mesh.normals.size();
     m_invert = invert;
     if (m_light.all == light.all && !changed) return false;
     m_light = light;
     m_facing.resize(mesh.normals.size());
     const SVOShadowFrame::Normal l(light);
-    for (size_t i = 0; i < mesh.normals.size(); ++i) {
-        const auto &n = mesh.normals[i];
+    const auto count = mesh.normals.size();
+    auto *facing = m_facing.data();
+    const auto *normals = mesh.normals.data();
+    for (size_t i = 0; i < count; ++i) {
+        const auto &n = normals[i];
         const BYTE back = n.x * l.x + n.y * l.y + n.z * l.z < 0;
-        changed |= m_facing[i] != back;
-        m_facing[i] = back;
+        changed |= facing[i] ^ back;
+        facing[i] = back;
     }
     return changed;
 }
@@ -91,26 +95,36 @@ void CVOShadowStencil::Build(CVectorObjectAnim &model, const D3DXMATRIX &world, 
 #endif
     fd.m_extent = extent;
     const bool changed = fd.UpdateFacing(mesh, quantized, invert);
-    auto buildIndices = [&](auto vertex) {
-        fd.m_preInds.clear();
-        for (const auto &edge : mesh.edges) {
-            const bool flip = fd.m_facing[edge.n0];
-            if (flip == fd.m_facing[edge.n1]) continue;
-            const int b = vertex(edge.v0) | int(flip != invert);
-            const int a = vertex(edge.v1) | int(flip != invert);
-            // Original and extruded vertices are adjacent, so bit zero chooses
-            // which end of each silhouette edge starts the two triangles.
-            const WORD quad[] = {WORD(a), WORD(b), WORD(a ^ 1), WORD(b), WORD(b ^ 1), WORD(a ^ 1)};
-            fd.m_preInds.insert(fd.m_preInds.end(), quad, quad + 6);
+    auto buildIndices = [&](auto vertex, bool resident) {
+        // With resident rays, overwrite the same scratch quad until the
+        // adjacent faces disagree. Avoid a branch on each silhouette test
+        // and a vector append for each accepted edge. CPU extrusion must
+        // still skip non-silhouette vertices before allocating their IDs.
+        if (mesh.edges.empty()) {
+            fd.m_preInds.clear();
+            return;
         }
+        static thread_local std::vector<WORD> indices;
+        if (indices.size() < mesh.edges.size() * 6) indices.resize(mesh.edges.size() * 6);
+        WORD *dst = indices.data();
+        const auto *faces = fd.m_facing.data();
+        for (const auto &edge : mesh.edges) {
+            const int flip = faces[edge.n0];
+            const int silhouette = flip ^ faces[edge.n1];
+            if (!resident && !silhouette) continue;
+            const int b = vertex(edge.v0) | (flip ^ invert);
+            const int a = vertex(edge.v1) | (flip ^ invert);
+            // Bit zero selects the original or extruded end of a ray.
+            const WORD quad[] = {WORD(a), WORD(b), WORD(a ^ 1), WORD(b), WORD(b ^ 1), WORD(a ^ 1)};
+            memcpy(dst, quad, sizeof(quad));
+            dst += 6 * silhouette;
+        }
+        fd.m_preInds.assign(indices.data(), dst);
     };
 #ifdef MATRIX_HOSTED
-    // Each model stores both endpoints of every ray once. Changes to the
-    // light and clipping plane only require a new set of uniforms. Even a
-    // changed silhouette now uploads indices alone, without a vertex remap.
     if (mesh.CanUseShadowRays()) {
         fd.m_ray = {vLight.x, vLight.y, vLight.z, len};
-        if (changed) buildIndices([&](int i) { return (i - mesh.firstVertex) * 2; });
+        if (changed) buildIndices([](int i) { return i * 2; }, true);
         return;
     }
 #endif
@@ -127,35 +141,42 @@ void CVOShadowStencil::Build(CVectorObjectAnim &model, const D3DXMATRIX &world, 
     }
     fd.m_preVerts.clear();
     static thread_local std::vector<int> verts;
-    verts.assign(mesh.vertexCount, -1);
+    verts.assign(mesh.vertices.size(), -1);
     auto vertex = [&](int index) {
-        ASSERT(index >= mesh.firstVertex && index - mesh.firstVertex < mesh.vertexCount);
-        int &id = verts[index - mesh.firstVertex];
+        int &id = verts[index];
         if (id < 0) {
             if (fd.m_preVerts.size() > 65534) ERROR_E;  // Two vertices per ray, WORD indices.
             id = int(fd.m_preVerts.size());
-            const auto &p = obj.m_Geometry.m_Vertices.verts[index].v;
+            const auto &p = obj.m_Geometry.m_Vertices.verts[mesh.vertices[index]].v;
             fd.m_preVerts.push_back(p);
             fd.m_preVerts.push_back(extrude(p));
         }
         return id;
     };
 
-    buildIndices(vertex);
+    buildIndices(vertex, false);
 }
 
 #ifdef MATRIX_HOSTED
 void CVectorObject::BindShadowRays() {
     if (!m_ShadowRays) {
-        const auto &vertices = m_Geometry.m_Vertices;
-        const unsigned n = unsigned(vertices.size / sizeof(SVOVertex));
-        CREATE_VB(n * 2 * sizeof(D3DXVECTOR4), D3DFVF_XYZ, m_ShadowRays);
+        size_t count = 0;
+        for (auto &frame : m_ShadowFrames) {
+            if (!frame.CanUseShadowRays()) continue;
+            frame.firstVertex = int(count);
+            count += frame.vertices.size();
+            if (count > INT_MAX / (2 * sizeof(D3DXVECTOR4))) ERROR_E;
+        }
+        CREATE_VB(count * 2 * sizeof(D3DXVECTOR4), D3DFVF_XYZ, m_ShadowRays);
         D3DXVECTOR4 *rays;
         LOCK_VB(m_ShadowRays, &rays);
-        for (unsigned i = 0; i < n; ++i) {
-            const auto &v = vertices.verts[i].v;
-            rays[2 * i] = {v.x, v.y, v.z, 0};
-            rays[2 * i + 1] = {v.x, v.y, v.z, 1};
+        for (const auto &frame : m_ShadowFrames) {
+            if (!frame.CanUseShadowRays()) continue;
+            for (int index : frame.vertices) {
+                const auto &v = m_Geometry.m_Vertices.verts[index].v;
+                *rays++ = {v.x, v.y, v.z, 0};
+                *rays++ = {v.x, v.y, v.z, 1};
+            }
         }
         UNLOCK_VB(m_ShadowRays);
     }

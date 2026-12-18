@@ -253,10 +253,11 @@ struct SVOShadowFrame {
     struct Edge { int v0, v1, n0, n1; };
     std::vector<Normal> normals;
     std::vector<Edge> edges;
-    int firstVertex{}, vertexCount{};
+    std::vector<int> vertices;
+    int firstVertex{};
 
     // Each ray needs two indices. Reserve 0xffff for primitive restart.
-    bool CanUseShadowRays() const { return vertexCount <= UINT16_MAX / 2; }
+    bool CanUseShadowRays() const { return vertices.size() <= UINT16_MAX / 2; }
 };
 
 struct SVOKadrEdge {

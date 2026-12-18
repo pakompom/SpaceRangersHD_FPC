@@ -293,7 +293,7 @@ static void orderOpaqueIndices(SVOGeometry &g) {
 
 // Expand the disk records once. A light change now classifies each distinct face
 // normal once, even when several edges share it.
-static void loadShadowFrame(SVOShadowFrame &frame, const BYTE *edges, int count, int vertexBytes) {
+static void loadShadowFrame(SVOShadowFrame &frame, const BYTE *edges, int count, std::vector<int> &remap) {
     std::unordered_map<DWORD, int> normals;
     normals.reserve(count / 2);
     auto face = [&](const SVONormal &n) {
@@ -301,32 +301,29 @@ static void loadShadowFrame(SVOShadowFrame &frame, const BYTE *edges, int count,
         if (added) frame.normals.emplace_back(n);
         return it->second;
     };
-    auto vertex = [vertexBytes](int offset) {
+    // A pose can reference widely separated vertex ranges in an animated
+    // mesh. Number the used endpoints locally so a pair still fits in WORD.
+    auto vertex = [&](int offset) {
         constexpr int stride = sizeof(SVOVertex);
-        if (offset < 0 || offset > vertexBytes - stride || offset % stride) ERROR_E;
-        return offset / stride;
+        const int source = offset / stride;
+        if (offset < 0 || offset % stride || size_t(source) >= remap.size()) ERROR_E;
+        int &id = remap[source];
+        if (id < 0) {
+            id = int(frame.vertices.size());
+            frame.vertices.push_back(source);
+        }
+        return id;
     };
-
     frame.edges.reserve(count);
-    int lo = INT_MAX, hi = 0;
     for (int j = 0; j < count; ++j) {
         SVOKadrEdge e;
         memcpy(&e, edges + j * sizeof(e), sizeof(e));
-        const int a = vertex(e.v00), b = vertex(e.v01);
-        frame.edges.push_back({a, b, face(e.n0), face(e.n1)});
-        lo = std::min({lo, a, b});
-        hi = std::max({hi, a, b});
+        frame.edges.push_back({vertex(e.v00), vertex(e.v01), face(e.n0), face(e.n1)});
     }
-    frame.firstVertex = lo;
-    frame.vertexCount = hi - lo + 1;
+    for (int source : frame.vertices) remap[source] = -1;
 
     // Group incident edges for post-transform reuse. Stencil operations wrap.
-    std::vector<int> first(frame.vertexCount);
-    for (int j = count - 1; j >= 0; --j) {
-        const auto &edge = frame.edges[j];
-        first[edge.v0 - lo] = first[edge.v1 - lo] = j;
-    }
-    auto rank = [&](const auto &edge) { return std::min(first[edge.v0 - lo], first[edge.v1 - lo]); };
+    auto rank = [](const auto &edge) { return std::min(edge.v0, edge.v1); };
     std::stable_sort(frame.edges.begin(), frame.edges.end(), [&](const auto &a, const auto &b) {
         return rank(a) < rank(b);
     });
@@ -485,13 +482,13 @@ void CVectorObject::LoadSpecial(EObjectLoad olf, SKIN_GET sg, DWORD gsp) {
             const int count = sz / sizeof(SVOKadrEdge);
             const auto *edges = c2->GetFirst<BYTE>(0);
             m_ShadowFrames.resize(m_Geometry.m_FramesCnt);
+            std::vector<int> remap(m_Geometry.m_Vertices.size / sizeof(SVOVertex), -1);
             for (int i = 0; i < m_Geometry.m_FramesCnt; ++i) {
                 const auto &k = m_Geometry.m_Frames[i];
                 if (!k.m_EdgeCnt) continue;
                 if (k.m_EdgeStart < 0 || k.m_EdgeCnt < 0 || k.m_EdgeStart > count - k.m_EdgeCnt)
                     ERROR_E;
-                loadShadowFrame(m_ShadowFrames[i], edges + k.m_EdgeStart * sizeof(SVOKadrEdge), k.m_EdgeCnt,
-                                m_Geometry.m_Vertices.size);
+                loadShadowFrame(m_ShadowFrames[i], edges + k.m_EdgeStart * sizeof(SVOKadrEdge), k.m_EdgeCnt, remap);
             }
         }
 
