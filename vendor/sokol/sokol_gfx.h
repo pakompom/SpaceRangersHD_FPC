@@ -1,6 +1,6 @@
 // MatrixGame modifications: filterable SG_PIXELFORMAT_RGB565 for host bitmaps,
 // independent GL texture and sampler updates, cached vertex attribute divisors,
-// and GLES depth/stencil invalidation only when the attachment is present.
+// bounded shader binding scans, and GLES depth/stencil invalidation only when the attachment is present.
 #if defined(SOKOL_IMPL) && !defined(SOKOL_GFX_IMPL)
 #define SOKOL_GFX_IMPL
 #endif
@@ -7566,6 +7566,8 @@ typedef struct {
 typedef struct {
     uint32_t required_bindings_and_uniforms;
     bool is_compute;
+    // Exclusive upper bounds, including any gaps between active slots.
+    uint8_t view_end, storage_end, sampler_end, texture_sampler_end;
     _sg_shader_attr_t attrs[SG_MAX_VERTEX_ATTRIBUTES];
     _sg_shader_uniform_block_t uniform_blocks[SG_MAX_UNIFORMBLOCK_BINDSLOTS];
     _sg_shader_view_t views[SG_MAX_VIEW_BINDSLOTS];
@@ -9608,6 +9610,12 @@ _SOKOL_PRIVATE void _sg_shader_common_init(_sg_shader_common_t* cmn, const sg_sh
             dst->access_format = src->access_format;
             dst->simg_writeonly = src->writeonly;
         }
+        if (dst->view_type != SG_VIEWTYPE_INVALID) {
+            cmn->view_end = (uint8_t)(i + 1);
+            if (dst->view_type != SG_VIEWTYPE_TEXTURE) {
+                cmn->storage_end = cmn->view_end;
+            }
+        }
     }
     for (size_t i = 0; i < SG_MAX_SAMPLER_BINDSLOTS; i++) {
         const sg_shader_sampler* src = &desc->samplers[i];
@@ -9615,6 +9623,7 @@ _SOKOL_PRIVATE void _sg_shader_common_init(_sg_shader_common_t* cmn, const sg_sh
         if (src->stage != SG_SHADERSTAGE_NONE) {
             cmn->required_bindings_and_uniforms |= required_bindings_flag;
             dst->stage = src->stage;
+            cmn->sampler_end = (uint8_t)(i + 1);
             dst->sampler_type = src->sampler_type;
         }
     }
@@ -9626,6 +9635,7 @@ _SOKOL_PRIVATE void _sg_shader_common_init(_sg_shader_common_t* cmn, const sg_sh
             SOKOL_ASSERT((src->view_slot >= 0) && (src->view_slot < SG_MAX_VIEW_BINDSLOTS));
             SOKOL_ASSERT(cmn->views[src->view_slot].view_type == SG_VIEWTYPE_TEXTURE);
             SOKOL_ASSERT(cmn->views[src->view_slot].stage == src->stage);
+            cmn->texture_sampler_end = (uint8_t)(i + 1);
             dst->view_slot = src->view_slot;
             SOKOL_ASSERT((src->sampler_slot >= 0) && (src->sampler_slot < SG_MAX_SAMPLER_BINDSLOTS));
             SOKOL_ASSERT(desc->samplers[src->sampler_slot].stage == src->stage);
@@ -13229,7 +13239,7 @@ _SOKOL_PRIVATE void _sg_gl_handle_memory_barriers(const _sg_shader_t* shd, const
                 buf->gl.gpu_dirty_flags &= (uint8_t)~_SG_GL_GPUDIRTY_INDEXBUFFER;
             }
         }
-        for (size_t i = 0; i < SG_MAX_VIEW_BINDSLOTS; i++) {
+        for (size_t i = 0; i < shd->cmn.view_end; i++) {
             const _sg_view_t* view = bnd->views[i];
             if (!view) {
                 continue;
@@ -13806,7 +13816,7 @@ _SOKOL_PRIVATE bool _sg_gl_apply_bindings(_sg_bindings_ptrs_t* bnd) {
 
     // bind combined texture-samplers
     _SG_GL_CHECK_ERROR();
-    for (size_t tex_smp_index = 0; tex_smp_index < SG_MAX_TEXTURE_SAMPLER_PAIRS; tex_smp_index++) {
+    for (size_t tex_smp_index = 0; tex_smp_index < shd->cmn.texture_sampler_end; tex_smp_index++) {
         const _sg_shader_texture_sampler_t* tex_smp = &shd->cmn.texture_samplers[tex_smp_index];
         if (tex_smp->stage == SG_SHADERSTAGE_NONE) {
             continue;
@@ -13834,7 +13844,7 @@ _SOKOL_PRIVATE bool _sg_gl_apply_bindings(_sg_bindings_ptrs_t* bnd) {
     _SG_GL_CHECK_ERROR();
 
     // bind storage buffer and images
-    for (size_t i = 0; i < SG_MAX_VIEW_BINDSLOTS; i++) {
+    for (size_t i = 0; i < shd->cmn.storage_end; i++) {
         if (shd->cmn.views[i].stage == SG_SHADERSTAGE_NONE) {
             continue;
         }
@@ -29930,7 +29940,7 @@ SOKOL_API_IMPL void sg_apply_bindings(const sg_bindings* bindings) {
         }
     }
 
-    for (int i = 0; i < SG_MAX_VIEW_BINDSLOTS; i++) {
+    for (int i = 0; i < shd->cmn.view_end; i++) {
         if (shd->cmn.views[i].view_type != SG_VIEWTYPE_INVALID) {
             SOKOL_ASSERT(bindings->views[i].id != SG_INVALID_ID);
             _sg_view_t* view = _sg_lookup_view(bindings->views[i].id);
@@ -29952,7 +29962,7 @@ SOKOL_API_IMPL void sg_apply_bindings(const sg_bindings* bindings) {
         }
     }
 
-    for (size_t i = 0; i < SG_MAX_SAMPLER_BINDSLOTS; i++) {
+    for (size_t i = 0; i < shd->cmn.sampler_end; i++) {
         if (shd->cmn.samplers[i].stage != SG_SHADERSTAGE_NONE) {
             SOKOL_ASSERT(bindings->samplers[i].id != SG_INVALID_ID);
             bnd.smps[i] = _sg_lookup_sampler(bindings->samplers[i].id);
