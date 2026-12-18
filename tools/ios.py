@@ -154,12 +154,40 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
         tuple(libraries),
     )
     verify_executable(executable, config.target, arch)
-    package_ios(config)
+    package_ios(config, rebuild)
     return config.artifact
 
 
-def package_ios(config: BuildConfig) -> None:
+def icon_files(app: Path) -> list[Path]:
+    return [app / "Assets.car", *app.glob("AppIcon*.png")]
+
+
+def package_ios(config: BuildConfig, rebuild: bool = False) -> None:
+    catalog = config.root / "assets/icons/ios/Assets.xcassets"
+    platform_name = "iphoneos" if config.target == "ios" else "iphonesimulator"
+    icon_info = config.work / "app-icon.plist"
+    command = [
+        "xcrun", "actool", "--platform", platform_name,
+        "--minimum-deployment-target", IOS_MIN_VERSION,
+        "--target-device", "iphone", "--target-device", "ipad",
+        "--app-icon", "AppIcon", "--output-partial-info-plist", icon_info,
+        "--compile", config.artifact, catalog,
+    ]  # fmt: skip
+    icon_stamp = BuildStamp(config.work / "app-icon-inputs.json")
+    actool = output("xcrun", "--find", "actool")
+    inputs = file_state([actool, *(p for p in catalog.rglob("*") if p.is_file())])
+
+    def icon_signature() -> str:
+        # actool chooses the PNG names. Track its outputs to catch missing sizes.
+        outputs = file_state([icon_info, *icon_files(config.artifact)])
+        return json.dumps([list(map(str, command)), inputs, outputs])
+
+    if rebuild or not icon_stamp.matches(icon_signature()):
+        with icon_stamp.recording(icon_signature):
+            run_step(config.work, "app-icon", command)
+
     info = {
+        **plistlib.loads(icon_info.read_bytes()),
         "CFBundleExecutable": "Rangers",
         "CFBundleIdentifier": APPLICATION_ID,
         "CFBundleName": "Space Rangers HD",
@@ -201,7 +229,15 @@ def package_ios(config: BuildConfig) -> None:
         stamp = BuildStamp(config.work / "sign-inputs.json")
 
         def signature() -> str:
-            return json.dumps(file_state([config.binary_directory / "Rangers", info_file]))
+            return json.dumps(
+                file_state(
+                    [
+                        config.binary_directory / "Rangers",
+                        info_file,
+                        *icon_files(config.artifact),
+                    ]
+                )
+            )
 
         if not stamp.matches(signature(), config.artifact / "_CodeSignature/CodeResources"):
             # Signing modifies the executable; record its state after success.

@@ -73,10 +73,15 @@ def package_macos(config: BuildConfig, changed: bool) -> None:
             work, "symbols-Rangers", ["xcrun", "dsymutil", libraries / "Rangers", "-o", symbols]
         )
         changed = True
+    resources = app / "Contents/Resources"
+    resources.mkdir(exist_ok=True)
+    if copy_if_changed(config.root / "assets/icons/macos/Rangers.icns", resources / "Rangers.icns"):
+        changed = True
     info = plistlib.dumps(
         {
             "CFBundleExecutable": "Rangers",
             "CFBundleIdentifier": "org.spacerangershd.fpc",
+            "CFBundleIconFile": "Rangers.icns",
             "CFBundleName": "Space Rangers HD",
             "CFBundleDisplayName": "Space Rangers HD",
             "CFBundlePackageType": "APPL",

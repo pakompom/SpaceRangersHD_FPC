@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'assets/icons/android/**'
+      - 'assets/icons/windows/**'
       - 'source/**'
       - 'platform/**'
       - 'native/**'
@@ -27,6 +29,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'assets/icons/android/**'
+      - 'assets/icons/windows/**'
       - 'source/**'
       - 'platform/**'
       - 'native/**'

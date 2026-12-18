@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Rangers — Aurora Eclipse Feather</title>
+  <defs>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="275" y1="0" x2="690" y2="1024">
+      <stop offset="0%" stop-color="#b7fffb"/>
+      <stop offset="16%" stop-color="#178ea6"/>
+      <stop offset="31%" stop-color="#283675"/>
+      <stop offset="60%" stop-color="#082441"/>
+      <stop offset="83%" stop-color="#10517b"/>
+      <stop offset="100%" stop-color="#050d29"/>
+    </linearGradient>
+    <radialGradient id="ocean" gradientUnits="userSpaceOnUse" cx="496" cy="539" r="612">
+      <stop offset="0%" stop-color="#020820"/>
+      <stop offset="38%" stop-color="#061538"/>
+      <stop offset="64%" stop-color="#093261"/>
+      <stop offset="85%" stop-color="#075470"/>
+      <stop offset="100%" stop-color="#001838"/>
+    </radialGradient>
+    <radialGradient id="aurora" gradientUnits="userSpaceOnUse" cx="740" cy="29" r="599">
+      <stop offset="0%" stop-color="#94faff"/>
+      <stop offset="12%" stop-color="#11eace" stop-opacity="0.84"/>
+      <stop offset="39%" stop-color="#047fa5" stop-opacity="0.69"/>
+      <stop offset="75%" stop-color="#102869" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#0d2056" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet" gradientUnits="userSpaceOnUse" cx="177" cy="247" r="440">
+      <stop offset="0%" stop-color="#466af6" stop-opacity="0.8"/>
+      <stop offset="31%" stop-color="#203fab" stop-opacity="0.6"/>
+      <stop offset="73%" stop-color="#15175c" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#271173" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="horizon" gradientUnits="userSpaceOnUse" cx="275" cy="1010" r="435">
+      <stop offset="0%" stop-color="#12dccf" stop-opacity="0.95"/>
+      <stop offset="16%" stop-color="#0aaed3" stop-opacity="0.73"/>
+      <stop offset="40%" stop-color="#0066b0" stop-opacity="0.53"/>
+      <stop offset="100%" stop-color="#2a67eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" gradientUnits="userSpaceOnUse" cx="512" cy="512" r="646">
+      <stop offset="0%" stop-color="#072055" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#072055" stop-opacity="0"/>
+      <stop offset="77%" stop-color="#092556" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#071943" stop-opacity="0.34"/>
+    </radialGradient>
+    <linearGradient id="inside" gradientUnits="userSpaceOnUse" x1="462" y1="21" x2="462" y2="1005">
+      <stop offset="0%" stop-color="#ceffff" stop-opacity="0.8"/>
+      <stop offset="29%" stop-color="#20d3ff" stop-opacity="0.25"/>
+      <stop offset="47%" stop-color="#3678ff" stop-opacity="0.16"/>
+      <stop offset="88%" stop-color="#005197" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#01e6ff" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="orbitOutside" gradientUnits="userSpaceOnUse" x1="588" y1="120" x2="780" y2="761">
+      <stop offset="0%" stop-color="#f0ffff"/>
+      <stop offset="11%" stop-color="#67ffff"/>
+      <stop offset="30%" stop-color="#15aae8"/>
+      <stop offset="42%" stop-color="#137ccc"/>
+      <stop offset="53%" stop-color="#a4fcff"/>
+      <stop offset="59%" stop-color="#f8ffff"/>
+      <stop offset="67%" stop-color="#6fd7ff"/>
+      <stop offset="80%" stop-color="#216df3"/>
+      <stop offset="100%" stop-color="#45fbff"/>
+    </linearGradient>
+    <linearGradient id="orbitInside" gradientUnits="userSpaceOnUse" x1="611" y1="155" x2="461" y2="831">
+      <stop offset="0%" stop-color="#3264cb"/>
+      <stop offset="11%" stop-color="#073180"/>
+      <stop offset="24%" stop-color="#205ed7"/>
+      <stop offset="36%" stop-color="#4cc2ff"/>
+      <stop offset="50%" stop-color="#f3ffff"/>
+      <stop offset="57%" stop-color="#73e2ff"/>
+      <stop offset="67%" stop-color="#397af5"/>
+      <stop offset="86%" stop-color="#192c87"/>
+      <stop offset="100%" stop-color="#4ac8e3"/>
+    </linearGradient>
+    <radialGradient id="orbitShade" gradientUnits="userSpaceOnUse" cx="445" cy="170" r="146">
+      <stop offset="0%" stop-color="#020635" stop-opacity="0.98"/>
+      <stop offset="50%" stop-color="#01103b" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#032b7e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lowerShade" gradientUnits="userSpaceOnUse" cx="668" cy="695" r="128">
+      <stop offset="0%" stop-color="#020635" stop-opacity="0.98"/>
+      <stop offset="46%" stop-color="#01103b" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#032b7e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbitRim" gradientUnits="userSpaceOnUse" x1="197" y1="571" x2="825" y2="403">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="23%" stop-color="#adffff"/>
+      <stop offset="52%" stop-color="#319dff"/>
+      <stop offset="78%" stop-color="#4bfcff"/>
+      <stop offset="100%" stop-color="#efffff"/>
+    </linearGradient>
+    <path id="orbitShape" d="M197 571 C186 358 444 122 653 122 C822 122 914 247 889 410 C853 649 612 858 389 855 C311 854 254 817 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z" fill-rule="evenodd"/>
+    <linearGradient id="sunward" gradientUnits="userSpaceOnUse" x1="276" y1="157" x2="388" y2="709">
+      <stop offset="0%" stop-color="#fffdd9"/>
+      <stop offset="10%" stop-color="#ffffe8"/>
+      <stop offset="27%" stop-color="#ffdd75"/>
+      <stop offset="38%" stop-color="#fff4b0"/>
+      <stop offset="55%" stop-color="#fffff4"/>
+      <stop offset="64%" stop-color="#fff1bc"/>
+      <stop offset="74%" stop-color="#ffb637"/>
+      <stop offset="88%" stop-color="#fffbba"/>
+      <stop offset="100%" stop-color="#ffb444"/>
+    </linearGradient>
+    <linearGradient id="spine" gradientUnits="userSpaceOnUse" x1="280" y1="169" x2="412" y2="660">
+      <stop offset="0%" stop-color="#ffb02a"/>
+      <stop offset="17%" stop-color="#b94b0a"/>
+      <stop offset="39%" stop-color="#dd690b"/>
+      <stop offset="54%" stop-color="#ffc542"/>
+      <stop offset="66%" stop-color="#fff4b9"/>
+      <stop offset="75%" stop-color="#ffd768"/>
+      <stop offset="83%" stop-color="#ffa123"/>
+      <stop offset="100%" stop-color="#c04b0e"/>
+    </linearGradient>
+    <linearGradient id="bow" gradientUnits="userSpaceOnUse" x1="426" y1="213" x2="483" y2="601">
+      <stop offset="0%" stop-color="#ffe689"/>
+      <stop offset="16%" stop-color="#ffc148"/>
+      <stop offset="33%" stop-color="#e77d16"/>
+      <stop offset="49%" stop-color="#b5480a"/>
+      <stop offset="58%" stop-color="#a73809"/>
+      <stop offset="69%" stop-color="#ea7206"/>
+      <stop offset="79%" stop-color="#ffd653"/>
+      <stop offset="90%" stop-color="#e97e15"/>
+      <stop offset="100%" stop-color="#9f3109"/>
+    </linearGradient>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="275" y1="600" x2="859" y2="850">
+      <stop offset="0%" stop-color="#fff7bb"/>
+      <stop offset="10%" stop-color="#ffd651"/>
+      <stop offset="21%" stop-color="#e4790e"/>
+      <stop offset="33%" stop-color="#b94708"/>
+      <stop offset="52%" stop-color="#ffbe35"/>
+      <stop offset="66%" stop-color="#fff19c"/>
+      <stop offset="84%" stop-color="#ff9114"/>
+      <stop offset="100%" stop-color="#a6390a"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="232" y1="230" x2="671" y2="828">
+      <stop offset="0%" stop-color="#ffffd2"/>
+      <stop offset="45%" stop-color="#ffffea"/>
+      <stop offset="58%" stop-color="#ffac25"/>
+      <stop offset="79%" stop-color="#fff9bd"/>
+      <stop offset="100%" stop-color="#ffd55d"/>
+    </linearGradient>
+    <path id="rangerShape" d="M316 122 C505 185 722 307 639 492 C619 538 583 564 529 587 Q718 670 934 863 Q625 691 417 656 Q365 647 324 646 Q229 756 94 842 C267 646 358 350 316 122 Z M440 303 Q437 438 381 562 C537 538 608 435 440 303 Z" fill-rule="evenodd"/>
+  </defs>
+  <g id="enamel">
+    <rect x="13" y="14" width="998" height="998" rx="229" fill="#030b1d"/>
+    <rect x="17" y="16" width="990" height="986" rx="225" fill="url(#rim)"/>
+    <rect x="26" y="25" width="972" height="967" rx="216" fill="url(#ocean)"/>
+    <rect x="26" y="25" width="972" height="967" rx="216" fill="url(#aurora)"/>
+    <rect x="26" y="25" width="972" height="967" rx="216" fill="url(#violet)"/>
+    <rect x="26" y="25" width="972" height="967" rx="216" fill="url(#horizon)"/>
+    <rect x="26" y="25" width="972" height="967" rx="216" fill="url(#vignette)"/>
+    <rect x="27" y="26" width="970" height="965" rx="215" fill="none" stroke="url(#inside)" stroke-width="3"/>
+  </g>
+  <g id="orbit">
+    <g fill="#01051d" stroke="#01051d" stroke-linejoin="round">
+      <use xlink:href="#orbitShape" transform="translate(0 19.0)" opacity="0.006" stroke-width="60.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 18.1)" opacity="0.008" stroke-width="57.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 17.3)" opacity="0.009" stroke-width="54.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 16.4)" opacity="0.011" stroke-width="51.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 15.6)" opacity="0.013" stroke-width="48.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 14.8)" opacity="0.014" stroke-width="45.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 13.9)" opacity="0.016" stroke-width="42.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 13.1)" opacity="0.017" stroke-width="39.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 12.2)" opacity="0.019" stroke-width="36.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 11.4)" opacity="0.020" stroke-width="33.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 10.5)" opacity="0.022" stroke-width="30.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 9.7)" opacity="0.023" stroke-width="27.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 8.8)" opacity="0.025" stroke-width="24.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 7.9)" opacity="0.027" stroke-width="21.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 7.1)" opacity="0.028" stroke-width="18.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 6.3)" opacity="0.030" stroke-width="15.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 5.4)" opacity="0.031" stroke-width="12.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 4.5)" opacity="0.033" stroke-width="9.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 3.7)" opacity="0.034" stroke-width="6.0"/>
+      <use xlink:href="#orbitShape" transform="translate(0 2.9)" opacity="0.036" stroke-width="3.0"/>
+    </g>
+    <path fill="url(#orbitOutside)" d="M197 571 C186 358 444 122 653 122 C822 122 914 247 889 410 C853 649 612 858 389 855 C311 854 254 817 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z"/>
+    <path fill="url(#orbitInside)" d="M197 571 C225 355 457 153 640 153 C784 153 862 266 830 420 C780 651 541 835 369 835 Q280 837 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z"/>
+    <path fill="none" stroke="url(#orbitRim)" stroke-width="3.4" stroke-linecap="round" opacity="0.9" d="M197 571 C225 355 457 153 640 153 C784 153 862 266 830 420 C780 651 541 835 369 835 Q280 837 227 774"/>
+    <path fill="none" stroke="url(#orbitRim)" stroke-width="2" stroke-linecap="round" opacity="0.8" d="M197 571 C186 358 444 122 653 122 C822 122 914 247 889 410 C853 649 612 858 389 855 C311 854 254 817 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z"/>
+    <path fill="url(#orbitShade)" d="M197 571 C186 358 444 122 653 122 C822 122 914 247 889 410 C853 649 612 858 389 855 C311 854 254 817 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z"/>
+    <path fill="url(#lowerShade)" d="M197 571 C186 358 444 122 653 122 C822 122 914 247 889 410 C853 649 612 858 389 855 C311 854 254 817 227 774 C276 809 351 822 414 802 C612 739 768 561 771 363 C773 250 702 184 603 192 C435 207 247 383 197 571 Z"/>
+  </g>
+  <g id="ranger">
+    <g fill="#01051d" stroke="#01051d" stroke-linejoin="round">
+      <use xlink:href="#rangerShape" transform="translate(0 23.0)" opacity="0.011" stroke-width="68.0"/>
+      <use xlink:href="#rangerShape" transform="translate(0 22.3)" opacity="0.013" stroke-width="65.6"/>
+      <use xlink:href="#rangerShape" transform="translate(0 21.5)" opacity="0.015" stroke-width="63.1"/>
+      <use xlink:href="#rangerShape" transform="translate(0 20.8)" opacity="0.017" stroke-width="60.7"/>
+      <use xlink:href="#rangerShape" transform="translate(0 20.0)" opacity="0.019" stroke-width="58.3"/>
+      <use xlink:href="#rangerShape" transform="translate(0 19.3)" opacity="0.021" stroke-width="55.9"/>
+      <use xlink:href="#rangerShape" transform="translate(0 18.5)" opacity="0.023" stroke-width="53.4"/>
+      <use xlink:href="#rangerShape" transform="translate(0 17.8)" opacity="0.025" stroke-width="51.0"/>
+      <use xlink:href="#rangerShape" transform="translate(0 17.0)" opacity="0.027" stroke-width="48.6"/>
+      <use xlink:href="#rangerShape" transform="translate(0 16.3)" opacity="0.029" stroke-width="46.1"/>
+      <use xlink:href="#rangerShape" transform="translate(0 15.5)" opacity="0.031" stroke-width="43.7"/>
+      <use xlink:href="#rangerShape" transform="translate(0 14.7)" opacity="0.033" stroke-width="41.3"/>
+      <use xlink:href="#rangerShape" transform="translate(0 14.0)" opacity="0.035" stroke-width="38.9"/>
+      <use xlink:href="#rangerShape" transform="translate(0 13.3)" opacity="0.037" stroke-width="36.4"/>
+      <use xlink:href="#rangerShape" transform="translate(0 12.5)" opacity="0.039" stroke-width="34.0"/>
+      <use xlink:href="#rangerShape" transform="translate(0 11.8)" opacity="0.041" stroke-width="31.6"/>
+      <use xlink:href="#rangerShape" transform="translate(0 11.0)" opacity="0.043" stroke-width="29.1"/>
+      <use xlink:href="#rangerShape" transform="translate(0 10.3)" opacity="0.045" stroke-width="26.7"/>
+      <use xlink:href="#rangerShape" transform="translate(0 9.5)" opacity="0.047" stroke-width="24.3"/>
+      <use xlink:href="#rangerShape" transform="translate(0 8.8)" opacity="0.049" stroke-width="21.9"/>
+      <use xlink:href="#rangerShape" transform="translate(0 8.0)" opacity="0.051" stroke-width="19.4"/>
+      <use xlink:href="#rangerShape" transform="translate(0 7.3)" opacity="0.053" stroke-width="17.0"/>
+      <use xlink:href="#rangerShape" transform="translate(0 6.5)" opacity="0.055" stroke-width="14.6"/>
+      <use xlink:href="#rangerShape" transform="translate(0 5.8)" opacity="0.057" stroke-width="12.1"/>
+      <use xlink:href="#rangerShape" transform="translate(0 5.0)" opacity="0.059" stroke-width="9.7"/>
+      <use xlink:href="#rangerShape" transform="translate(0 4.3)" opacity="0.061" stroke-width="7.3"/>
+      <use xlink:href="#rangerShape" transform="translate(0 3.5)" opacity="0.063" stroke-width="4.9"/>
+      <use xlink:href="#rangerShape" transform="translate(0 2.8)" opacity="0.065" stroke-width="2.4"/>
+    </g>
+    <path fill="url(#sunward)" fill-rule="evenodd" d="M316 122 C505 185 722 307 639 492 C619 538 583 564 529 587 Q718 670 934 863 Q625 691 417 656 Q365 647 324 646 Q229 756 94 842 C267 646 358 350 316 122 Z M440 303 Q437 438 381 562 C537 538 608 435 440 303 Z"/>
+    <path fill="url(#spine)" fill-rule="evenodd" d="M316 122 L385 235 C389 356 359 495 301 601 Q232 723 94 842 Q229 756 324 646 Q365 647 417 656 Q625 691 934 863 Q670 666 450 596 C676 496 578 309 385 235 Z M440 303 Q437 438 381 562 C537 538 608 435 440 303 Z"/>
+    <path fill="url(#bow)" d="M385 235 C578 309 676 496 450 596 Q369 591 301 601 L381 562 C537 538 608 435 440 303 Z"/>
+    <path fill="url(#tail)" d="M301 601 Q369 591 450 596 Q670 666 934 863 Q625 691 417 656 Q365 647 324 646 Z"/>
+    <path fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" opacity="1" d="M316 122 L385 235 C389 356 359 495 301 601 Q232 723 94 842"/>
+    <path fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" opacity="1" d="M385 235 C578 309 676 496 450 596 Q670 666 934 863"/>
+    <path fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" opacity="1" d="M301 601 Q369 591 450 596"/>
+    <path fill="none" stroke="url(#edge)" stroke-width="2.7" stroke-linecap="round" opacity="0.94" d="M316 122 C505 185 722 307 639 492 C619 538 583 564 529 587 Q718 670 934 863 Q625 691 417 656 Q365 647 324 646 Q229 756 94 842 C267 646 358 350 316 122 Z M440 303 Q437 438 381 562 C537 538 608 435 440 303 Z"/>
+  </g>
+</svg>

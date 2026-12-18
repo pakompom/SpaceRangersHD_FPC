@@ -8,8 +8,8 @@ program Rangers;
 {$IMAGEBASE $00400000}
 {$SETPEFLAGS $20}
 {$I-}
-{$IF not Defined(WASI) and not Defined(ANDROID) and not Defined(SRHD_IOS) and not Defined(SWITCH)}
-  {$R Rangers.res}
+{$IFDEF MSWINDOWS}
+  {$R ../assets/icons/windows/Rangers.rc}
 {$ENDIF}
 
 uses

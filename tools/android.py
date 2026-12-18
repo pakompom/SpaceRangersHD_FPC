@@ -345,11 +345,16 @@ def package_android(config: BuildConfig, ndk: Path) -> Path:
         dex = Path(temporary) / "dex"
         generated = Path(temporary) / "generated"
         resources = Path(temporary) / "resources.zip"
+        icons = Path(temporary) / "icons.zip"
         classes.mkdir()
         dex.mkdir()
         generated.mkdir()
         run_step(work, "resources", [
             build_tools / "aapt2", "compile", "--dir", app / "res", "-o", resources,
+        ])  # fmt: skip
+        run_step(work, "icons", [
+            build_tools / "aapt2", "compile", "--dir", config.root / "assets/icons/android/res",
+            "-o", icons,
         ])  # fmt: skip
         unsigned = work / "unsigned.apk"
         manifest = app / "AndroidManifest.xml"
@@ -371,7 +376,7 @@ def package_android(config: BuildConfig, ndk: Path) -> Path:
             "--min-sdk-version", str(ANDROID_MIN_API), "--target-sdk-version", str(ANDROID_TARGET_API),
             "-A", app / "assets",
             *([] if config.release else ["--debug-mode"]),
-            "--version-name", version_name, "--java", generated, "-o", unsigned, resources,
+            "--version-name", version_name, "--java", generated, "-o", unsigned, resources, icons,
         ])  # fmt: skip
         run_step(work, "java", [
             java / "bin/javac", "-encoding", "UTF-8", "--release", "8",

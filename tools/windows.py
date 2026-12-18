@@ -96,12 +96,17 @@ def build_windows(config: BuildConfig, rebuild: bool) -> Path:
     compiler, flags = prepare_compiler(config, toolchain / "bin")
     native, prefix = prepare_native(config, toolchain, rebuild)
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
+    icons = config.root / "assets/icons/windows"
     compile_pascal(config.work, [
         compiler, *flags, *pascal_flags(config.release, paszlib),
+        f"-FC{windows_triple(config.cpu)}-windres",
         *graphics_flags(config, native),
         f"-FU{config.units}", f"-FE{config.binary_directory}",
         f"-Fl{native}", f"-Fl{prefix / 'lib'}", ROOT / "source/Rangers.dpr",
-    ], rebuild, config.artifact, (*config.binary_directory.glob("*.dll"), *graphics_libraries(config, native)))  # fmt: skip
+    ], rebuild, config.artifact, (
+        icons / "Rangers.rc", icons / "Rangers.ico",
+        *config.binary_directory.glob("*.dll"), *graphics_libraries(config, native),
+    ))  # fmt: skip
     readobj = require_tool(str(toolchain / "bin/llvm-readobj"))
     verify_binary(config.artifact, config.cpu, readobj)
     for library in config.binary_directory.glob("*.dll"):
