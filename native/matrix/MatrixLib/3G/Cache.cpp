@@ -123,7 +123,8 @@ void CCache::Add(CCacheData *cd)
 
     ASSERT(cd);
 
-    _data.push_back(cd);
+    ASSERT(!cd->m_Cache);
+    cd->m_Entry = _data.insert(_data.end(), cd);
     cd->m_Cache = this;
 }
 
@@ -134,7 +135,7 @@ void CCache::Delete(CCacheData *cd)
     ASSERT(cd);
     ASSERT(cd->m_Cache == this);
 
-    _data.remove(cd);
+    _data.erase(cd->m_Entry);
     cd->m_Cache = NULL;
 }
 
@@ -145,8 +146,8 @@ void CCache::Up(CCacheData *cd)
     ASSERT(cd);
     ASSERT(cd->m_Cache == this);
 
-    _data.remove(cd);
-    _data.push_front(cd);
+    // A transfer within the list preserves the iterator and allocates nothing.
+    _data.splice(_data.begin(), _data, cd->m_Entry);
 }
 
 void CCache::PreLoad(void)

@@ -47,8 +47,13 @@ fs::path resolveExisting(const fs::path& path) {
     auto text = pathToUtf8(path);
     std::replace(text.begin(), text.end(), '\\', '/');
     const auto normalized = pathFromUtf8(text).lexically_normal();
-    fs::path result = normalized.root_path();
-    for (const auto& part : normalized.relative_path()) {
+    // Resolve only the missing suffix. Exact paths and existing directory
+    // prefixes need no directory enumeration or per-component stat calls.
+    if (fs::exists(normalized)) return normalized;
+    auto result = normalized.parent_path();
+    while (result.has_relative_path() && !fs::exists(result)) result = result.parent_path();
+    const auto suffix = result.empty() ? normalized : normalized.lexically_relative(result);
+    for (const auto& part : suffix) {
         const auto direct = result / part;
         if (fs::exists(direct)) { result = direct; continue; }
         fs::path match;

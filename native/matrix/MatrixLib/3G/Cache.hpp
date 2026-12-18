@@ -23,8 +23,11 @@ enum class CacheClass
 
 class CCacheData
 {
-public:
+    friend class CCache;
     CCache *m_Cache{nullptr};
+    std::list<CCacheData*>::iterator m_Entry;
+
+public:
 #ifdef _DEBUG
     const char *d_file;
     int d_line;
@@ -65,7 +68,6 @@ public:
 
 class CCache
 {
-public:
     std::list<CCacheData*> _data;
 
 public:

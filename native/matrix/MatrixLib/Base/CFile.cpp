@@ -179,11 +179,16 @@ bool CFile::FileExist(std::wstring& out, const wchar* filename, const wchar* ext
                 begin = end + 1;
             }
         }
-        for (const auto& candidate : candidates) {
-            const auto found = IO::resolveExisting(under(mounts().data, native(candidate)));
-            if (!found.empty() && fs::is_regular_file(found)) { out = candidate + parameters; return true; }
+        // Texture extensions share a directory. When it only exists in a
+        // package, avoid repeating a case-insensitive disk scan for each one.
+        const auto file = native(path);
+        if (candidates.size() == 1 || !IO::resolveExisting(under(mounts().data, file).parent_path()).empty()) {
+            for (const auto& candidate : candidates) {
+                const auto found = IO::resolveExisting(under(mounts().data, native(candidate)));
+                if (!found.empty() && fs::is_regular_file(found)) { out = candidate + parameters; return true; }
+            }
         }
-        if (native(path).is_absolute()) return false;
+        if (file.is_absolute()) return false;
         for (const auto& candidate : candidates) for (const auto& package : mounts().packages) {
             if (package.contains(toUtf8(candidate))) { out = candidate + parameters; return true; }
         }
