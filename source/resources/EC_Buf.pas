@@ -41,6 +41,7 @@ type
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
+    function DetachData: Pointer;
     procedure SetSize(NewSize: Integer);
     function IsAtEnd: Boolean;
     procedure SetPosition(NewPosition: Integer);
@@ -110,7 +111,7 @@ uses
   GameDiagnostics,
   CrcUnit,
   EC_Mem,
-  EC_OKGF,
+  EC_Zlib,
   GR_Main,
   Math,
   SysUtils,
@@ -150,6 +151,13 @@ begin
   DataSize := 0;
   Capacity := 0;
   Position := 0;
+end;
+
+function TBufEC.DetachData: Pointer;
+begin
+  Result := Data;
+  Data := nil;
+  Clear;
 end;
 
 procedure TBufEC.SetSize(NewSize: Integer);
@@ -686,19 +694,17 @@ end;
 
 function TBufEC.CompressZlibPayloadInPlace(FastMode: Boolean): Boolean;
 var
-  Mode, ByteCount: Integer;
+  ByteCount: Integer;
   Buffer: Pointer;
 begin
-  Mode := 0;
-  if FastMode = True then
-    Mode := 0;
-  if DataSize < 8 then
+  // Both settings have always used level 4 for game data.
+  if DataSize < 16 then
   begin
     Result := False;
     Exit;
   end;
   Buffer := AllocEC(DataSize);
-  ByteCount := OKGF_ZLib_Compress(Buffer, Data, DataSize, Mode);
+  ByteCount := CompressZL01(Buffer, Data, DataSize);
   if ByteCount = 0 then
   begin
     FreeEC(Buffer);
@@ -723,14 +729,14 @@ begin
     Result := False;
     Exit;
   end;
-  ByteCount := OKGF_ZLib_UnCompress(nil, 0, Data, DataSize);
+  ByteCount := ExpandZL01(nil, 0, Data, DataSize);
   if ByteCount = 0 then
   begin
     Result := False;
     Exit;
   end;
   Buffer := AllocEC(ByteCount);
-  ByteCount := OKGF_ZLib_UnCompress(Buffer, ByteCount, Data, DataSize);
+  ByteCount := ExpandZL01(Buffer, ByteCount, Data, DataSize);
   if ByteCount = 0 then
   begin
     FreeEC(Buffer);

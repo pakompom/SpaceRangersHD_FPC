@@ -172,6 +172,7 @@ function AcquireCachedFont(Control: TCacheControlEC): TCFontEC;
 implementation
 
 uses
+  GR_Native,
   EC_Mem,
   GameWindow,
   GR_DX,
@@ -661,7 +662,7 @@ begin
         Top := Y + Glyph.OpaqueMaskPlane.Top;
       if Y + Glyph.OpaqueMaskPlane.Top + Glyph.OpaqueMaskPlane.Height > Bottom then
         Bottom := Y + Glyph.OpaqueMaskPlane.Top + Glyph.OpaqueMaskPlane.Height;
-      Ex_OKGR_MaskBuf_DrawClip_DWORD(
+      DrawGlyphMask(
           Destination,
           PitchBytes,
           X + PosX + Glyph.OpaqueMaskPlane.Left,
@@ -677,7 +678,7 @@ begin
         Top := Y + Glyph.AlphaMaskPlane.Top;
       if Y + Glyph.AlphaMaskPlane.Top + Glyph.AlphaMaskPlane.Height > Bottom then
         Bottom := Y + Glyph.AlphaMaskPlane.Top + Glyph.AlphaMaskPlane.Height;
-      Ex_OKGR_TransBuf_FillAlphaClip_RGBA(
+      DrawGlyphAlpha(
           Destination,
           PitchBytes,
           X + PosX + Glyph.AlphaMaskPlane.Left,
@@ -864,7 +865,7 @@ begin
             Top := Y + Glyph.OpaqueMaskPlane.Top;
           if Y + Glyph.OpaqueMaskPlane.Top + Glyph.OpaqueMaskPlane.Height > Bottom then
             Bottom := Y + Glyph.OpaqueMaskPlane.Top + Glyph.OpaqueMaskPlane.Height;
-          Ex_OKGR_MaskBuf_DrawClip_DWORD(
+          DrawGlyphMask(
               Destination,
               PitchBytes,
               Integer(Trunc(PosX)) + Glyph.OpaqueMaskPlane.Left,
@@ -880,7 +881,7 @@ begin
             Top := Y + Glyph.AlphaMaskPlane.Top;
           if Y + Glyph.AlphaMaskPlane.Top + Glyph.AlphaMaskPlane.Height > Bottom then
             Bottom := Y + Glyph.AlphaMaskPlane.Top + Glyph.AlphaMaskPlane.Height;
-          Ex_OKGR_TransBuf_FillAlphaClip_RGBA(
+          DrawGlyphAlpha(
               Destination,
               PitchBytes,
               Integer(Trunc(PosX)) + Glyph.AlphaMaskPlane.Left,

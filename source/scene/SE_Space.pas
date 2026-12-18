@@ -105,12 +105,12 @@ type
     MinimapViewportFrame: TFrameGI;
     Screen: TMessageLoopGI;
     MinimapBackground: TgiGI;
-    MinimapMask: TGraphBufGR;
     StarField: TStarFieldGI;
     StarFieldM: TStarFieldMGI;
     SpaceImages: TSpaceImgGI;
     StarFieldImages: TStarFieldImgGI;
     MinimapDragging: Boolean;
+    MinimapScrollPending: Boolean;
     Process: TObject;
     ScrollChangedCallback: TSpaceScrollEventSE;
     PathPoints: PPointF;
@@ -145,6 +145,7 @@ procedure ReleaseSpaceObject(var Obj);
 implementation
 
 uses
+  Math,
   GameDiagnostics,
   GameInput,
   SysUtils,
@@ -160,11 +161,9 @@ uses
   aEFilmEnd,
   EC_Mem,
   GI_Main,
-  GI_AlphaImage,
   GI_SimpleImage,
   GI_TransImage,
   GI_GraphBuf,
-  EC_CacheAlphaBitmap,
   EC_CacheBitmap,
   EC_CacheTBitmap,
   EC_CacheGI,
@@ -467,8 +466,6 @@ begin
   Screen := AScreen;
   MinimapScale := 0.125;
   MinimapViewportFrame := nil;
-  MinimapMask := TGraphBufGR.Create(False);
-  MinimapMask.AllocateGrayscale(RenderScratchBuffer.Width, RenderScratchBuffer.Height);
   MinimapBackground := TgiGI.Create(SpaceObjectUiLoop.ContentPanel);
   with MinimapBackground do
   begin
@@ -485,7 +482,6 @@ end;
 destructor TSpaceSE.Destroy;
 begin
   ClearPath;
-  MinimapMask.Free;
   MinimapBackground.Free;
   MinimapBackground := nil;
   StarField := nil;
@@ -617,7 +613,6 @@ procedure DrawMinimapIcon(Control: TObjectGI);
 var
   Clip, Tiles: TRect;
   Gi: TCGiEC;
-  Alpha: TCAlphaBitmapEC;
   Child: TObjectGI;
   Bitmap: TGraphBufGR;
   X, Y: Integer;
@@ -635,19 +630,10 @@ begin
   begin
     Gi := AcquireCachedGi(TgiGI(Control).ImageCache);
     try
-      if ImageTileBounds(Control.HitTestBounds, Clip, Gi.Image.GetContentSize.X, Gi.Image.GetContentSize.Y, ikxCenter, ikyCenter, Tiles) then
-        Gi.Image.DrawTo565(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, Tiles.Left, Tiles.Top, Clip);
+      if ImageTileBounds(Control.HitTestBounds, Clip, Gi.GetContentSize.X, Gi.GetContentSize.Y, ikxCenter, ikyCenter, Tiles) then
+        Gi.DrawTo565(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, Tiles.Left, Tiles.Top, Clip);
     finally
       TgiGI(Control).ImageCache.Release;
-    end;
-  end
-  else if Control is TAlphaImageGI then
-  begin
-    Alpha := AcquireOrCreateAlphaBitmap(TAlphaImageGI(Control).ImageCache);
-    try
-      Alpha.Draw16(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X, Y, Clip);
-    finally
-      TAlphaImageGI(Control).ImageCache.Release;
     end;
   end
   else if Control is TSimpleImageGI then
@@ -683,6 +669,58 @@ begin
         DrawMinimapIcon(Child);
       Child := Child.NextSibling;
     end;
+  end;
+end;
+
+procedure DimOutsideRadar(Map: TGraphBufGR; Center: TPoint; Radius: Integer);
+var
+  Pixels: PByte;
+  X, Y, Row, Error: Integer;
+
+  procedure DimRow(Index, Left, Right: Integer);
+  var
+    Line: PWord;
+    I: Integer;
+  begin
+    if (Index < 0) or (Index >= Map.Height) then
+      Exit;
+    Line := PWord(Pixels + Index * Map.PitchBytes);
+    for I := 0 to Min(Left, Map.Width) - 1 do
+      Line[I] := (Line[I] shr 1) and $7BEF;
+    for I := Max(0, Right) to Map.Width - 1 do
+      Line[I] := (Line[I] shr 1) and $7BEF;
+  end;
+
+  procedure DimPair(Offset, HalfWidth: Integer);
+  begin
+    DimRow(Center.Y + Offset, Center.X - HalfWidth, Center.X + HalfWidth + 1);
+    if Offset <> 0 then
+      DimRow(Center.Y - Offset, Center.X - HalfWidth, Center.X + HalfWidth + 1);
+  end;
+
+begin
+  Pixels := Map.GetPixels;
+  for Row := 0 to Map.Height - 1 do
+    if Abs(Row - Center.Y) >= Radius then
+      DimRow(Row, 0, 0);
+  // Keep the original midpoint circle. Each row must be dimmed exactly once,
+  // so emit the outer pair only when its span reaches its final width.
+  X := 0;
+  Y := Radius - 1;
+  Error := 3 - 2 * Radius;
+  while X <= Y do
+  begin
+    DimPair(X, Y);
+    if Error >= 0 then
+    begin
+      if X <> Y then
+        DimPair(Y, X);
+      Inc(Error, 4 * (X - Y) + 10);
+      Dec(Y);
+    end
+    else
+      Inc(Error, 4 * X + 6);
+    Inc(X);
   end;
 end;
 
@@ -743,26 +781,20 @@ begin
         Color := CurrentPixelFormat.PackRgbBytes($C3, $31, 0)
       else
         Color := CurrentPixelFormat.PackRgbBytes($8F, $C1, 0);
-      Ex_OKGR_Line_DrawClip_WORD(RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes, X1, Y1, X2, Y2, Color,
-          Classes.Rect(0, 0, Clip.Right - 1, Clip.Bottom - 1));
+      RenderScratchBuffer.DrawLine16Clipped(Classes.Point(X1, Y1), Classes.Point(X2, Y2), Color, Clip);
       X1 := X2;
       Y1 := Y2;
     end;
   end;
   if CurrentProcess.RadarRange > 0 then
   begin
-    Center := Classes.Point(
-        (RenderScratchBuffer.Width shr 1) + Round(CurrentProcess.RadarCenter.X * MinimapScale),
-        (RenderScratchBuffer.Height shr 1) + Round(CurrentProcess.RadarCenter.Y * MinimapScale)
-    );
+    Center :=
+        Classes.Point(
+            (RenderScratchBuffer.Width shr 1) + Round(CurrentProcess.RadarCenter.X * MinimapScale),
+            (RenderScratchBuffer.Height shr 1) + Round(CurrentProcess.RadarCenter.Y * MinimapScale)
+        );
     Radius := Round(CurrentProcess.ActionRange * MinimapScale);
-    MinimapMask.FillPixels(1);
-    if Radius > 0 then
-      MinimapMask.DrawCircle8(Center, Radius, 0, 0, Clip);
-    Ex_OKGR_ShrLightMask_16(
-        RenderScratchBuffer.GetPixels, RenderScratchBuffer.PitchBytes,
-        MinimapMask.GetPixels, MinimapMask.PitchBytes, Clip.Right, Clip.Bottom
-    );
+    DimOutsideRadar(RenderScratchBuffer, Center, Radius);
     if Radius > 0 then
       RenderScratchBuffer.DrawAntialiasedCircle16(Center, Radius, CurrentProcess.ActionColor, Clip);
   end;
@@ -774,6 +806,7 @@ begin
   RenderScratchBuffer.DrawLine16Clipped(Classes.Point(Frame.Left, Frame.Bottom), Frame.BottomRight, Color, Clip);
   RenderScratchBuffer.DrawLine16Clipped(Frame.TopLeft, Classes.Point(Frame.Left, Frame.Bottom), Color, Clip);
   RenderScratchBuffer.DrawLine16Clipped(Classes.Point(Frame.Right, Frame.Top), Frame.BottomRight, Color, Clip);
+  MinimapScrollPending := False;
 end;
 
 procedure TSpaceSE.CreateMinimapViewport;
@@ -789,6 +822,7 @@ end;
 
 procedure TSpaceSE.FreeMinimapViewport;
 begin
+  MinimapScrollPending := False;
   if MinimapViewportFrame <> nil then
   begin
     MinimapViewportFrame.Free;

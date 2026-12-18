@@ -13,6 +13,7 @@ uses
 const
 
   RgbaImagePathSuffix = '?RGBA';
+  AlphaImagePathSuffix = '?Alpha';
 
 type
 
@@ -78,7 +79,9 @@ end;
 
 procedure TCBitmapEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
 begin
-  if LoadOption = 'RGBA' then
+  // Alpha controls share one BGRA backing for drawing, picking and radar icons.
+  Bitmap.UseTexture := (LoadOption = 'Alpha') and (GameRenderer <> nil);
+  if (LoadOption = 'RGBA') or (LoadOption = 'Alpha') then
     Bitmap.LoadImageRgba(SourceBuffer)
   else if LoadOption = 'Gray' then
     Bitmap.LoadImageGrayscale(SourceBuffer)

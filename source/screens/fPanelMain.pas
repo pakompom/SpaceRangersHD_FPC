@@ -129,7 +129,6 @@ uses
   GameDiagnostics,
   Math,
   GameWindow,
-  GI_GI,
   aMyFunction,
   aGalaxy,
   aScript,
@@ -887,7 +886,7 @@ end;
 procedure TfPanelMain.PulseUnreadMessages(Timer: PCallbackTimerGI; UserData: PtrInt);
 var
   Control: TObjectGI;
-  Finished: Boolean;
+  Finished, Pulsing: Boolean;
   MessageEntry: TMessagePlayer;
   Alpha: Byte;
 begin
@@ -907,33 +906,19 @@ begin
       begin
         MessageEntry := TMessagePlayer(Control.UserValue);
         if IsPersistentPlayerMessageQueued(MessageEntry, True) and (MessageEntry.Button = Control) then
-        begin
-          if Control is TGraphButtonGI then
+          with MessageEntry.Button do
           begin
-            if (MessageEntry.Kind in [pmGalaxyNews, pmTip]) and not MessageEntry.WasRead then
+            Pulsing := (MessageEntry.Kind in [pmGalaxyNews, pmTip]) and not MessageEntry.WasRead;
+            if Pulsing or (ImageNormal.GetAlpha <> 255) then
+              ImageNormal.SetImagePath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName);
+            if Pulsing then
             begin
-              with Control as TGraphButtonGI do
-              begin
-                LoadGiByPathIntoGraphBuf(
-                    'Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName,
-                    ImageNormal.GraphBufControl.GraphBuf
-                );
-                ImageNormal.GraphBufControl.GraphBuf.ScaleAlpha(
-                    Classes.Rect(0, 0, ImageNormal.GraphBufControl.GraphBuf.Width, ImageNormal.GraphBufControl.GraphBuf.Height),
-                    Alpha
-                );
-                Finished := False;
-                Invalidate;
-              end;
+              ImageNormal.SetAlpha(Alpha);
+              Finished := False;
             end
-            else if ((Control as TGraphButtonGI).ImageNormal <> nil)
-                and ((Control as TGraphButtonGI).ImageNormal.GraphBufControl <> nil) then
-            begin
-              (Control as TGraphButtonGI).ImageNormal.SetImagePath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName);
-              (Control as TGraphButtonGI).Invalidate;
-            end;
+            else
+              ImageNormal.SetAlpha(255);
           end;
-        end;
         Control := Control.NextSibling;
       end;
     end;
@@ -1036,20 +1021,9 @@ begin
               or (Integer(MessageEntry.Targets[1].ShipId) = GetPlayer.Id)
               or (Integer(MessageEntry.Targets[2].ShipId) = GetPlayer.Id)) then
         MessageEntry.Kind := pmRadioPlayer;
-      if (MessageEntry.Kind in [pmGalaxyNews, pmTip]) and not MessageEntry.WasRead then
-      begin
-        Button.SetImageNormalPath('GraphBuf');
-        Button.ImageNormal.GraphBufControl.SourceHasPerPixelAlpha := True;
-        LoadGiByPathIntoGraphBuf(
-            'Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName,
-            Button.ImageNormal.GraphBufControl.GraphBuf
-        );
-        Button.ImageNormal.SetSize(Button.ImageNormal.GetContentSize);
-        if MessagePulseTimer = nil then
-          MessagePulseTimer := Screen.ScheduleCallbackTimer(40, 40, PulseUnreadMessages);
-      end
-      else
-        Button.SetImageNormalPath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName);
+      Button.SetImageNormalPath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetNormalImageName);
+      if (MessageEntry.Kind in [pmGalaxyNews, pmTip]) and not MessageEntry.WasRead and (MessagePulseTimer = nil) then
+        MessagePulseTimer := Screen.ScheduleCallbackTimer(40, 40, PulseUnreadMessages);
       Button.SetImageNormalActivePath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetActiveImageName);
       Button.SetImageDownPath('GI,Bm.MsgPlayer.' + GiResourceSuffix + MessageEntry.GetPressedImageName);
       Button.HitKind := gbhRect;

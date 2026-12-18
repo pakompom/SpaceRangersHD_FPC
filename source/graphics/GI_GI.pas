@@ -96,7 +96,7 @@ var
 begin
   Image := AcquireCachedGi(ImageCache);
   try
-    Result := Image.Image.GetContentSize;
+    Result := Image.GetContentSize;
   finally
     ImageCache.Release;
   end;
@@ -109,7 +109,7 @@ var
 begin
   Image := AcquireCachedGi(ImageCache);
   try
-    Bounds := Image.Image.GetBoundsRect;
+    Bounds := Image.Bounds;
     Result := Bounds.TopLeft;
   finally
     ImageCache.Release;
@@ -154,10 +154,10 @@ begin
   Clip := Classes.Rect(Point.X, Point.Y, Point.X + 1, Point.Y + 1);
   Image := AcquireCachedGi(ImageCache);
   try
-    Size := Image.Image.GetContentSize;
+    Size := Image.GetContentSize;
     if not ImageTileBounds(HitTestBounds, Clip, Size.X, Size.Y, ImageKindX, ImageKindY, Tiles) then
       Exit(False);
-    Result := Image.Image.HitTest16(Point.X - Tiles.Left, Point.Y - Tiles.Top);
+    Result := Image.HitTest16(Point.X - Tiles.Left, Point.Y - Tiles.Top);
   finally
     ImageCache.Release;
   end;
@@ -177,8 +177,8 @@ begin
   try
     Image := AcquireCachedGi(ImageCache);
     try
-      Width := Image.Image.GetContentSize.X;
-      Height := Image.Image.GetContentSize.Y;
+      Width := Image.GetContentSize.X;
+      Height := Image.GetContentSize.Y;
       if not ImageTileBounds(Clip, Clip, Width, Height, ImageKindX, ImageKindY, Tiles) then
         Exit;
       Buffer := TGraphBufGR.Create(False);
@@ -190,7 +190,7 @@ begin
         X := Tiles.Left;
         while X < Tiles.Right do
         begin
-          Image.Image.DrawTo565(Buffer.GetPixels, Buffer.PitchBytes, X, Y, Clip);
+          Image.DrawTo565(Buffer.GetPixels, Buffer.PitchBytes, X, Y, Clip);
           Inc(X, Width);
         end;
         Inc(Y, Height);
@@ -242,8 +242,8 @@ var
 begin
   Image := AcquireCachedGi(ImageCache);
   try
-    Width := Image.Image.GetContentSize.X;
-    Height := Image.Image.GetContentSize.Y;
+    Width := Image.GetContentSize.X;
+    Height := Image.GetContentSize.Y;
     if not ImageTileBounds(HitTestBounds, ClipRect, Width, Height, ImageKindX, ImageKindY, Tiles) then
       Exit;
     Y := Tiles.Top;
@@ -276,7 +276,7 @@ begin
   Control.SetCacheKey(GiPath);
   Image := AcquireCachedGi(Control);
   try
-    Image.Image.DecodeToGraphBuf(Destination, False);
+    Image.DecodeToGraphBuf(Destination);
   finally
     Control.Release;
   end;

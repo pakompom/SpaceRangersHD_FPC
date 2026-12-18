@@ -770,7 +770,7 @@ begin
         GraphBuf.Clear;
         GraphBuf.AllocateRgb(SavePreviewGraph.Width, SavePreviewGraph.Height, SavePreviewGraph.PitchBytes);
         System.Move(Pointer(SavePreviewGraph.GetPixels)^, Pointer(GraphBuf.GetPixels)^, GraphBuf.Height * GraphBuf.PitchBytes);
-        GraphBuf.RescaleRgb(ClientSize.X, ClientSize.Y);
+        GraphBuf.Rescale(ClientSize.X, ClientSize.Y);
         GraphBuf.ConvertRgbTo565;
         Invalidate;
         SetActive(False);
@@ -780,7 +780,7 @@ begin
         GraphBuf.Clear;
         GraphBuf.AllocateRgb(SecondarySavePreviewGraph.Width, SecondarySavePreviewGraph.Height, SecondarySavePreviewGraph.PitchBytes);
         System.Move(Pointer(SecondarySavePreviewGraph.GetPixels)^, Pointer(GraphBuf.GetPixels)^, GraphBuf.Height * GraphBuf.PitchBytes);
-        GraphBuf.RescaleRgb(ClientSize.X, ClientSize.Y);
+        GraphBuf.Rescale(ClientSize.X, ClientSize.Y);
         GraphBuf.ConvertRgbTo565;
         Invalidate;
         SetActive(False);
@@ -1218,7 +1218,7 @@ begin
     if ByteCount > 0 then
     begin
       FirstImage.GraphBuf.LoadFromBuffer(Buffer);
-      FirstImage.GraphBuf.RescaleRgb(FirstImage.ClientSize.X, FirstImage.ClientSize.Y);
+      FirstImage.GraphBuf.Rescale(FirstImage.ClientSize.X, FirstImage.ClientSize.Y);
       FirstImage.GraphBuf.ConvertRgbTo565;
     end;
     FileObject.ReadBuffer(@ByteCount, 4);
@@ -1232,7 +1232,7 @@ begin
       Buffer.SetPosition(0);
       SecondImage.GraphBuf.LoadFromBuffer(Buffer);
       // Native deliberately uses the first control's dimensions for both previews.
-      SecondImage.GraphBuf.RescaleRgb(FirstImage.ClientSize.X, FirstImage.ClientSize.Y);
+      SecondImage.GraphBuf.Rescale(FirstImage.ClientSize.X, FirstImage.ClientSize.Y);
       SecondImage.GraphBuf.ConvertRgbTo565;
     end;
     FileObject.ReleaseHandle;

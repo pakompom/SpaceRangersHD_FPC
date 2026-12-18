@@ -25,8 +25,6 @@ void OKGF_CALL okgf_cancel_read_png(OkgfPngReadContext *context) {
     png_structp png = context->png;
     png_infop info = context->info;
     png_destroy_read_struct(&png, &info, NULL);
-    if (context->owns_source)
-        free((void *)context->source_data);
     free(context);
 }
 
@@ -44,7 +42,6 @@ static int start_decoder(OkgfPngReadContext *context, int32_t *width, int32_t *h
     png_set_packing(png);
     if (!palette_count)
         png_set_expand(png);
-    png_read_update_info(png, info);
     if (palette_count) {
         int color_type = png_get_color_type(png, info);
         if (color_type == PNG_COLOR_TYPE_PALETTE) {
@@ -105,86 +102,56 @@ OkgfPngReadContext *OKGF_CALL OKGR_ReadStart_PNGPAL_Buf(const uint8_t *source, i
     return begin(source, source_size, width, height, palette_count);
 }
 
-/* Use the first contiguous mask run. Shift counts wrap modulo 32, including for runs wider
- * than eight bits. Leave the result unmasked. */
-
-static int32_t decode(OkgfPngReadContext *context, void *pixels, int32_t pitch,
-                      const uint32_t masks[4], int32_t bytes_per_pixel, uint8_t *palette) {
-    if (!palette && !masks)
-        return 0;
+// libpng writes into the final rows, including interlaced images. RGB sources
+// receive alpha zero in BGRA, as before. The indexed path keeps tRNS ignored.
+static int decode(OkgfPngReadContext *context, void *pixels, int pitch, int bpp, uint8_t *palette) {
     png_structp png = context->png;
     png_infop info = context->info;
+    if (context->width <= 0 || context->height <= 0 || context->width > pitch / bpp)
+        return 0;
+    if (setjmp(png_jmpbuf(png)))
+        return 0;
     if (palette) {
         for (int32_t i = 0; i < context->palette_count; ++i) {
-            for (int channel = 0; channel < 3; ++channel)
-                palette[4 * i + channel] =
-                    context->palette_rgb ? context->palette_rgb[3 * i + channel] : (uint8_t)i;
+            for (int c = 0; c < 3; ++c)
+                palette[4 * i + c] =
+                    context->palette_rgb ? context->palette_rgb[3 * i + c] : (uint8_t)i;
             palette[4 * i + 3] = 0;
         }
+    } else {
+        png_set_gray_to_rgb(png);
+        if (bpp == 4) {
+            png_set_bgr(png);
+            png_set_filler(png, 0, PNG_FILLER_AFTER);
+        } else
+            png_set_strip_alpha(png);
     }
-    size_t stride = png_get_rowbytes(png, info);
-    if (context->height <= 0 || stride > SIZE_MAX / (size_t)context->height ||
-        (size_t)context->height > SIZE_MAX / sizeof(png_bytep))
-        return 0;
-    png_bytep *rows = malloc((size_t)context->height * sizeof(*rows));
-    uint8_t *data = malloc(stride * (size_t)context->height);
-    if (!rows || !data) {
-        free(rows);
-        free(data);
-        return 0;
-    }
-    if (setjmp(png_jmpbuf(png))) {
-        free(rows);
-        free(data);
-        return 0;
-    }
-    for (int32_t y = 0; y < context->height; ++y)
-        rows[y] = data + (size_t)y * stride;
-    png_read_image(png, rows);
-    png_read_end(png, info);
-    int color_type = png_get_color_type(png, info);
+    int passes = png_set_interlace_handling(png);
+    png_read_update_info(png, info);
     if (png_get_bit_depth(png, info) != 8 ||
-        (!palette && color_type != PNG_COLOR_TYPE_RGB && color_type != PNG_COLOR_TYPE_RGBA)) {
-        free(rows);
-        free(data);
+        png_get_rowbytes(png, info) != (size_t)context->width * bpp)
         return 0;
-    }
-    unsigned left[4], right[4];
-    if (!palette)
-        for (int channel = 0; channel < 4; ++channel)
-            okgf_mask_shifts(masks[channel], &left[channel], &right[channel]);
-    for (int32_t y = 0; y < context->height; ++y) {
-        uint8_t *dest = (uint8_t *)pixels + (ptrdiff_t)y * pitch;
-        const uint8_t *source = rows[y];
-        if (palette) {
-            memcpy(dest, source, (size_t)context->width);
-        } else {
-            for (int32_t x = 0; x < context->width; ++x) {
-                uint32_t value = 0;
-                for (int channel = 0; channel < 4; ++channel) {
-                    uint32_t sample =
-                        channel == 3 && color_type == PNG_COLOR_TYPE_RGB ? 0 : *source++;
-                    value |= (sample >> right[channel]) << left[channel];
-                }
-                if (bytes_per_pixel >= 1 && bytes_per_pixel <= 4)
-                    for (int byte = 0; byte < bytes_per_pixel; ++byte)
-                        *dest++ = (uint8_t)(value >> (byte * 8));
-            }
+    for (int pass = 0; pass < passes; ++pass)
+        for (int y = 0; y < context->height; ++y)
+            png_read_row(png, (uint8_t *)pixels + (ptrdiff_t)y * pitch, NULL);
+    png_read_end(png, info);
+    if (palette && context->palette_count < 256) {
+        for (int y = 0; y < context->height; ++y) {
+            const uint8_t *row = (const uint8_t *)pixels + (ptrdiff_t)y * pitch;
+            for (int x = 0; x < context->width; ++x)
+                if (row[x] >= context->palette_count)
+                    return 0;
         }
     }
-    free(data);
-    free(rows);
     okgf_cancel_read_png(context);
     return 1;
 }
 
-int32_t OKGF_CALL OKGF_Read_PNG(OkgfPngReadContext *context, void *pixels, int32_t pitch_bytes,
-                                uint32_t red_mask, uint32_t green_mask, uint32_t blue_mask,
-                                uint32_t alpha_mask, int32_t bytes_per_pixel) {
-    const uint32_t masks[4] = {red_mask, green_mask, blue_mask, alpha_mask};
-    return decode(context, pixels, pitch_bytes, masks, bytes_per_pixel, NULL);
+int32_t OKGF_CALL OKGF_Read_PNG(OkgfPngReadContext *context, void *pixels, int32_t pitch,
+                                int32_t bytes_per_pixel) {
+    return decode(context, pixels, pitch, bytes_per_pixel, NULL);
 }
-int32_t OKGF_CALL OKGF_Read_PNGPAL(OkgfPngReadContext *context, void *pixels, int32_t pitch_bytes,
+int32_t OKGF_CALL OKGF_Read_PNGPAL(OkgfPngReadContext *context, void *pixels, int32_t pitch,
                                    void *palette_rgba) {
-    return decode(context, pixels, pitch_bytes, NULL, 1, palette_rgba);
+    return decode(context, pixels, pitch, 1, palette_rgba);
 }

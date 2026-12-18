@@ -22,7 +22,6 @@ def windows_runtime_files(binary: Path, readobj: Path) -> list[Path]:
     bundled = {
         name.lower(): binary.parent / name
         for name in (
-            "okgf.dll",
             "sr_gpu.dll",
             "SDL2.dll",
             "vorbisfile.dll",
@@ -111,7 +110,6 @@ def package(target: str) -> None:
     else:
         binaries = [
             config.artifact,
-            config.binary_directory / "libokgf.so",
             config.binary_directory / "libsr_gpu.so",
         ]
     files = {binary.name: binary for binary in binaries}
@@ -139,7 +137,7 @@ def package(target: str) -> None:
         "Built on Ubuntu 24.04; requires glibc 2.39+ and an x86-64-v2 CPU.\n"
         "Install runtime libraries on Ubuntu 24.04:\n"
         "sudo apt-get install libsdl2-2.0-0 libogg0 libvorbisfile3 libjpeg-turbo8 libpng16-16t64 libxvidcore4 libgl1 libopengl0 libstdc++6\n\n"
-        "Keep Rangers, libokgf.so and libsr_gpu.so together, then run:\n"
+        "Keep Rangers and libsr_gpu.so together, then run:\n"
         './Rangers --game-dir="/path/to/game"\n'
     )
     with tarfile.open(destination / f"{name}.tar.gz", "w:gz", dereference=True) as archive:

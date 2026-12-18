@@ -61,6 +61,7 @@ type
     PixelCount: Integer;
     BackgroundScale: Single;
     BackgroundBounds: TRect;
+    FitBackground: Boolean;
     procedure SetSize(Size: TPoint); override;
     procedure LoadFromConfigPath(const Path: WideString); override;
     procedure Invalidate; override;
@@ -87,6 +88,8 @@ uses
   EC_Cache,
   GR_Main,
   GR_DX,
+  GameGraphics,
+  Math,
   GlobalsV,
   Classes,
   SysUtils;
@@ -268,7 +271,14 @@ begin
     begin
       Data := AcquireCachedGai(BackgroundCache);
       try
-        Bounds := Data.GetBoundsRect;
+        FitBackground := (Data.GetFrameCount = 1) and (Pos('Bm.FormAB2.2bg', BackgroundCache.CacheKey) = 1);
+        if FitBackground then
+        begin
+          Bounds.TopLeft := Classes.Point(0, 0);
+          Bounds.BottomRight := GetNormalGameLayoutSize;
+        end
+        else
+          Bounds := Data.GetBoundsRect;
       finally
         BackgroundCache.Release;
       end;
@@ -290,6 +300,9 @@ var
   I: Integer;
   Data: TCGaiEC;
   Visible: TRect;
+  Image: IGameImage;
+  Width, Height: Integer;
+  Scale: Double;
 
   procedure FillBlack(X, Y, Right, Bottom: Integer);
   begin
@@ -310,8 +323,30 @@ begin
   FillBlack(Visible.Right, Visible.Top, ClipRect.Right, Visible.Bottom);
   Data := AcquireCachedGai(BackgroundCache);
   try
-    for I := 0 to Data.GetFrameCount - 1 do
-      Data.DrawFrame(I, BackgroundBounds.Left, BackgroundBounds.Top, Visible);
+    if FitBackground then
+    begin
+      // Cover the arcade viewport with the original frame. Visible clips the excess.
+      Image := Data.GetOrCreateFrameSurface(0);
+      if Image = nil then
+        Exit;
+      Scale := Max(BackgroundBounds.Width / Image.Width, BackgroundBounds.Height / Image.Height);
+      Width := Round(Image.Width * Scale);
+      Height := Round(Image.Height * Scale);
+      DrawTextureSized(
+          Image,
+          BackgroundBounds.Left + (BackgroundBounds.Width - Width) div 2,
+          BackgroundBounds.Top + (BackgroundBounds.Height - Height) div 2,
+          Width,
+          Height,
+          255,
+          RgbWhite,
+          @Visible,
+          False
+      );
+    end
+    else
+      for I := 0 to Data.GetFrameCount - 1 do
+        Data.DrawFrame(I, BackgroundBounds.Left, BackgroundBounds.Top, Visible);
   finally
     BackgroundCache.Release;
   end;

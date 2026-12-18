@@ -2,24 +2,20 @@
 """Build Space Rangers HD for desktop, mobile, Switch, or the browser."""
 
 import argparse
-import json
 import os
 import plistlib
 import shlex
-import shutil
 import subprocess
 from pathlib import Path
 
 from android import build_android
 from build_support import (
-    BuildStamp,
     build_native,
     compile_native,
     copy_if_changed,
-    file_state,
     link_native,
-    matrix_flags,
-    matrix_libraries,
+    graphics_flags,
+    graphics_libraries,
     output,
     require_tool,
     run_step,
@@ -47,17 +43,9 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
         "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG -g",
         rebuild=rebuild,
     )
-    # Signing changes the bundled copy. Compare the original library's state,
-    # rather than treating the added signature as a new source change.
-    copy_stamp = BuildStamp(work / "okgf-copy.json")
-    copy_state = json.dumps(file_state([native / "libokgf.dylib"]))
-    changed = not copy_stamp.matches(copy_state, libraries / "libokgf.dylib")
-    if changed:
-        with copy_stamp.recording(copy_state):
-            shutil.copy2(native / "libokgf.dylib", libraries)
     paszlib = build_paszlib(work, compiler, compiler_flags, rebuild, "-Aclang-llvm-darwin")
-    hosted = matrix_flags(config, native)
-    if hosted:
+    hosted = graphics_flags(config, native)
+    if config.matrix:
         # FPC calls ld directly. Metal's @available checks need the same
         # compiler runtime the Clang driver normally adds to the link.
         runtime = output("xcrun", "--sdk", "macosx", "clang", "--print-libgcc-file-name")
@@ -67,11 +55,11 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
         *hosted,
         f"-FU{units}", f"-FE{libraries}", f"-Fl{libraries}",
         f"-Fl{output('brew', '--prefix')}/lib",
-        "-k-lokgf", "-k-rpath", "-k@executable_path", f"-XR{sdk}",
+        "-k-lpng", "-k-ljpeg", "-k-lz", f"-XR{sdk}",
         # Retain the linker's generated object so dsymutil can read LTO DWARF.
         *(["-k-object_path_lto", f'-k"{work / "lto.o"}"'] if config.lto else []),
         ROOT / "source/Rangers.dpr",
-    ], rebuild, libraries / "Rangers", (native / "libokgf.dylib", *matrix_libraries(config, native))) or changed  # fmt: skip
+    ], rebuild, libraries / "Rangers", graphics_libraries(config, native))  # fmt: skip
     package_macos(config, changed)
     return config.artifact
 
@@ -79,12 +67,12 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
 def package_macos(config: BuildConfig, changed: bool) -> None:
     """Update debug symbols and bundle metadata before ad-hoc signing."""
     work, app, libraries = config.work, config.artifact, config.binary_directory
-    for name in ("Rangers", "libokgf.dylib"):
-        if changed or not (libraries / f"{name}.dSYM").is_dir():
-            run_step(work, f"symbols-{name}", [
-                "xcrun", "dsymutil", libraries / name, "-o", libraries / f"{name}.dSYM",
-            ])  # fmt: skip
-            changed = True
+    symbols = libraries / "Rangers.dSYM"
+    if changed or not symbols.is_dir():
+        run_step(
+            work, "symbols-Rangers", ["xcrun", "dsymutil", libraries / "Rangers", "-o", symbols]
+        )
+        changed = True
     info = plistlib.dumps(
         {
             "CFBundleExecutable": "Rangers",
@@ -118,8 +106,7 @@ def build_linux(config: BuildConfig, rebuild: bool) -> Path:
         check=True,
     )
     native = build_native(config, rebuild=rebuild)
-    copy_if_changed(native / "libokgf.so", libraries / "libokgf.so")
-    for library in matrix_libraries(config, native):
+    for library in graphics_libraries(config, native):
         copy_if_changed(library, libraries / library.name)
     compiler, compiler_flags = prepare_compiler(config)
     # FPC's LLVM exception runtime uses libgcc; -n disables system fpc.cfg.
@@ -132,14 +119,14 @@ def build_linux(config: BuildConfig, rebuild: bool) -> Path:
     library_flags = shlex.split(output("pkg-config", "--libs-only-L", "sdl2", "vorbisfile"))
     compile_pascal(work, [
         compiler, *compiler_flags, *pascal_flags(config.release, paszlib),
-        *matrix_flags(config, native),
+        *graphics_flags(config, native),
         f"-FU{units}", f"-FE{libraries}", f"-Fl{libraries}",
         *("-Fl" + flag[2:] for flag in library_flags),
         # LLD resolves command-line -l before FPC's script SEARCH_DIR entries.
         # FPC reparses -k options; quote the whole linker argument for spaced paths.
-        f'-k"-L{libraries}"', "-k-lokgf", "-k--enable-new-dtags", "-k-rpath", "-k$ORIGIN",
+        f'-k"-L{libraries}"', "-k--enable-new-dtags", "-k-rpath", "-k$ORIGIN",
         ROOT / "source/Rangers.dpr",
-    ], rebuild, libraries / "Rangers", (libraries / "libokgf.so", libgcc, *matrix_libraries(config, native)))  # fmt: skip
+    ], rebuild, libraries / "Rangers", (libgcc, *graphics_libraries(config, native)))  # fmt: skip
     return config.artifact
 
 
@@ -161,7 +148,7 @@ def build_wasm(config: BuildConfig, rebuild: bool) -> Path:
     )
     compile_pascal(work, [
         compiler, *flags, *pascal_flags(config.release, paszlib, ROOT / "platform/wasm"),
-        *matrix_flags(config, native),
+        *graphics_flags(config, native),
         "-Cn", "-XMFPC_GAME_MAIN", f"-FU{units}", f"-FE{binary}",
         ROOT / "source/Rangers.dpr",
     ], rebuild, binary / "ppas.sh")  # fmt: skip
@@ -218,7 +205,7 @@ def link_wasm(
             *(["-flto"] if config.lto else []), "-c", source, "-o", obj,
         ], rebuild, native_tools)  # fmt: skip
         native_objects.append(obj)
-    libraries = [*matrix_libraries(config, native), native / "libokgf.a", native / "libSDL2.a"]
+    libraries = [*graphics_libraries(config, native), native / "libSDL2.a"]
     link_native(work, [
         emxx, "-O2", "-pthread", "-fwasm-exceptions", "-sWASM_LEGACY_EXCEPTIONS=0",
         *(["-flto"] if config.lto else []), *linker_objects, *native_objects,

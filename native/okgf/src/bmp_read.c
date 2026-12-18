@@ -61,8 +61,6 @@ OkgfBmpReadContext *OKGF_CALL OKGR_ReadStart_BMPPAL_Buf(const uint8_t *source, i
 void OKGF_CALL okgf_cancel_read_bmp(OkgfBmpReadContext *context) {
     if (!context)
         return;
-    if (context->owns_source)
-        free((void *)context->source_data);
     free(context);
 }
 

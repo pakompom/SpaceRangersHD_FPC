@@ -139,6 +139,7 @@ procedure FreePlanetCollisionCircle(Entry: PPlanetCollisionCircle);
 implementation
 
 uses
+  GR_Native,
   GI_GI,
   aGalaxyStruct,
   SysUtils,
@@ -152,8 +153,6 @@ uses
   aConst,
   aMyFunction,
   EC_Mem,
-  EC_Cache,
-  EC_CacheBitmap,
   SE_Process;
 
 constructor TPlanetSE.Create;
@@ -209,8 +208,7 @@ end;
 
 procedure TPlanetSE.AttachToSpace(ASpace: TSpaceSE);
 var
-  Template: TPlanetTempl;
-  Index, Count, Interval, OwnerIndex: Integer;
+  Interval, OwnerIndex: Integer;
 begin
   if IsAttachedToSpace then
     Exit;
@@ -263,34 +261,24 @@ begin
   end
   else
   begin
-    Template := nil;
-    Count := PlanetRenderTemplates.Count;
-    for Index := 0 to Count - 1 do
-    begin
-      Template := PlanetRenderTemplates[Index];
-      if Template.Radius = Radius then
-        Break;
-    end;
-    if Template = nil then
-      raise Exception.Create('Error in TPlanetSE.Connect');
     PlanetControl := TPlanetGI.Create(Space.MapPanel);
     PlanetControl.SetPositionModeW(True);
     PlanetControl.SetDepthByName(DepthExpression);
     PlanetControl.SetPosition(Classes.Point(Trunc(Position.X), Trunc(Position.Y)));
     PlanetControl.SetSurfaceMapOffset(SurfaceMapOffset);
     PlanetControl.SetOrigin(ImageOrigin);
-    PlanetControl.SetImageWithRadius(Template.MaskName, ImagePath, Template.LightName, Radius);
+    PlanetControl.SetPlanetImage(ImagePath, Radius);
     if PlanetClouds then
     begin
       if Cloud1ImagePath <> '' then
-        PlanetControl.SetCloud1Image(Cloud1ImagePath);
+        PlanetControl.SetCloudImage(1, Cloud1ImagePath);
       if Cloud2ImagePath <> '' then
-        PlanetControl.SetCloud2Image(Cloud2ImagePath);
+        PlanetControl.SetCloudImage(2, Cloud2ImagePath);
       if Cloud3ImagePath <> '' then
-        PlanetControl.SetCloud3Image(Cloud3ImagePath);
-      PlanetControl.SetCloud1MapOffset(Cloud1MapOffset);
-      PlanetControl.SetCloud2MapOffset(Cloud2MapOffset);
-      PlanetControl.SetCloud3MapOffset(Cloud3MapOffset);
+        PlanetControl.SetCloudImage(3, Cloud3ImagePath);
+      PlanetControl.SetMapOffset(1, Cloud1MapOffset);
+      PlanetControl.SetMapOffset(2, Cloud2MapOffset);
+      PlanetControl.SetMapOffset(3, Cloud3MapOffset);
     end;
     PlanetControl.SetLightAngle(LightAngle);
     if PlanetAtm and (AtmosphereColor <> 0) then
@@ -689,21 +677,21 @@ procedure TPlanetSE.SetCloud1MapOffset(Value: Integer);
 begin
   Cloud1MapOffset := Value;
   if (not IsRuins) and IsAttachedToSpace then
-    PlanetControl.SetCloud1MapOffset(Cloud1MapOffset);
+    PlanetControl.SetMapOffset(1, Cloud1MapOffset);
 end;
 
 procedure TPlanetSE.SetCloud2MapOffset(Value: Integer);
 begin
   Cloud2MapOffset := Value;
   if (not IsRuins) and IsAttachedToSpace then
-    PlanetControl.SetCloud2MapOffset(Cloud2MapOffset);
+    PlanetControl.SetMapOffset(2, Cloud2MapOffset);
 end;
 
 procedure TPlanetSE.SetCloud3MapOffset(Value: Integer);
 begin
   Cloud3MapOffset := Value;
   if (not IsRuins) and IsAttachedToSpace then
-    PlanetControl.SetCloud3MapOffset(Cloud3MapOffset);
+    PlanetControl.SetMapOffset(3, Cloud3MapOffset);
 end;
 
 procedure TPlanetSE.SetLightAngle(Value: Byte);
@@ -1166,12 +1154,10 @@ begin
 end;
 
 procedure TPlanetSE.RenderToBuffer(Screen: TMessageLoopGI; Buffer: TGraphBufGR; SmallPreview: Boolean);
+const
+  SmallPreviewDiameter = 50;
 var
-  Template: TPlanetTempl;
   Planet: TPlanetGI;
-  Index, Count, TemplateIndex, Diameter: Integer;
-  Control: TCBitmapControlEC;
-  RenderRadius: Integer;
   SatelliteTemplate: TSputnikTempl;
 begin
   if IsRuins then
@@ -1180,48 +1166,20 @@ begin
     PlanetControl.RenderSurfaceToBuffer(Buffer)
   else
   begin
-    SatelliteTemplate := nil;
-    Template := nil;
-    if not SmallPreview then
-    begin
-      Count := PlanetRenderTemplates.Count;
-      for Index := 0 to Count - 1 do
-      begin
-        Template := PlanetRenderTemplates[Index];
-        if Template.Radius = Radius then
-          Break;
-      end;
-      if Template = nil then
-        raise Exception.Create('Error1 in TPlanetSE.DrawBufRGBA');
-    end;
-    if SmallPreview then
-      RenderRadius := 25
-    else
-      RenderRadius := (Radius * 2) div 2;
-    Diameter := RenderRadius * 2;
-    if Diameter < 1 then
-      raise Exception.Create('Error2 in TPlanetSE.DrawBufRGBA');
     Planet := TPlanetGI.Create(Screen.ContentPanel);
-    if SmallPreview then
-    begin
-      TemplateIndex := RenderRadius * 2 - MinimumSatelliteTemplateRadius;
-      SatelliteTemplate := SatelliteRenderTemplates[TemplateIndex];
-      Planet.SetImageFromTemplate(SatelliteTemplate.MaskName, ImagePath, SatelliteTemplate.Radius);
-    end
-    else
-      Planet.SetImageWithRadius(Template.MaskName, ImagePath, Template.LightName, RenderRadius);
-    Planet.SetLightAngle(224);
-    Planet.HitTestBounds := Classes.Rect(-1, -1, Diameter, Diameter);
-    Control := TCBitmapControlEC.Create;
-    if SmallPreview then
-      Control.SetCacheKey(ExtractDelimitedPartW(SatelliteTemplate.MaskName, 0, '?') + RgbaImagePathSuffix)
-    else
-      Control.SetCacheKey(Template.MaskName + RgbaImagePathSuffix);
-    AcquireOrCreateBitmap(Control);
-    Planet.RenderSurfaceToBuffer(Buffer);
-    Planet.Free;
-    Control.Release;
-    Control.Free;
+    try
+      if SmallPreview then
+      begin
+        SatelliteTemplate := SatelliteRenderTemplates[SmallPreviewDiameter - MinimumSatelliteTemplateRadius];
+        Planet.SetImageFromTemplate(SatelliteTemplate.MaskName, ImagePath, SatelliteTemplate.Radius);
+      end
+      else
+        Planet.SetPlanetImage(ImagePath, Radius);
+      Planet.SetLightAngle(224);
+      Planet.RenderSurfaceToBuffer(Buffer);
+    finally
+      Planet.Free;
+    end;
   end;
 end;
 
@@ -1301,8 +1259,7 @@ end;
 
 procedure TPlanetSE.QueueImageLoad(PendingLoads: TList; Owner: TObjectGI);
 var
-  Template: TPlanetTempl;
-  Index, Count: Integer;
+  Planet: TPlanetGI;
   Gai: TgaiGI;
   Image, MapImage: TImageGI;
 begin
@@ -1329,21 +1286,12 @@ begin
   end
   else
   begin
-    Template := nil;
-    Count := PlanetRenderTemplates.Count;
-    for Index := 0 to Count - 1 do
-    begin
-      Template := PlanetRenderTemplates[Index];
-      if Template.Radius = Radius then
-        Break;
-    end;
-    if Template = nil then
-      raise Exception.Create('Error in TPlanetSE.BuildLoadList');
-    with TPlanetGI.Create(Owner) do
-    begin
-      SetImageWithRadius(Template.SmallMaskName, Self.ImagePath, Template.SmallLightName, Self.Radius);
-      QueueImageLoad(PendingLoads);
-      Free;
+    Planet := TPlanetGI.Create(Owner);
+    try
+      Planet.SetPlanetImage(ImagePath, Radius);
+      Planet.QueueImageLoad(PendingLoads);
+    finally
+      Planet.Free;
     end;
     with TAlphaImageGI.Create(Owner) do
     begin

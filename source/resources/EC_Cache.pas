@@ -88,7 +88,7 @@ type
     procedure QueueLoad(PendingLoads: TList; const Key: WideString; DataClass: TCacheDataClass; ControlClass: TCacheControlClass);
   end;
 
-procedure EvictMainMenuShipCachesWhenAddressSpaceHigh;
+procedure EvictMainMenuCaches;
 
 procedure EvictRuinsAndGovernmentCaches;
 
@@ -99,11 +99,9 @@ procedure EvictBlockChildrenFromCache(BlockPath: WideString; CacheDataClass: TCa
 implementation
 
 uses
-  GameSystem,
   EC_CacheSound,
   EC_CacheBitmap,
   EC_CacheTBitmap,
-  EC_CacheAlphaBitmap,
   EC_CacheGAI,
   EC_CacheGI,
   EC_CachePlanetTempl,
@@ -558,7 +556,7 @@ end;
 procedure TCacheEC.QueueNamedLoadIfMissing(PendingLoads: TList; const CacheKind: WideString; const Key: WideString);
 begin
   if CacheKind = 'Alpha' then
-    QueueLoad(PendingLoads, Key, TCAlphaBitmapEC, TCAlphaBitmapControlEC)
+    QueueLoad(PendingLoads, Key + AlphaImagePathSuffix, TCBitmapEC, TCBitmapControlEC)
   else if CacheKind = 'Bitmap' then
     QueueLoad(PendingLoads, Key, TCBitmapEC, TCBitmapControlEC)
   else if CacheKind = 'Trans' then
@@ -573,39 +571,31 @@ begin
     QueueLoad(PendingLoads, Key, TCPlanetTemplEC, TCPlanetTemplControlEC);
 end;
 
-procedure EvictMainMenuShipCachesWhenAddressSpaceHigh;
+procedure EvictMainMenuCaches;
 var
   i: Integer;
   Control: TCacheControlEC;
-  Status: TMemoryStatusEx;
 begin
-  Status.Length := SizeOf(Status);
-  QueryGameMemory(Status);
-  if (Status.TotalVirtual - Status.AvailVirtual) >= $30000000 then
-  begin
-    Control := TCacheControlEC.Create;
+  // Closing the menu can mean a short trip to settings. At campaign entry
+  // the large ship sequences are unlikely to be used again any time soon.
+  Control := TCacheControlEC.Create;
+  try
     for i := 1 to 3 do
     begin
       Control.SetCacheKey('Bm.FormMain3.2ShipA' + IntToStr(i));
       Control.EvictData(TCGaiEC);
-    end;
-    for i := 1 to 3 do
-    begin
       Control.SetCacheKey('Bm.FormMain3.2Ship' + IntToStr(i));
       Control.EvictData(TCGiEC);
-    end;
-    for i := 1 to 3 do
-    begin
       Control.SetCacheKey('Bm.FormMain3.AnimGaalShip0' + IntToStr(i) + 'A');
       Control.EvictData(TCGaiEC);
-    end;
-    for i := 1 to 3 do
-    begin
       Control.SetCacheKey('Bm.FormMain3.AnimGaalShip0' + IntToStr(i));
       Control.EvictData(TCGiEC);
     end;
     Control.SetCacheKey('Bm.FormMain3.2BG');
     Control.EvictData(TCGiEC);
+    Control.SetCacheKey('Bm.FormMain2.2AnimCaption');
+    Control.EvictData(TCGiEC);
+  finally
     Control.Free;
   end;
 end;

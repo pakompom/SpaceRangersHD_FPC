@@ -55,8 +55,8 @@ The default graphics API depends on the target.
 | iOS and simulator | `.local/<target>-<cpu>/<profile>/SpaceRangersHD.app` | Metal |
 | Switch | `.local/switch-aarch64/<profile>/bin/Rangers.nro` | SDL 2D |
 
-`<cpu>` is `x86_64` or `aarch64`. On Linux, keep `Rangers`, `libokgf.so` and
-`libsr_gpu.so` together. Install SDL and codecs through your package manager.
+`<cpu>` is `x86_64` or `aarch64`. On Linux, keep `Rangers` and `libsr_gpu.so`
+together. Install SDL and codecs through your package manager.
 
 ## Windows
 

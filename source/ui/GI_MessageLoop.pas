@@ -281,6 +281,7 @@ type
     function RunContinuous: Integer; virtual;
     procedure AdvanceTimerTick; virtual;
     procedure DrawFrame; virtual;
+    procedure DrawLoopFrame; virtual;
     procedure Present; virtual;
     procedure ProcessNamedControlEvent(ControlName: WideString; EventKind: TNamedControlEventGI; Param1: Integer; Param2: Integer); virtual;
     procedure OnOpen; virtual;
@@ -2016,14 +2017,14 @@ begin
           if PopupController = nil then
           begin
             Stage := 15;
-            DrawFrame;
+            DrawLoopFrame;
           end
           else
           begin
             Stage := 16;
             RootUiObject.AttachOwnedChild(PopupController);
             Stage := 17;
-            DrawFrame;
+            DrawLoopFrame;
             Stage := 18;
             RootUiObject.UnlinkOwnedChild(PopupController);
           end;
@@ -2147,6 +2148,11 @@ begin
       raise;
     end;
   end;
+end;
+
+procedure TMessageLoopGI.DrawLoopFrame;
+begin
+  DrawFrame;
 end;
 
 procedure TMessageLoopGI.DrawFrame;

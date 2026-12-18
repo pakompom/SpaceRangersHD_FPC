@@ -481,7 +481,7 @@ begin
         GraphBuf.LoadImageRgb(Buffer);
         SourceHasPerPixelAlpha := False;
         if (ClientSize.X <> GraphBuf.Width) or (ClientSize.Y <> GraphBuf.Height) then
-          GraphBuf.RescaleRgb(ClientSize.X, ClientSize.Y);
+          GraphBuf.Rescale(ClientSize.X, ClientSize.Y);
         GraphBuf.ConvertRgbTo565;
         Invalidate;
         Buffer.Free;

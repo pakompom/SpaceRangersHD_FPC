@@ -482,6 +482,9 @@ begin
   AddOptionSlider(ValueLabel, 0, 100, Round(DisplayBrightness * 50.0 + 50.0), 1, PreviewGamma);
   ValueLabel := AddOptionLabel('Contrast', LocalizedText('FormCfgSettings.Contrast'), False);
   AddOptionSlider(ValueLabel, 0, 100, Round(DisplayContrast * 50.0 + 50.0), 1, PreviewGamma);
+  AddOptionLabel('ClassicPlanetColors', OptionCaption('PlanetColors', 'Planet colors', 'Цвета планет'), False);
+  AddOptionChoice(0, OptionCaption('PlanetColorsModern', 'Modern', 'Современные'), not ClassicPlanetColors, False);
+  AddOptionChoice(1, OptionCaption('PlanetColorsClassic', 'Classic', 'Классические'), ClassicPlanetColors, False);
   AddOptionLabel('Intro', LocalizedText('FormCfgSettings.Intro'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), not SkipIntro, not IsInstallFeatureEnabled('Video'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), SkipIntro, False);
@@ -1983,6 +1986,8 @@ begin
   DisplayContrast := (GetOptionValue('Contrast') - 50) / 50.0;
   UserSettingsConfig.SetOrAddParam('Brightness', WideString(Format('%.2f', [DisplayBrightness])));
   UserSettingsConfig.SetOrAddParam('Contrast', WideString(Format('%.2f', [DisplayContrast])));
+  ClassicPlanetColors := Boolean(GetOptionValue('ClassicPlanetColors'));
+  UserSettingsConfig.SetOrAddParam('ClassicPlanetColors', BoolToWideString(ClassicPlanetColors));
   if Boolean(GetOptionValue('VSync')) <> VSyncEnabled then
   begin
     ResetNeeded := True;

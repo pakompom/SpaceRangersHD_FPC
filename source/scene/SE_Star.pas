@@ -69,6 +69,9 @@ begin
   else
   begin
     Animation := TgaiGI.Create(Space.MapPanel);
+    // A full loop can retain hundreds of MiB of pixels plus their GPU copies.
+    // Reuse the crop between ticks and decode it again on the next loop.
+    Animation.KeepOnlyCurrentFrame := True;
     Animation.SetImagePath(AnimationPath);
     Animation.LoadFrameSequenceFromText('[65,0-' + IntToWideString(Animation.GetMainImageFrameCount - 1) + ']');
     Animation.SetPositionModeW(True);

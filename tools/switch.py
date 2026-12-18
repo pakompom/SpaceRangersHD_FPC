@@ -187,7 +187,7 @@ def build_switch(config: BuildConfig, rebuild: bool) -> Path:
     link_command, response_path = pascal_link_command(
         binary / "ppas.sh",
         work,
-        ("EGL", "glapi", "drm_nouveau", "jpeg", "png", "z", "stdc++", "pthread"),
+        ("sr_gpu", "EGL", "glapi", "drm_nouveau", "jpeg", "png", "z", "stdc++", "pthread"),
     )
     objects = [
         (work / arg).resolve()
@@ -221,7 +221,7 @@ def build_switch(config: BuildConfig, rebuild: bool) -> Path:
             *link_command[1:],
             f"-Wl,-Map,{binary}/Rangers.map",
         ],
-        [*objects, *native_objects, native / "libokgf.a", *sdk_libraries],
+        [*objects, *native_objects, native / "libsr_gpu.a", *sdk_libraries],
         [elf],
         rebuild,
     )

@@ -28,7 +28,8 @@ type
     procedure LoadFromBlock(Block: TBlockParEC); override;
     constructor Create(Owner: TObjectGI);
     destructor Destroy; override;
-    procedure SetImagePath(const ImagePath: WideString);
+    procedure SetImagePath(const ImagePath: WideString); virtual;
+    procedure LoadImageProperties(Block: TBlockParEC);
     function GetContentSize: TPoint;
     procedure SetImageKindX(Value: TImageKindXGI);
     procedure SetImageKindY(Value: TImageKindYGI);
@@ -39,7 +40,6 @@ implementation
 
 uses
   EC_Str,
-  EC_Mem,
   GlobalsV,
   GR_Main,
   GR_DX,
@@ -71,6 +71,8 @@ end;
 
 procedure TSimpleImageGI.SetImagePath(const ImagePath: WideString);
 begin
+  if ImageCache.CacheKey = ImagePath then
+    Exit;
   Invalidate;
   ImageCache.SetCacheKey(ImagePath);
 end;
@@ -115,48 +117,25 @@ begin
 end;
 
 procedure TSimpleImageGI.LoadFromConfigPath(const Path: WideString);
-var
-  Block: TBlockParEC;
-  Bitmap: TCBitmapEC;
-  Text: WideString;
 begin
   inherited LoadFromConfigPath(Path);
-  Block := UiStyleConfig.GetBlockByPath(Path);
-  if Block.CountParams('Image') > 0 then
-  begin
-    ImageCache.SetCacheKey(Block.GetParam('Image'));
-    Bitmap := AcquireOrCreateBitmap(ImageCache);
-    try
-      SetSize(Classes.Point(Bitmap.Bitmap.Width, Bitmap.Bitmap.Height));
-    finally
-      ImageCache.Release;
-    end;
-  end;
-  if Block.CountParams('Size') > 0 then
-  begin
-    Text := Block.GetParam('Size');
-    SetSize(Classes.Point(StrToInt(ExtractDelimitedPartW(Text, 0, ',')), StrToInt(ExtractDelimitedPartW(Text, 1, ','))));
-  end;
-  if Block.CountParams('KindX') > 0 then
-    SetImageKindX(ParseImageKindXName(Block.GetParam('KindX')));
-  if Block.CountParams('KindY') > 0 then
-    SetImageKindY(ParseImageKindYName(Block.GetParam('KindY')));
-  if Block.CountParams('HalfAlpha') > 0 then
-    SetHalfAlpha(ParseEnabledNameGI(Block.GetParam('HalfAlpha')));
+  LoadImageProperties(UiStyleConfig.GetBlockByPath(Path));
 end;
 
 procedure TSimpleImageGI.LoadFromBlock(Block: TBlockParEC);
-var
-  Bitmap: TCBitmapEC;
-  Text: WideString;
 begin
   inherited LoadFromBlock(Block);
-  ImageCache.SetCacheKey(Block.GetParam('Image'));
-  Bitmap := AcquireOrCreateBitmap(ImageCache);
-  try
-    SetSize(Classes.Point(Bitmap.Bitmap.Width, Bitmap.Bitmap.Height));
-  finally
-    ImageCache.Release;
+  LoadImageProperties(Block);
+end;
+
+procedure TSimpleImageGI.LoadImageProperties(Block: TBlockParEC);
+var
+  Text: WideString;
+begin
+  if Block.CountParams('Image') > 0 then
+  begin
+    SetImagePath(Block.GetParam('Image'));
+    SetSize(GetContentSize);
   end;
   if Block.CountParams('Size') > 0 then
   begin
@@ -167,6 +146,10 @@ begin
     SetImageKindX(ParseImageKindXName(Block.GetParam('KindX')));
   if Block.CountParams('KindY') > 0 then
     SetImageKindY(ParseImageKindYName(Block.GetParam('KindY')));
+  if Block.CountParams('AlignX') > 0 then
+    SetImageKindX(ParseImageKindXName(Block.GetParam('AlignX')));
+  if Block.CountParams('AlignY') > 0 then
+    SetImageKindY(ParseImageKindYName(Block.GetParam('AlignY')));
   if Block.CountParams('HalfAlpha') > 0 then
     SetHalfAlpha(ParseEnabledNameGI(Block.GetParam('HalfAlpha')));
 end;

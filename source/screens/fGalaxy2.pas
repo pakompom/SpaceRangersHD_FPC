@@ -1470,10 +1470,7 @@ begin
   begin
     SourceHasPerPixelAlpha := True;
     LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TStarSE(Star.Graphic).StaticImagePath, 1, ','), GraphBuf);
-    if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-      GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-    else
-      GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+    GraphBuf.RescaleIcon(ClientSize);
     SetImageKindX(ikxCenter);
     SetImageKindY(ikyCenter);
   end;
@@ -1582,10 +1579,7 @@ begin
       if TObject(Objects[I]) is TPlanet then
       begin
         TPlanet(Objects[I]).Graphic.RenderToBuffer(Self, GraphBuf, True);
-        if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-        else
-          GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+        GraphBuf.RescaleIcon(ClientSize);
       end
       else if TObject(Objects[I]) is TRuins then
       begin
@@ -1593,18 +1587,12 @@ begin
           LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((TRuins(Objects[I]).Graphic as TRuinsSE).StaticImagePath, 1, ','), GraphBuf)
         else
           LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((TRuins(Objects[I]).Graphic as TShip2SE).AlternateImagePath, 1, ','), GraphBuf);
-        if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-        else
-          GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+        GraphBuf.RescaleIcon(ClientSize);
       end
       else if TCustomSystemInfo(Objects[I]).Icon <> '' then
       begin
         LoadGiByPathIntoGraphBuf(TCustomSystemInfo(Objects[I]).Icon, GraphBuf);
-        if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-        else
-          GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+        GraphBuf.RescaleIcon(ClientSize);
       end;
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
@@ -1660,13 +1648,7 @@ begin
             LoadBitmapPathAsRgba(ExtractDelimitedPartW(Value, J, ',') + RgbaImagePathSuffix);
             SetPosition(Classes.Point(IconX, RowHeight * I + 1));
             SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetImageKindX(ikxCenter);
             SetImageKindY(ikyCenter);
             IconX := IconX + RowHeight + 2;
@@ -1700,10 +1682,7 @@ begin
           );
           SetPosition(Classes.Point(NameWidth + 5 + RowHeight + 5 + 1, RowHeight * I + 1));
           SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+          GraphBuf.RescaleIcon(ClientSize);
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
         end;

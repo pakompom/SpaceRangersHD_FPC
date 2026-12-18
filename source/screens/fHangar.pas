@@ -11,7 +11,6 @@ uses
   GI_GraphBuf,
   GI_MessageLoop,
   GI_Window,
-  GR_GraphBuf,
   aShip,
   fPanelLoad,
   fPanelMain,
@@ -25,7 +24,6 @@ type
   THangarShipSlot = record
     AnimationState: Integer;
     ShipId: Cardinal;
-    ImageBuffer: TGraphBufGR;
     Opacity: Integer;
     ImageControl: TGraphBufGI;
   end;
@@ -66,7 +64,6 @@ type
     procedure StartAmbientAnimation(Timer: PCallbackTimerGI; UserData: PtrInt);
     function GetShipPortraitScale(Ship: TShip): Single;
     procedure LoadDockedShipImage(Index: Integer; ImagePath: WideString; LargeHull: Boolean; Scale: Single);
-    procedure SetDockedShipOpacity(Index: Integer; Alpha: Byte);
     procedure AnimateDockedShips(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure RefreshDockedShips;
     procedure MainMouseMove(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
@@ -132,21 +129,15 @@ uses
   aCalc;
 
 constructor TfHangar.Create;
-var
-  I: Integer;
 begin
   inherited Create;
   PlanetPanel := TfPanelPlanet.Create;
   StationPanel := TfPanelRuins.Create;
   LoadPanel := TfPanelLoad.Create;
-  for I := Low(ShipSlots) to High(ShipSlots) do
-    ShipSlots[I].ImageBuffer := TGraphBufGR.Create(False);
   SelectedShip := nil;
 end;
 
 destructor TfHangar.Destroy;
-var
-  I: Integer;
 begin
   if StationPanel <> nil then
   begin
@@ -163,12 +154,6 @@ begin
     LoadPanel.Free;
     LoadPanel := nil;
   end;
-  for I := Low(ShipSlots) to High(ShipSlots) do
-    if ShipSlots[I].ImageBuffer <> nil then
-    begin
-      ShipSlots[I].ImageBuffer.Free;
-      ShipSlots[I].ImageBuffer := nil;
-    end;
   inherited Destroy;
 end;
 
@@ -383,7 +368,7 @@ begin
   begin
     ShipSlots[I].AnimationState := 0;
     ShipSlots[I].Opacity := 0;
-    GetByName('Ship' + IntToStr(I)).SetActive(False);
+    ShipSlots[I].ImageControl.SetActive(False);
   end;
   RefreshDockedShips;
   if GetPlayer <> nil then
@@ -409,11 +394,7 @@ begin
   end;
   LoadPanel.OnClose;
   for I := Low(ShipSlots) to High(ShipSlots) do
-  begin
-    (GetByName('Ship' + IntToStr(I)) as TGraphBufGI).GraphBuf.Clear;
-    if ShipSlots[I].ImageBuffer <> nil then
-      ShipSlots[I].ImageBuffer.Clear;
-  end;
+    ShipSlots[I].ImageControl.GraphBuf.Clear;
   if AmbientAnimationTimer <> nil then
   begin
     CancelCallbackTimer(AmbientAnimationTimer);
@@ -582,7 +563,7 @@ begin
   begin
     ShipSlots[0].AnimationState := 0;
     ShipSlots[0].Opacity := 0;
-    GetByName('Ship' + IntToStr(0)).SetActive(False);
+    ShipSlots[0].ImageControl.SetActive(False);
     RefreshDockedShips;
   end;
   RefreshServiceButtons;
@@ -1044,11 +1025,11 @@ procedure TfHangar.LoadDockedShipImage(Index: Integer; ImagePath: WideString; La
 var
   Width: Integer;
 begin
-  with GetByName('Ship' + IntToStr(Index)) as TGraphBufGI do
+  with ShipSlots[Index].ImageControl do
   begin
     SetActive(True);
     SourceHasPerPixelAlpha := True;
-    LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), ShipSlots[Index].ImageBuffer);
+    LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), GraphBuf);
     if Index <= 0 then
       Width := GiScalePixels(128)
     else if Index <= 3 then
@@ -1058,29 +1039,12 @@ begin
     if LargeHull then
       Inc(Width, Width div 2);
     Width := Round(Width * Scale);
-    if (ShipSlots[Index].ImageBuffer.Width > Width) or (ShipSlots[Index].ImageBuffer.Height > Width) then
-      ShipSlots[Index]
-          .ImageBuffer
-          .RescaleRgba(Width, Round(Width * ShipSlots[Index].ImageBuffer.Height / ShipSlots[Index].ImageBuffer.Width), 5);
-    SetOrigin(ShipSlots[Index].ImageBuffer.GetPixelCentroid);
-    SetSize(Classes.Point(ShipSlots[Index].ImageBuffer.Width, ShipSlots[Index].ImageBuffer.Height));
+    if (GraphBuf.Width > Width) or (GraphBuf.Height > Width) then
+      GraphBuf.Rescale(Width, Round(Width * GraphBuf.Height / GraphBuf.Width));
+    SetOrigin(GraphBuf.GetPixelCentroid);
+    SetSize(Classes.Point(GraphBuf.Width, GraphBuf.Height));
     SetImageKindX(ikxLeft);
     SetImageKindY(ikyTop);
-  end;
-end;
-
-procedure TfHangar.SetDockedShipOpacity(Index: Integer; Alpha: Byte);
-begin
-  with GetByName('Ship' + IntToStr(Index)) as TGraphBufGI do
-  begin
-    GraphBuf.AllocateRgbaTight(ShipSlots[Index].ImageBuffer.Width, ShipSlots[Index].ImageBuffer.Height);
-    GraphBuf.CopyRect32(
-        Classes.Point(0, 0),
-        ShipSlots[Index].ImageBuffer,
-        Classes.Rect(0, 0, ShipSlots[Index].ImageBuffer.Width, ShipSlots[Index].ImageBuffer.Height)
-    );
-    GraphBuf.ScaleAlpha(Classes.Rect(0, 0, ShipSlots[Index].ImageBuffer.Width, ShipSlots[Index].ImageBuffer.Height), Alpha);
-    Invalidate;
   end;
 end;
 
@@ -1097,7 +1061,7 @@ begin
         ShipSlots[I].Opacity := 255;
         ShipSlots[I].AnimationState := 2;
       end;
-      SetDockedShipOpacity(I, ShipSlots[I].Opacity);
+      ShipSlots[I].ImageControl.SetOpacity(ShipSlots[I].Opacity);
     end
     else if ShipSlots[I].AnimationState = 3 then
     begin
@@ -1106,9 +1070,9 @@ begin
       begin
         ShipSlots[I].Opacity := 0;
         ShipSlots[I].AnimationState := 0;
-        (GetByName('Ship' + IntToStr(I)) as TGraphBufGI).SetActive(False);
+        ShipSlots[I].ImageControl.SetActive(False);
       end;
-      SetDockedShipOpacity(I, ShipSlots[I].Opacity);
+      ShipSlots[I].ImageControl.SetOpacity(ShipSlots[I].Opacity);
     end;
   RefreshDockedShips;
 end;
@@ -1170,7 +1134,7 @@ begin
       ShipSlots[I].AnimationState := 1;
       ShipSlots[I].Opacity := 0;
       LoadDockedShipImage(I, Path, LargeHull, GetShipPortraitScale(Ship));
-      SetDockedShipOpacity(I, ShipSlots[I].Opacity);
+      ShipSlots[I].ImageControl.SetOpacity(ShipSlots[I].Opacity);
     end;
   for I := Low(SlotOrder) to High(SlotOrder) do
     SlotOrder[I] := I;
@@ -1269,7 +1233,7 @@ begin
       ShipSlots[SlotOrder[I]].Opacity := 0;
       LoadDockedShipImage(SlotOrder[I], Path, LargeHull, GetShipPortraitScale(Ship));
       // Native indexes the opacity by I here, before mapping through SlotOrder.
-      SetDockedShipOpacity(SlotOrder[I], ShipSlots[I].Opacity);
+      ShipSlots[SlotOrder[I]].ImageControl.SetOpacity(ShipSlots[I].Opacity);
     end;
 end;
 
@@ -1442,11 +1406,7 @@ begin
       begin
         SourceHasPerPixelAlpha := True;
         LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(Path, 1, ','), GraphBuf);
-        if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+        GraphBuf.RescaleOversizedIcon(ClientSize);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
         SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
@@ -1463,11 +1423,7 @@ begin
         LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TStarSE(TerronShip.CurrentStar.Graphic).StaticImagePath, 1, ','), GraphBuf)
       else
         LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Ship.Graphic as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
-      if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-        if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-        else
-          GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+      GraphBuf.RescaleOversizedIcon(ClientSize);
       SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
     end;
   end;

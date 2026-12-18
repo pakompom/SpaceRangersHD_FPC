@@ -14,8 +14,8 @@ from pathlib import Path
 from build_support import (
     build_codecs,
     build_native,
-    matrix_flags,
-    matrix_libraries,
+    graphics_flags,
+    graphics_libraries,
     output,
     package_licenses,
     require_tool,
@@ -37,12 +37,7 @@ from targets import (
 
 LIBRARIES = {
     "libSDL2.so": set(),
-    "libokgf.so": set(),
-    "libsr_gpu.so": {
-        "sr_gpu_open",
-        "sr_gpu_close",
-        "matrix_run",
-    },
+    "libsr_gpu.so": {"sr_inflate", "decode_gi_layer"},
     "libmain.so": {
         "SDL_main",
         "Java_io_github_pakompom_spacerangershd_GameActivity_nativeCancelTouch",
@@ -182,9 +177,8 @@ def build_android_libraries(config: BuildConfig, rebuild: bool, ndk: Path, toolc
     if not unwind.is_file():
         raise FileNotFoundError(f"NDK {config.android_abi} unwinder is missing: {unwind}")
     libraries = [
-        native / "libokgf.so",
         native / "libSDL2.so",
-        *matrix_libraries(config, native),
+        *graphics_libraries(config, native),
         builtins,
         unwind,
         toolchain / "bin/ld.lld",
@@ -194,11 +188,11 @@ def build_android_libraries(config: BuildConfig, rebuild: bool, ndk: Path, toolc
     # Android shared libraries must use the API-specific bionic stubs.
     compile_pascal(config.work, [
         compiler, *flags, *pascal_flags(config.release, paszlib, ROOT / "platform/android"),
-        *matrix_flags(config, native),
+        *graphics_flags(config, native),
         f"-FU{config.units}", f"-FE{config.binary_directory}", f"-Fl{native}",
         f"-Fl{prefix / 'lib'}", f"-Fl{syslibs / str(ANDROID_MIN_API)}",
         f"-Fl{unwind.parent}", f"-Fl{builtins.parent}",
-        f'-k"-L{native}"', "-k-lokgf", f'-k"{builtins}"',
+        f'-k"-L{native}"', f'-k"{builtins}"',
         "-k-z", f"-kmax-page-size={ANDROID_PAGE_SIZE}", "-k-z", f"-kcommon-page-size={ANDROID_PAGE_SIZE}",
         "-k--no-undefined", ROOT / "source/Rangers.dpr",
     ], rebuild, config.binary_directory / "libRangers.so", tuple(libraries))  # fmt: skip
@@ -248,8 +242,8 @@ def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
     ):
         raise RuntimeError(f"libRangers.so needs {unwind_segment} for exception handling")
     needed = set(info["NeededLibraries"])
-    if library.name == "libRangers.so" and config.matrix != ("libsr_gpu.so" in needed):
-        raise RuntimeError("libRangers.so renderer does not match the Android build profile")
+    if library.name == "libRangers.so" and "libsr_gpu.so" not in needed:
+        raise RuntimeError("libRangers.so is missing its graphics library")
     missing = needed - LIBRARIES.keys() - SYSTEM_LIBRARIES
     if missing:
         raise RuntimeError(f"{library.name}: unbundled dependencies: {sorted(missing)}")
@@ -262,7 +256,10 @@ def verify_library(library: Path, readelf: Path, config: BuildConfig) -> None:
         and symbol["Binding"]["Value"] in (1, 2)
         and symbol["Other"]["Value"] & 3 in (0, 3)
     }
-    if missing_exports := LIBRARIES[library.name] - exports:
+    required = LIBRARIES[library.name]
+    if library.name == "libsr_gpu.so" and config.matrix:
+        required = required | {"sr_gpu_open", "sr_gpu_close", "matrix_run"}
+    if missing_exports := required - exports:
         raise RuntimeError(f"{library.name}: missing exports: {sorted(missing_exports)}")
     # LLVM 19 prints the dynamic table as text even with JSON output selected.
     details = output(str(readelf), "-d", "-S", "-n", str(library))
@@ -300,8 +297,6 @@ def android_libraries(config: BuildConfig) -> dict[str, Path]:
     """Map APK entries to the original linked libraries for one ABI."""
     entries = {}
     for name in LIBRARIES:
-        if name == "libsr_gpu.so" and not config.matrix:
-            continue
         directory = config.binary_directory if name == "libRangers.so" else config.work / "native"
         entries[f"lib/{config.android_abi}/{name}"] = directory / name
     return entries

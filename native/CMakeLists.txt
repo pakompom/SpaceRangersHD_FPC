@@ -100,20 +100,21 @@ if(ANDROID
     set_target_properties(SDL2-static PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
   endif()
 endif()
-# Use host arithmetic for graphics on every target. FORCE also updates existing build directories
-# that previously selected EXACT on x86.
-set(OKGF_MATH_BACKEND
-    NATIVE
-    CACHE STRING "OKGF arithmetic backend" FORCE)
-add_subdirectory(okgf)
-set_target_properties(
-  okgf
-  PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-             ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-if(APPLE)
-  set_target_properties(okgf PROPERTIES BUILD_WITH_INSTALL_NAME_DIR YES INSTALL_NAME_DIR "@rpath")
+# SDL-only builds still import CPU image functions from sr_gpu. On PE and ELF a shared library gives
+# C++ objects normal runtime initialization even though FPC handles executable startup.
+if(WIN32
+   OR ANDROID
+   OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_library(sr_gpu SHARED)
+  target_link_options(sr_gpu PRIVATE -Wl,--no-undefined)
+else()
+  add_library(sr_gpu STATIC)
 endif()
+if(WIN32)
+  set_target_properties(sr_gpu PROPERTIES PREFIX "")
+endif()
+add_subdirectory(okgf)
+target_link_libraries(sr_gpu PRIVATE sr_image)
 
 if(RANGERS_MATRIX)
   if(NOT TARGET SDL2::SDL2)
@@ -124,15 +125,10 @@ if(RANGERS_MATRIX)
   add_subdirectory(matrix/MatrixGame/Hosted matrix)
   set_target_properties(MatrixHosted PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-  if(APPLE OR EMSCRIPTEN)
-    # dyld and Emscripten initialize C++ statics in the main program.
-    add_library(sr_gpu STATIC gpu/sr_graphics.cpp)
-  else()
-    # FPC supplies its own executable startup. Keep C++ constructors and destructors in a library
-    # with a normal C runtime entry point instead.
-    add_library(sr_gpu SHARED gpu/sr_graphics.cpp)
+  target_sources(sr_gpu PRIVATE gpu/sr_graphics.cpp)
+  get_target_property(graphics_type sr_gpu TYPE)
+  if(graphics_type STREQUAL "SHARED_LIBRARY")
     target_link_libraries(sr_gpu PRIVATE -Wl,--whole-archive MatrixHosted -Wl,--no-whole-archive)
-    target_link_options(sr_gpu PRIVATE -Wl,--no-undefined)
   endif()
   target_link_libraries(
     sr_gpu
@@ -152,7 +148,6 @@ if(RANGERS_MATRIX)
     target_sources(sr_gpu PRIVATE gpu/sr_gpu.c)
   endif()
   if(WIN32)
-    set_target_properties(sr_gpu PROPERTIES PREFIX "")
     target_link_libraries(sr_gpu PRIVATE d3d11 dxgi d3dcompiler)
     target_link_options(sr_gpu PRIVATE -static-libstdc++)
   elseif(ANDROID)

@@ -4,10 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Original: 0x1005EF10.
- * Identify formats from their signatures. Preserve the original PSD offset and permissive PNG
- * check; this function does not validate the full image. */
-OkgfImageKind OKGF_CALL OKGF_Tip(const void *source, int32_t source_size) {
+/* Original: 0x1005EF10. Signature sniffing only. HD dispatches PSDs by channel
+ * count at offset 12. Both one- and two-channel planet maps use indexed color
+ * mode at offset 24, but the latter carry a second byte per texel. */
+static OkgfImageKind identify(const void *source, int32_t source_size) {
     const uint8_t *s = source;
     if (source_size < 34)
         return OKGF_IMAGE_UNKNOWN;
@@ -38,11 +38,8 @@ static void output32(int32_t *output, int32_t value) {
 }
 static OkgfReadContext *allocate_context(const void *source, int32_t size) {
     OkgfReadContext *context = calloc(1, sizeof(*context));
-    if (context) {
-        context->source_data = source;
-        context->source_size = size;
-        context->image_kind = OKGF_Tip(source, size);
-    }
+    if (context)
+        context->image_kind = identify(source, size);
     return context;
 }
 static OkgfReadContext *finish_begin(OkgfReadContext *context, int32_t *width, int32_t *height) {
@@ -136,8 +133,6 @@ void OKGF_CALL okgf_cancel_read(OkgfReadContext *context) {
     default:
         break;
     }
-    if (context->owns_source)
-        free((void *)context->source_data);
     free(context);
 }
 int32_t OKGF_CALL OKGF_ReadPal(OkgfReadContext *context, void *pixels, int32_t pitch_bytes,
@@ -154,96 +149,84 @@ int32_t OKGF_CALL OKGF_ReadPal(OkgfReadContext *context, void *pixels, int32_t p
 }
 
 int32_t OKGF_CALL OKGF_Read(OkgfReadContext *context, void *pixels, int32_t pitch_bytes,
-                            uint32_t red_mask, uint32_t green_mask, uint32_t blue_mask,
-                            uint32_t alpha_mask, int32_t bytes_per_pixel) {
+                            int32_t bpp) {
     int32_t width = context->width, height = context->height;
-    if (width <= 0 || height <= 0 || bytes_per_pixel < 1 || bytes_per_pixel > 4 ||
-        (uint64_t)(uint32_t)pitch_bytes < (uint64_t)(uint32_t)width * (uint32_t)bytes_per_pixel)
+    if (width <= 0 || height <= 0 || bpp < 1 || bpp > 4 || width > pitch_bytes / bpp)
         return finish_read(context, 0);
     OkgfImageKind kind = context->image_kind;
-    if (kind == OKGF_IMAGE_PNG)
+    void *codec = context->codec_context;
+    if (kind == OKGF_IMAGE_PNG && bpp >= 3)
+        return finish_read(context, OKGF_Read_PNG(codec, pixels, pitch_bytes, bpp));
+    if (kind == OKGF_IMAGE_JPEG && ((OkgfJpegReadContext *)codec)->channels != 3)
+        return finish_read(context, 0);
+    if (bpp == 3) {
+        if (kind == OKGF_IMAGE_JPEG)
+            return finish_read(context, OKGF_Read_JPEG(codec, pixels, pitch_bytes));
+        if (kind == OKGF_IMAGE_BMP)
+            return finish_read(context, OKGF_Read_BMP(codec, pixels, pitch_bytes));
+        if (kind == OKGF_IMAGE_RGB_PSD)
+            return finish_read(context, OKGF_Read_PSD(codec, pixels, pitch_bytes));
+    }
+    uint8_t palette[1024] = {0};
+    /* The two-channel PSD path returns packed index and light/opacity bytes. */
+    if (kind == OKGF_IMAGE_INDEXED_PSD)
         return finish_read(context,
-                           OKGF_Read_PNG(context->codec_context, pixels, pitch_bytes, red_mask,
-                                         green_mask, blue_mask, alpha_mask, bytes_per_pixel));
-    int direct_rgb =
-        red_mask == 255 && green_mask == 65280 && blue_mask == 16711680 && bytes_per_pixel == 3;
-    if (kind == OKGF_IMAGE_BMP && direct_rgb)
-        return finish_read(context, OKGF_Read_BMP(context->codec_context, pixels, pitch_bytes));
-    if ((kind == OKGF_IMAGE_RGB_PSD && direct_rgb) ||
-        (kind == OKGF_IMAGE_CMYK_PSD && direct_rgb && alpha_mask == 0xff000000))
-        return finish_read(context, OKGF_Read_PSD(context->codec_context, pixels, pitch_bytes));
-    if (kind == OKGF_IMAGE_JPEG && ((OkgfJpegReadContext *)context->codec_context)->channels != 3)
-        return finish_read(context, 0); /* The outer reader expects RGB JPEG output. */
-    int indexed = kind == OKGF_IMAGE_INDEXED_BMP || kind == OKGF_IMAGE_GRAYSCALE_PSD ||
-                  kind == OKGF_IMAGE_INDEXED_PSD;
+                           bpp == 2 && OKGF_Read_PSDPAL(codec, pixels, pitch_bytes, palette));
+    int indexed = kind == OKGF_IMAGE_INDEXED_BMP || kind == OKGF_IMAGE_GRAYSCALE_PSD;
     int channels = indexed ? 1 : kind == OKGF_IMAGE_CMYK_PSD ? 4 : 3;
     if ((size_t)width > SIZE_MAX / (size_t)height / (unsigned)channels ||
-        width > INT32_MAX / channels)
+        width > INT32_MAX / channels || context->palette_count > 256)
         return finish_read(context, 0);
-    /* PSD palettes need 1024 bytes. BMP accepts larger counts, so check their source extent
-     * and allocate enough RGB entries instead of overflowing the usual stack palette. */
-    uint8_t palette_storage[1024], *palette = palette_storage;
-    if (kind == OKGF_IMAGE_INDEXED_BMP) {
-        const OkgfBmpReadContext *bmp = context->codec_context;
-        int32_t count = bmp->palette_count;
-        if (count <= 0 || (int64_t)count * 4 > (int64_t)bmp->source_size - 54)
-            return finish_read(context, 0);
-        size_t bytes = (size_t)count * 3;
-        if (bytes > sizeof(palette_storage)) {
-            palette = malloc(bytes);
-            if (!palette)
-                return finish_read(context, 0);
-        }
-    }
     uint8_t *decoded = malloc((size_t)width * height * channels);
-    int32_t success = 0;
     if (!decoded)
-        goto done;
+        return finish_read(context, 0);
+    int32_t success = 0;
     switch (kind) {
+    case OKGF_IMAGE_PNG:
+        success = OKGF_Read_PNG(codec, decoded, width * 3, 3);
+        break;
     case OKGF_IMAGE_BMP:
-        success = OKGF_Read_BMP(context->codec_context, decoded, width * channels);
+        success = OKGF_Read_BMP(codec, decoded, width * 3);
         break;
     case OKGF_IMAGE_INDEXED_BMP:
-        success = OKGF_Read_BMPPAL(context->codec_context, decoded, width, palette);
+        success = OKGF_Read_BMPPAL(codec, decoded, width, palette);
         break;
     case OKGF_IMAGE_JPEG:
-        success = OKGF_Read_JPEG(context->codec_context, decoded, width * channels);
+        success = OKGF_Read_JPEG(codec, decoded, width * 3);
         break;
     case OKGF_IMAGE_RGB_PSD:
     case OKGF_IMAGE_CMYK_PSD:
-        success = OKGF_Read_PSD(context->codec_context, decoded, width * channels);
+        success = OKGF_Read_PSD(codec, decoded, width * channels);
         break;
     case OKGF_IMAGE_GRAYSCALE_PSD:
-        success = OKGF_Read_PSDPAL(context->codec_context, decoded, width, palette);
+        success = OKGF_Read_PSDPAL(codec, decoded, width, palette);
         break;
-    case OKGF_IMAGE_INDEXED_PSD:
-        success = OKGF_Read_PSDPAL(context->codec_context, pixels, pitch_bytes, palette);
-        goto done;
     default:
         break;
     }
-    if (!success)
-        goto done;
-    const uint32_t masks[4] = {red_mask, green_mask, blue_mask, alpha_mask};
-    unsigned left[4], right[4];
-    for (int channel = 0; channel < 4; ++channel)
-        okgf_mask_shifts(masks[channel], &left[channel], &right[channel]);
-    for (int32_t y = 0; y < height; ++y) {
-        uint8_t *dest = (uint8_t *)pixels + (ptrdiff_t)y * pitch_bytes;
-        for (int32_t x = 0; x < width; ++x) {
-            const uint8_t *rgb = decoded + ((size_t)y * width + x) * channels;
-            if (indexed)
-                rgb = palette + 3 * *rgb;
-            uint32_t value = 0;
-            for (int channel = 0; channel < (channels == 4 ? 4 : 3); ++channel)
-                value |= ((uint32_t)rgb[channel] >> right[channel]) << left[channel];
-            for (int byte = 0; byte < bytes_per_pixel; ++byte)
-                *dest++ = (uint8_t)(value >> (8 * byte));
+    if (success) {
+        for (int32_t y = 0; y < height; ++y) {
+            uint8_t *dest = (uint8_t *)pixels + (ptrdiff_t)y * pitch_bytes;
+            for (int32_t x = 0; x < width; ++x, dest += bpp) {
+                const uint8_t *rgb = decoded + ((size_t)y * width + x) * channels;
+                if (indexed)
+                    rgb = palette + (kind == OKGF_IMAGE_INDEXED_BMP ? 3 : 4) * *rgb;
+                if (bpp == 1)
+                    *dest = rgb[0];
+                else if (bpp == 2)
+                    okgf_store16(dest, (uint16_t)((rgb[0] & 248u) << 8 | (rgb[1] & 252u) << 3 |
+                                                  rgb[2] >> 3));
+                else if (bpp == 3)
+                    memcpy(dest, rgb, 3);
+                else {
+                    dest[0] = rgb[2];
+                    dest[1] = rgb[1];
+                    dest[2] = rgb[0];
+                    dest[3] = channels == 4 ? rgb[3] : 0;
+                }
+            }
         }
     }
-done:
     free(decoded);
-    if (palette != palette_storage)
-        free(palette);
     return finish_read(context, success);
 }

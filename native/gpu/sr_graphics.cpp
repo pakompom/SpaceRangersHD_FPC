@@ -598,10 +598,10 @@ struct sr_texture {
     sg_buffer staging{};
     uint64_t used = 0;
 
-    // XviD frames often span several presents. The image must persist, while
+    // Playback frames can span several presents. The image must persist, while
     // only the staging buffer is transient. A second version in the same
     // batch takes the normal replacement path so earlier draws keep theirs.
-    bool updateVideo(const sg_image_desc &desc) {
+    bool updateFrame(const sg_image_desc &desc) {
         const auto image = pixels.image;
         if (!image.id || used == gpu.spriteFrame || !sg_query_image_usage(image).copy_dst ||
             sg_query_image_width(image) != desc.width ||
@@ -743,7 +743,7 @@ void sr_gpu_clear(uint32_t color) {
 
 int sr_gpu_upload(sr_texture **handle, int format, int w, int h, const void *data, int pitch) try {
     releaseSceneContext();
-    if (!handle || !data || format < SR_RGB565 || format > SR_ARGB8888 || w <= 0 || h <= 0 ||
+    if (!handle || !data || format < SR_RGB565 || format > SR_STREAM_ARGB8888 || w <= 0 || h <= 0 ||
         w > sr_gpu_limit() || h > sr_gpu_limit() || pitch < w * (format == SR_RGB565 ? 2 : 4))
         return SDL_SetError("Invalid 2D texture");
     sr_device_begin();
@@ -760,12 +760,24 @@ int sr_gpu_upload(sr_texture **handle, int format, int w, int h, const void *dat
     const bool packed = format == SR_RGB565 && gpu.rgb565;
     const int stride = w * (packed ? 2 : 4);
     const size_t bytes = size_t(stride) * h;
-    if (format != SR_ARGB8888 || pitch != w * 4) {
+    if (format == SR_RGB565 || format == SR_XRGB8888 || pitch != w * 4) {
         gpu.converted.resize((bytes + 3) / 4);
-        if (format == SR_RGB565) {
-            const auto target = packed ? SDL_PIXELFORMAT_BGR565 : SDL_PIXELFORMAT_ARGB8888;
-            if (SDL_ConvertPixels(w, h, SDL_PIXELFORMAT_RGB565, data, pitch, target,
-                                  gpu.converted.data(), stride) < 0)
+        if (packed) {
+            // The shader swaps red and blue for every sprite, so the packed
+            // path needs BGR565 too. Odd pitches can leave rows unaligned.
+            for (int y = 0; y < h; ++y) {
+                const auto *row = static_cast<const uint8_t *>(data) + size_t(y) * pitch;
+                auto *out = reinterpret_cast<uint8_t *>(gpu.converted.data()) + size_t(y) * stride;
+                for (int x = 0; x < w; ++x) {
+                    uint16_t pixel;
+                    std::memcpy(&pixel, row + x * 2, 2);
+                    pixel = uint16_t((pixel >> 11) | (pixel & 0x07e0) | (pixel << 11));
+                    std::memcpy(out + x * 2, &pixel, 2);
+                }
+            }
+        } else if (format == SR_RGB565) {
+            if (SDL_ConvertPixels(w, h, SDL_PIXELFORMAT_RGB565, data, pitch,
+                                  SDL_PIXELFORMAT_ARGB8888, gpu.converted.data(), stride) < 0)
                 return -1;
         } else {
             // Fold opacity into the copy, even when rows are unaligned.
@@ -788,8 +800,10 @@ int sr_gpu_upload(sr_texture **handle, int format, int w, int h, const void *dat
     desc.height = h;
     desc.pixel_format = packed ? SG_PIXELFORMAT_RGB565 : SG_PIXELFORMAT_RGBA8;
     desc.data = {data, bytes};
-    desc.usage.copy_dst = format == SR_XRGB8888;
-    if (desc.usage.copy_dst && texture.updateVideo(desc))
+    // Repeated updates keep a staging buffer as large as the image. Video
+    // and delta animations reuse it across frames, unlike most edited sprites.
+    desc.usage.copy_dst = format == SR_XRGB8888 || format == SR_STREAM_ARGB8888;
+    if (desc.usage.copy_dst && texture.updateFrame(desc))
         return 0;
     if (texture.pixels.image.id)
         texture.retire();

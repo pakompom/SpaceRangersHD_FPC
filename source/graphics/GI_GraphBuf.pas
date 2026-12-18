@@ -17,6 +17,7 @@ type
 
   TGraphBufGI = class(TObjectGI)
   private
+    Opacity: Byte;
     procedure DrawTiles16(Dest: TGraphBufGR; const Tiles, Clip: TRect);
   public
     GraphBuf: TGraphBufGR;
@@ -34,6 +35,7 @@ type
     procedure SetImageKindX(Value: TImageKindXGI);
     procedure SetImageKindY(Value: TImageKindYGI);
     procedure SetHalfAlpha(Value: Boolean);
+    procedure SetOpacity(Value: Byte);
     procedure ClearOwnedBuffer;
     procedure LoadBitmapPathAsRgba(const BitmapPath: WideString);
     procedure LoadBitmapPathAsRgb(const BitmapPath: WideString);
@@ -63,6 +65,7 @@ begin
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
   HalfAlpha := False;
+  Opacity := 255;
   UsesExternalGraphBuf := False;
 end;
 
@@ -97,6 +100,7 @@ begin
   ImageKindX := ikxCenter;
   ImageKindY := ikyCenter;
   HalfAlpha := False;
+  Opacity := 255;
   if UsesExternalGraphBuf then
   begin
     GraphBuf := nil;
@@ -112,6 +116,15 @@ begin
   if HalfAlpha <> Value then
   begin
     HalfAlpha := Value;
+    Invalidate;
+  end;
+end;
+
+procedure TGraphBufGI.SetOpacity(Value: Byte);
+begin
+  if Opacity <> Value then
+  begin
+    Opacity := Value;
     Invalidate;
   end;
 end;
@@ -175,7 +188,8 @@ begin
   if (X < 0) or (Y < 0) or (X >= GraphBuf.Width) or (Y >= GraphBuf.Height) then
     Exit(False);
   if SourceHasPerPixelAlpha and (GraphBuf.BytesPerPixel = 4) then
-    Exit((GraphBuf.GetPixel32(X, Y) shr 24) <> 0);
+    // Match the old rounded per-pixel alpha when picking a fading ship.
+    Exit((GraphBuf.GetPixel32(X, Y) shr 24) * Opacity >= 128);
   Pixel := 0;
   Clip := Classes.Rect(0, 0, 1, 1);
   DrawBitmapTo565(@Pixel, SizeOf(Pixel), -X, -Y, GraphBuf, Clip, HalfAlpha);
@@ -259,15 +273,15 @@ begin
   Control.SetCacheKey(GiPath);
   Image := AcquireCachedGi(Control);
   try
-    Image.Image.DecodeToGraphBuf(GraphBuf, False);
+    Image.DecodeToGraphBuf(GraphBuf);
   finally
     Control.Release;
   end;
   Control.Free;
   if GraphBuf.Width * ClientSize.Y >= GraphBuf.Height * ClientSize.X then
-    GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
+    GraphBuf.Rescale(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)))
   else
-    GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+    GraphBuf.Rescale(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y);
 end;
 
 procedure TGraphBufGI.Draw(ClipRect: TRect);
@@ -300,7 +314,7 @@ begin
           Y,
           GraphBuf.ScreenSnapshotSize.X,
           GraphBuf.ScreenSnapshotSize.Y,
-          255 - (Ord(HalfAlpha) shl 7),
+          Opacity shr Ord(HalfAlpha),
           RgbWhite,
           @ClipRect,
           False

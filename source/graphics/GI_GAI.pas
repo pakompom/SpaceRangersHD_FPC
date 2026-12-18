@@ -6,6 +6,7 @@ interface
 
 uses
   GameHeap,
+  GameGraphics,
   Types,
   GR_GraphBuf,
   GI_Main,
@@ -28,6 +29,13 @@ type
   TgaiGI = class;
 
   TgaiGI = class(TObjectGI)
+  private
+    CurrentFrame: IGameImage;
+    CurrentFrameOrigin: TPoint;
+    CurrentFrameIndex: Integer;
+    procedure ResetPlaybackCache;
+  public
+    KeepOnlyCurrentFrame: Boolean;
     MainImageCache: TCGaiControlEC;
     FirstFrameImageCache: TCGiControlEC;
     AutoFrameTimer: PCallbackTimerGI;
@@ -50,7 +58,6 @@ type
     FirstFrameOnly: Boolean;
     AutoUpdateFlags: Cardinal;
     MirrorHorizontal: Boolean;
-    procedure Clear; override;
     procedure SetSize(Size: TPoint); override;
     procedure SetActive(Value: Boolean); override;
     procedure QueueImageLoad(PendingLoads: TList); override;
@@ -102,7 +109,6 @@ uses
   GameDiagnostics,
   GR_Sound,
   EC_Struct,
-  GameGraphics,
   GR_DX,
   GR_gi,
   GR_Main,
@@ -133,11 +139,7 @@ end;
 
 destructor TgaiGI.Destroy;
 begin
-  if CachedPlaybackGraphBuf <> nil then
-  begin
-    CachedPlaybackGraphBuf.Free;
-    CachedPlaybackGraphBuf := nil;
-  end;
+  ResetPlaybackCache;
   if AutoFrameTimer <> nil then
   begin
     MessageLoop.CancelCallbackTimer(AutoFrameTimer);
@@ -154,19 +156,16 @@ begin
   inherited Destroy;
 end;
 
-procedure TgaiGI.Clear;
+procedure TgaiGI.ResetPlaybackCache;
 begin
-  inherited Clear;
+  FreeAndNil(CachedPlaybackGraphBuf);
+  CurrentFrame := nil;
 end;
 
 procedure TgaiGI.SetImagePath(const ImagePath: WideString);
 begin
   SequenceFrame := 0;
-  if CachedPlaybackGraphBuf <> nil then
-  begin
-    CachedPlaybackGraphBuf.Free;
-    CachedPlaybackGraphBuf := nil;
-  end;
+  ResetPlaybackCache;
   if MainImageCache.CacheKey <> ImagePath then
   begin
     Invalidate;
@@ -182,11 +181,7 @@ end;
 procedure TgaiGI.SetFirstFrameImagePath(const ImagePath: WideString);
 begin
   SequenceFrame := 0;
-  if CachedPlaybackGraphBuf <> nil then
-  begin
-    CachedPlaybackGraphBuf.Free;
-    CachedPlaybackGraphBuf := nil;
-  end;
+  ResetPlaybackCache;
   if FirstFrameImageCache = nil then
   begin
     FirstFrameImageCache := TCGiControlEC.Create;
@@ -209,11 +204,7 @@ end;
 procedure TgaiGI.SetSequenceFrame(FrameInSequence: Integer);
 begin
   SequenceFrame := FrameInSequence;
-  if CachedPlaybackGraphBuf <> nil then
-  begin
-    CachedPlaybackGraphBuf.Free;
-    CachedPlaybackGraphBuf := nil;
-  end;
+  ResetPlaybackCache;
   Invalidate;
 end;
 
@@ -298,7 +289,7 @@ begin
   begin
     First := AcquireCachedGi(FirstFrameImageCache);
     try
-      Result := First.Image.GetContentSize;
+      Result := First.GetContentSize;
     finally
       FirstFrameImageCache.Release;
     end;
@@ -330,7 +321,7 @@ begin
   begin
     First := AcquireCachedGi(FirstFrameImageCache);
     try
-      Result := First.Image.GetBoundsRect.TopLeft;
+      Result := First.Bounds.TopLeft;
     finally
       FirstFrameImageCache.Release;
     end;
@@ -465,18 +456,16 @@ begin
   if Image <> nil then
     Bounds := Image.GetBoundsRect
   else if First <> nil then
-    Bounds := First.Image.GetBoundsRect
+    Bounds := First.Bounds
   else
     Bounds := Classes.Rect(0, 0, 0, 0);
   Canvas := Bounds;
   if First <> nil then
   begin
-    Canvas := First.Image.GetBoundsRect;
+    Canvas := First.Bounds;
     UnionRect(Combined, Bounds, Canvas);
     if not CompareMem(@Combined, @Canvas, SizeOf(TRect)) then
       RaiseWideMessage('TgaiGI.Draw Pos-Size');
-    if First.Image.GetFormat <> 0 then
-      RaiseWideMessage('TgaiGI.Draw Format gi not 0');
   end;
   Width := Canvas.Right - Canvas.Left;
   Height := Canvas.Bottom - Canvas.Top;
@@ -543,11 +532,7 @@ begin
         MessageLoop.CancelCallbackTimer(AutoFrameTimer);
         AutoFrameTimer := nil;
       end;
-      if CachedPlaybackGraphBuf <> nil then
-      begin
-        CachedPlaybackGraphBuf.Free;
-        CachedPlaybackGraphBuf := nil;
-      end;
+      ResetPlaybackCache;
       Active := True;
       inherited Invalidate;
       Active := False;
@@ -568,11 +553,7 @@ begin
     MessageLoop.CancelCallbackTimer(AutoFrameTimer);
     AutoFrameTimer := nil;
   end;
-  if CachedPlaybackGraphBuf <> nil then
-  begin
-    CachedPlaybackGraphBuf.Free;
-    CachedPlaybackGraphBuf := nil;
-  end;
+  ResetPlaybackCache;
   inherited OnDeactivate;
 end;
 
@@ -772,10 +753,26 @@ begin
       for FrameIndex := FirstIndex to SequenceFrame do
       begin
         SourceIndex := GetSequenceFrameSourceIndex(FrameIndex);
-        Texture := Image.GetOrCreateFrameSurface(SourceIndex);
+        // Keep the crop local to this control. Other controls can share the
+        // same GAI while playing a different sequence or at a different speed.
+        if KeepOnlyCurrentFrame and not Image.HasPlaybackFlags then
+        begin
+          if (CurrentFrame = nil) or (CurrentFrameIndex <> SourceIndex) then
+          begin
+            CurrentFrame := Image.CreateFrameSurface(SourceIndex, CurrentFrameOrigin);
+            CurrentFrameIndex := SourceIndex;
+          end;
+          Texture := CurrentFrame;
+          FrameOrigin := CurrentFrameOrigin;
+        end
+        else
+        begin
+          Texture := Image.GetOrCreateFrameSurface(SourceIndex);
+          if Texture <> nil then
+            FrameOrigin := Image.GetFrameOrigin(SourceIndex);
+        end;
         if Texture = nil then
           Continue;
-        FrameOrigin := Image.GetFrameOrigin(SourceIndex);
         Y := Tiles.Top;
         while Y < Tiles.Bottom do
         begin
@@ -796,17 +793,19 @@ begin
         LastCachedFrameIndex := -1;
         if CachedPlaybackGraphBuf = nil then
           CachedPlaybackGraphBuf := TGraphBufGR.Create(True);
-        CachedPlaybackGraphBuf.AllocateRgba(Width, Height, Width * 4);
+        CachedPlaybackGraphBuf.AllocateRgbaTight(Width, Height, Image <> nil);
       end;
       if LastCachedFrameIndex <> SequenceFrame then
       begin
+        // F5/F6 deltas depend on the previous canvas. Catch up after skipped
+        // draws and rebuild from the initial canvas when the sequence wraps.
         FrameIndex := LastCachedFrameIndex + 1;
         if FrameIndex > SequenceFrame then
           FrameIndex := 0;
         if FrameIndex = 0 then
         begin
           if First <> nil then
-            First.Image.DecodeToPixels(CachedPlaybackGraphBuf.GetPixels, CachedPlaybackGraphBuf.PitchBytes, False)
+            First.CopyBaseFrame(CachedPlaybackGraphBuf)
           else
             CachedPlaybackGraphBuf.ClearPixels;
         end;

@@ -249,7 +249,7 @@ begin
       SetLength(FrameDelays, 1);
       FrameIndices[0] := 0;
       FrameDelays[0] := 0;
-      Gi.Image.DecodeToGraphBuf(Buffer, False);
+      Gi.DecodeToGraphBuf(Buffer);
       Hotspot.X := OriginPoint.X;
       Hotspot.Y := OriginPoint.Y;
       CursorHandles[0] := CreateNativeCursor(Buffer, Hotspot);

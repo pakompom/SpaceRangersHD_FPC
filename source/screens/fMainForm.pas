@@ -26,6 +26,7 @@ type
     GapE4: array[0..7] of Byte;
     PopupState: Integer;
     LoadPanel: TfPanelLoad;
+    function CanShowGaalShip: Boolean;
     procedure OnOpen; override;
     procedure OnClose; override;
     procedure SelectMusic; override;
@@ -345,6 +346,11 @@ begin
     UpCallback := ModsClicked;
 end;
 
+function TfMainForm.CanShowGaalShip: Boolean;
+begin
+  Result := (GameScreenWidth >= 1600) and not GameMobileUiEnabled and (FindControlByPath('AnimGaalShip') <> nil);
+end;
+
 procedure TfMainForm.OnOpen;
 var
   I: Integer;
@@ -413,55 +419,30 @@ begin
     SetDepth(29);
     if AnimMenuShip then
     begin
-      SetFirstFrameImagePath('Bm.FormMain3.2Ship1');
-      SetImagePath('Bm.FormMain3.2ShipA1');
-      PrimeImageCaches;
-      SetFirstFrameImagePath('Bm.FormMain3.2Ship2');
-      SetImagePath('Bm.FormMain3.2ShipA2');
-      PrimeImageCaches;
-      SetFirstFrameImagePath('Bm.FormMain3.2Ship3');
-      SetImagePath('Bm.FormMain3.2ShipA3');
-      PrimeImageCaches;
       CycleCompleteCallback := MenuShipAnimationFinished;
       MenuShipAnimationFinished(FindByNameRecursive('AnimAddonShip'));
     end
     else
-    begin
       SetFirstFrameImagePath('Bm.FormMain3.2Ship1');
-      PrimeImageCaches;
-    end;
+    PrimeImageCaches;
     SetActive(True);
   end;
-  if (Cardinal(GameScreenWidth) >= 1600) and not GameMobileUiEnabled then
-  begin
-    if FindControlByPath('AnimGaalShip') <> nil then
-      with GetByName('AnimGaalShip') as TgaiGI do
+  if CanShowGaalShip then
+    with GetByName('AnimGaalShip') as TgaiGI do
+    begin
+      FirstFrameOnly := not AnimMenuShip;
+      SetPosition(Classes.Point(GameScreenWidth - 661, (GameScreenHeight - 642) shr 1 + 70));
+      SetDepth(29);
+      if AnimMenuShip then
       begin
-        FirstFrameOnly := not AnimMenuShip;
-        SetPosition(Classes.Point(GameScreenWidth - 661, (GameScreenHeight - 642) shr 1 + 70));
-        SetDepth(29);
-        if AnimMenuShip then
-        begin
-          SetFirstFrameImagePath('Bm.FormMain3.AnimGaalShip01');
-          SetImagePath('Bm.FormMain3.AnimGaalShip01A');
-          PrimeImageCaches;
-          SetFirstFrameImagePath('Bm.FormMain3.AnimGaalShip02');
-          SetImagePath('Bm.FormMain3.AnimGaalShip02A');
-          PrimeImageCaches;
-          SetFirstFrameImagePath('Bm.FormMain3.AnimGaalShip03');
-          SetImagePath('Bm.FormMain3.AnimGaalShip03A');
-          PrimeImageCaches;
-          CycleCompleteCallback := GaalShipAnimationFinished;
-          GaalShipAnimationFinished(FindByNameRecursive('AnimGaalShip'));
-        end
-        else
-        begin
-          SetFirstFrameImagePath('Bm.FormMain3.AnimGaalShip01');
-          PrimeImageCaches;
-        end;
-        SetActive(True);
-      end;
-  end
+        CycleCompleteCallback := GaalShipAnimationFinished;
+        GaalShipAnimationFinished(FindByNameRecursive('AnimGaalShip'));
+      end
+      else
+        SetFirstFrameImagePath('Bm.FormMain3.AnimGaalShip01');
+      PrimeImageCaches;
+      SetActive(True);
+    end
   else if FindControlByPath('AnimGaalShip') <> nil then
     GetByName('AnimGaalShip').SetActive(False);
   with GetByName('LoadRobotCnt') as TLabelGI do

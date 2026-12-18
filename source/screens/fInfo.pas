@@ -692,14 +692,7 @@ begin
   Image.SetSize(Types.Point(Size, Size));
   Image.SourceHasPerPixelAlpha := True;
   LoadGiByPathIntoGraphBuf(ImagePath, Image.GraphBuf);
-  if Cardinal(Image.GraphBuf.Width) >= Cardinal(Image.GraphBuf.Height) then
-    Image
-        .GraphBuf
-        .RescaleRgba(Image.ClientSize.X, Round(Image.ClientSize.X / Cardinal(Image.GraphBuf.Width) * Cardinal(Image.GraphBuf.Height)), 5)
-  else
-    Image
-        .GraphBuf
-        .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
+  Image.GraphBuf.RescaleIcon(Image.ClientSize);
   Caption := TLabelGI.Create(InfoPanel);
   Caption.SetFontName(NormalFontName);
   Caption.SetPosition(Types.Point(Size + 10, InfoContentHeight));
@@ -729,14 +722,7 @@ begin
   Image.SetSize(Types.Point(Size, Size));
   Image.SourceHasPerPixelAlpha := True;
   Planet.Graphic.RenderToBuffer(Self, Image.GraphBuf, False);
-  if Cardinal(Image.GraphBuf.Width) >= Cardinal(Image.GraphBuf.Height) then
-    Image
-        .GraphBuf
-        .RescaleRgba(Image.ClientSize.X, Round(Image.ClientSize.X / Cardinal(Image.GraphBuf.Width) * Cardinal(Image.GraphBuf.Height)), 5)
-  else
-    Image
-        .GraphBuf
-        .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
+  Image.GraphBuf.RescaleIcon(Image.ClientSize);
   if Planet.OwnerId <> oiUninhabited then
   begin
     Emblem := TImageGI.Create(InfoPanel);
@@ -780,14 +766,7 @@ begin
   Image.SetSize(Types.Point(Size, Size));
   Image.SourceHasPerPixelAlpha := True;
   LoadGiByPathIntoGraphBuf(Item.GetBitmapResourceName + 'i', Image.GraphBuf);
-  if Cardinal(Image.GraphBuf.Width) >= Cardinal(Image.GraphBuf.Height) then
-    Image
-        .GraphBuf
-        .RescaleRgba(Image.ClientSize.X, Round(Image.ClientSize.X / Cardinal(Image.GraphBuf.Width) * Cardinal(Image.GraphBuf.Height)), 5)
-  else
-    Image
-        .GraphBuf
-        .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
+  Image.GraphBuf.RescaleIcon(Image.ClientSize);
   Caption := TLabelGI.Create(InfoPanel);
   Caption.SetFontName(NormalFontName);
   Caption.SetPosition(Types.Point(Size + 10, InfoContentHeight));
@@ -838,14 +817,7 @@ begin
   Image.SetSize(Types.Point(Size, Size));
   Image.SourceHasPerPixelAlpha := True;
   LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TStarSE(Star.Graphic).StaticImagePath, 1, ','), Image.GraphBuf);
-  if Cardinal(Image.GraphBuf.Width) >= Cardinal(Image.GraphBuf.Height) then
-    Image
-        .GraphBuf
-        .RescaleRgba(Image.ClientSize.X, Round(Image.ClientSize.X / Cardinal(Image.GraphBuf.Width) * Cardinal(Image.GraphBuf.Height)), 5)
-  else
-    Image
-        .GraphBuf
-        .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
+  Image.GraphBuf.RescaleIcon(Image.ClientSize);
   if (Star.ControlFaction <> sfCoalition) or (Star.CustomFaction <> WideString('')) then
   begin
     Emblem := TImageGI.Create(InfoPanel);
@@ -2515,14 +2487,7 @@ begin
   Image.SetSize(Types.Point(Size, Height));
   Image.SourceHasPerPixelAlpha := True;
   LoadGiByPathIntoGraphBuf(Item.GetBitmapResourceName + 'i', Image.GraphBuf);
-  if Cardinal(Image.GraphBuf.Width) >= Cardinal(Image.GraphBuf.Height) then
-    Image
-        .GraphBuf
-        .RescaleRgba(Image.ClientSize.X, Round(Image.ClientSize.X / Cardinal(Image.GraphBuf.Width) * Cardinal(Image.GraphBuf.Height)), 5)
-  else
-    Image
-        .GraphBuf
-        .RescaleRgba(Round(Image.ClientSize.Y / Cardinal(Image.GraphBuf.Height) * Cardinal(Image.GraphBuf.Width)), Image.ClientSize.Y, 5);
+  Image.GraphBuf.RescaleIcon(Image.ClientSize);
   Caption := TLabelGI.Create(InfoPanel);
   if (GiResourceVariant = 2) or (Item is THull) then
     Caption.SetFontName(NormalFontName)

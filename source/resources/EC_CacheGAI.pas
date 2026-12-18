@@ -39,6 +39,7 @@ type
     function HasPlaybackFlags: Boolean;
     function GetBoundsRect: TRect;
     function GetCanvasSize: TPoint;
+    function CreateFrameSurface(FrameIndex: Integer; out Origin: TPoint): IGameImage;
     function GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
     procedure DrawFrame(Index, X, Y: Integer; const Clip: TRect);
     procedure DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
@@ -50,7 +51,6 @@ type
     procedure FillSequenceFrameDelayTable(SequenceIndex: Integer; DestTable: Pointer; EntryStride: Integer);
     function GetSequenceFrameIndex(SequenceIndex: Integer; FrameInSequence: Integer): Integer;
     function GetSequenceFrameDelay(SequenceIndex: Integer; FrameInSequence: Integer): Integer;
-    procedure ApplyAB2BackgroundFixup(SourceBuffer: TBufEC; const ResourceKey: WideString);
   end;
 
 function AcquireCachedGai(Control: TCacheControlEC): TCGaiEC;
@@ -59,13 +59,9 @@ implementation
 
 uses
   GameDiagnostics,
-  GlobalsV,
   EC_CacheGI,
   EC_Mem,
-  EC_Str,
-  EC_Struct,
-  GR_Main,
-  GR_GraphBuf;
+  EC_Struct;
 
 // Native directory indexing adds the two header dwords separately.
 function ReadGaiSequenceOffset(const Table: PGaiSequenceTableHeader; const Index: Integer): Cardinal; inline;
@@ -137,23 +133,36 @@ begin
   Result := SubtractPoints(Header.Bounds.BottomRight, Header.Bounds.TopLeft);
 end;
 
-function TCGaiEC.GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
+function TCGaiEC.CreateFrameSurface(FrameIndex: Integer; out Origin: TPoint): IGameImage;
 var
   FrameSize: TPoint;
   Frame: TgiGR;
+begin
+  Frame := LoadFrameGi(FrameIndex);
+  if Frame = nil then
+    Exit(nil);
+  // Each GI may be cropped differently. Both sets of bounds use artwork
+  // coordinates, so their difference places the crop in the animation canvas.
+  FrameSize := Frame.GetContentSize;
+  Result := CreateGiTexture(Frame, 0, 0, FrameSize.X, FrameSize.Y);
+  Origin := SubtractPoints(Frame.GetTopLeft, Header.Bounds.TopLeft);
+end;
+
+function TCGaiEC.GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
+var
+  Origin: TPoint;
 begin
   if FrameSurfaceCache = nil then
     FrameSurfaceCache := CreateTextureCache;
   Result := FrameSurfaceCache.GetSurface(FrameIndex);
   if Result <> nil then
     Exit;
-  Frame := LoadFrameGi(FrameIndex);
-  if Frame = nil then
-    Exit;
-  FrameSize := Frame.GetContentSize;
-  Result := CreateGiTexture(Frame, 0, 0, FrameSize.X, FrameSize.Y);
-  CachedFrameOrigins[FrameIndex] := SubtractPoints(Frame.GetTopLeft, Header.Bounds.TopLeft);
-  FrameSurfaceCache.SetSurface(Result, FrameIndex);
+  Result := CreateFrameSurface(FrameIndex, Origin);
+  if Result <> nil then
+  begin
+    CachedFrameOrigins[FrameIndex] := Origin;
+    FrameSurfaceCache.SetSurface(Result, FrameIndex);
+  end;
 end;
 
 procedure TCGaiEC.DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
@@ -271,74 +280,22 @@ end;
 
 procedure TCGaiEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
 begin
-  ApplyAB2BackgroundFixup(SourceBuffer, CacheKey);
-  try
-    RawGaiData := AllocEC(SourceBuffer.DataSize);
-    System.Move(SourceBuffer.Data^, RawGaiData^, SourceBuffer.DataSize);
-    ResidentBytes := SourceBuffer.DataSize;
-  except
-    LogCurrentGameException('resources', 'loading GAI image ' + CacheKey + '; using an empty image', gllWarning);
-    RawGaiData := nil;
-    ResidentBytes := 0;
-  end;
-  Header := RawGaiData;
-  if (SourceBuffer.DataSize < SizeOf(TGaiHeader)) or (RawGaiData = nil) then
+  if (SourceBuffer.DataSize < SizeOf(TGaiHeader)) or (SourceBuffer.Data = nil) then
   begin
     LogGameMessage(gllWarning, 'resources', 'GAI image ' + CacheKey + ' has no usable header; using an empty image');
-    Header := AllocClearEC(SizeOf(TGaiHeader));
+    ResidentBytes := SizeOf(TGaiHeader);
+    RawGaiData := AllocClearEC(ResidentBytes);
+  end
+  else
+  begin
+    // LoadConfigData hands us a temporary buffer. Keep its allocation through playback.
+    ResidentBytes := SourceBuffer.DataSize;
+    RawGaiData := SourceBuffer.DetachData;
   end;
+  Header := RawGaiData;
   if Header.SequenceTableOffset <> 0 then
     SequenceTableData := AddPointerOffset(RawGaiData, Header.SequenceTableOffset);
   SetLength(CachedFrameOrigins, Header.FrameCount);
-end;
-
-procedure TCGaiEC.ApplyAB2BackgroundFixup(SourceBuffer: TBufEC; const ResourceKey: WideString);
-var
-  Image: TgiGR;
-  GraphBuf: TGraphBufGR;
-  ByteCount, Offset: Integer;
-  OldHeader: TGaiHeader;
-  LayoutSize: TPoint;
-
-  procedure LogGaiRescaleDone;
-  begin
-    LogGameMessage(gllDebug, 'resources', 'Rescaled GAI image ' + ResourceKey);
-  end;
-
-begin
-  if FindTextOffsetW(ResourceKey, 'Bm.FormAB2.2bg') = 0 then
-  begin
-    System.Move(SourceBuffer.Data^, Pointer(@OldHeader)^, SizeOf(TGaiHeader));
-    if OldHeader.FrameCount <> 1 then
-      Exit;
-    Offset := ReadDWordEC(AddPointerOffset(SourceBuffer.Data, SizeOf(TGaiHeader)));
-    ByteCount := ReadDWordEC(AddPointerOffset(SourceBuffer.Data, SizeOf(TGaiHeader) + 4));
-    if (Offset = 0) or (ByteCount = 0) then
-      Exit;
-    Image := TgiGR.Create;
-    GraphBuf := nil;
-    try
-      Image.LoadFrameBytes(AddPointerOffset(SourceBuffer.Data, Offset), ByteCount);
-      if Image.IsEmpty then
-        Exit;
-      GraphBuf := TGraphBufGR.Create(False);
-      Image.DecodeToGraphBuf(GraphBuf, False);
-      LayoutSize := GetNormalGameLayoutSize;
-      GraphBuf.RescaleRgbaLinear(LayoutSize.X, LayoutSize.Y, True, 1, 1);
-      Image.CreateFromGraphBuf(GraphBuf, 1);
-      OldHeader.Bounds.Right := LayoutSize.X;
-      OldHeader.Bounds.Bottom := LayoutSize.Y;
-      SourceBuffer.Clear;
-      SourceBuffer.AddBytes(@OldHeader, SizeOf(TGaiHeader));
-      SourceBuffer.AddDWord(SizeOf(TGaiHeader) + SizeOf(TGaiFrameEntry));
-      SourceBuffer.AddDWord(Image.DataSize);
-      SourceBuffer.AddBytes(Image.Data, Image.DataSize);
-    finally
-      GraphBuf.Free;
-      Image.Free;
-    end;
-    LogGaiRescaleDone;
-  end;
 end;
 
 end.

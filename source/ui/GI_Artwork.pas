@@ -31,7 +31,7 @@ begin
   try
     Control.SetCacheKey(Path);
     Data := AcquireOrCreateBuffer(Control);
-    Image.LoadRawGiFromBuffer(Data.Buffer);
+    Image.LoadRawGiBytes(Data.Buffer.Data, Data.Buffer.DataSize);
     Image.DecodeToGraphBuf(Buffer, False);
   finally
     Image.Free;

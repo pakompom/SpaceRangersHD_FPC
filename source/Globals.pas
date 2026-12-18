@@ -71,8 +71,6 @@ type
 
   TScriptVariableTypeNames = array[TVarKind] of WideString;
 
-  TPlanetTempl = class;
-
   TScriptTemplUnit = class;
 
   TSputnikTempl = class;
@@ -112,14 +110,6 @@ type
     ConditionCode: TCodeEC;
     constructor Create;
     destructor Destroy; override;
-  end;
-
-  TPlanetTempl = class(TObject)
-    Radius: Integer;
-    SmallMaskName: WideString;
-    SmallLightName: WideString;
-    MaskName: WideString;
-    LightName: WideString;
   end;
 
   TPlanetSpaceTemplate = record
@@ -361,7 +351,7 @@ var
 
   ScriptUiAbortEvent: TGameEventHandle = 0;
 
-  PlanetRenderTemplates: TList = nil;
+  ClassicPlanetColors: Boolean;
 
   MinimapFrameCounter: Integer = 0;
 
@@ -877,7 +867,6 @@ var
   Race: TOwnerId;
   Index, TemplateIndex, Count: Integer;
   SatelliteTemplate: TSputnikTempl;
-  PlanetTemplate: TPlanetTempl;
   Section: TBlockParEC;
   KlingKind: TKlingType;
   Kind: THullType;
@@ -980,6 +969,9 @@ begin
     AnimCity := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AnimCity'));
   if UserSettingsConfig.CountParamsByPath('AnimGov') > 0 then
     AnimGov := ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('AnimGov'));
+  ClassicPlanetColors := False;
+  if UserSettingsConfig.CountParamsByPath('ClassicPlanetColors') > 0 then
+    ClassicPlanetColors := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ClassicPlanetColors'));
   if UserSettingsConfig.CountParamsByPath('AnimMenuShip') > 0 then
     AnimMenuShip := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AnimMenuShip'));
   if UserSettingsConfig.CountParamsByPath('AnimStar') > 0 then
@@ -1394,49 +1386,6 @@ begin
   PrimaryFilm := TEFilm.Create;
   SecondaryFilm := TEFilm.Create;
   RecreateSpaceProcess('Process.Normal');
-  PlanetRenderTemplates := TList.Create;
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 33;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask052';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light052';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask066';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light066';
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 60;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask094';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light094';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask120';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light120';
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 70;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask108';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light108';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask140';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light140';
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 80;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask124';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light124';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask160';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light160';
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 90;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask142';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light142';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask180';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light180';
-  PlanetTemplate := TPlanetTempl.Create;
-  PlanetRenderTemplates.Add(PlanetTemplate);
-  PlanetTemplate.Radius := 100;
-  PlanetTemplate.SmallMaskName := 'Bm.Planet.S.Mask156';
-  PlanetTemplate.SmallLightName := 'Bm.Planet.S.Light156';
-  PlanetTemplate.MaskName := 'Bm.Planet.S.Mask200';
-  PlanetTemplate.LightName := 'Bm.Planet.S.Light200';
   SatelliteRenderTemplates := TList.Create;
   Index := MinimumSatelliteTemplateRadius;
   while not (Index > MaximumSatelliteTemplateRadius) do
@@ -1541,7 +1490,6 @@ procedure FinalizeGlobalUiRuntime;
 var
   Index, Count: Integer;
   SatelliteTemplate: TSputnikTempl;
-  PlanetTemplate: TPlanetTempl;
   ScreenIndex: TGameScreenId;
   Slot: TShopSlot;
 begin
@@ -1568,17 +1516,6 @@ begin
       StarFieldImageTemplates[Index].CacheControl := nil;
     end;
   StarFieldImageTemplates := nil;
-  if PlanetRenderTemplates <> nil then
-  begin
-    Count := PlanetRenderTemplates.Count;
-    for Index := 0 to Count - 1 do
-    begin
-      PlanetTemplate := PlanetRenderTemplates[Index];
-      PlanetTemplate.Free;
-    end;
-    PlanetRenderTemplates.Free;
-    PlanetRenderTemplates := nil;
-  end;
   if SatelliteRenderTemplates <> nil then
   begin
     Count := SatelliteRenderTemplates.Count;
@@ -1979,6 +1916,8 @@ begin
         LogGameMessage(gllInfo, 'ui', 'Screen=' + ScreenName);
         LastLoggedScreen := CurrentScreenId;
       end;
+      if CurrentScreenId in [screenGameLoad, screenIntroduction] then
+        EvictMainMenuCaches;
       if CurrentScreenId in [screenStarMap, screenFilm, screenArcadeBattle] then
         TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RunContinuous
       else

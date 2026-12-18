@@ -7,8 +7,8 @@ Development uses AI assistance through Codex.
 ## Graphics
 
 `GameWindow` owns the SDL window and event pump. `GameGraphics` and
-`native/gpu` handle presentation and device resets. [OKGF](native/okgf/README.md)
-decodes and processes images. Keep texture uploads and disposal on the render
+`native/gpu` handle presentation and device resets. The [CPU image module](native/okgf/)
+decodes and processes images through `GR_Native`. Keep texture uploads and disposal on the render
 thread. During planetary battles, [MatrixGame](native/matrix/README.md)
 receives raw SDL input and runs its own frame loop on the shared display.
 

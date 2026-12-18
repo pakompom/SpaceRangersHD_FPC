@@ -2,70 +2,75 @@
 #include "okgf_internal.h"
 #include <stddef.h>
 
-_Static_assert(sizeof(OkgfF5Header) == 16, "Serialized F5 header must be 16 bytes");
-_Static_assert(sizeof(OkgfF6Header) == 4, "Serialized F6 header must be 4 bytes");
-
 static void channel_shifts(const uint8_t *p, unsigned shifts[4]) {
     for (unsigned i = 0; i < 4; ++i) {
         unsigned precision = (p[i / 2] >> (4 * (i & 1))) & 15;
-        /* The x86 variable shift uses only the low five count bits. */
         shifts[i] = (8u - precision) & 31;
     }
 }
 
-void OKGF_CALL OKGR_F5_DrawRGBA(void *dest, int32_t pitch, const OkgfF5Header *source) {
-    const uint8_t *header = (const uint8_t *)source;
-    const uint8_t *stream = header + 16 + (ptrdiff_t)4 * okgf_load32(header + 8);
-    uint8_t *row = dest;
-    ptrdiff_t offset = 0;
+// F5 processes one channel per scanline, with a leading row index table.
+static int decode_f5(uint8_t *dest, int pitch, const uint8_t *header, int size, int width,
+                     int height) {
+    if (size < 16 || okgf_load32(header + 8) > (unsigned)(size - 16) / 4)
+        return 0;
+    const uint8_t *stream = header + 16 + 4 * okgf_load32(header + 8), *end = header + size;
     unsigned shifts[4], channel = 0;
+    int x = 0, y = 0;
     channel_shifts(header + 12, shifts);
-    for (;;) {
+    while (stream < end) {
         unsigned command = *stream++;
         if (command & 128) {
-            unsigned count = (command & 15) + 1;
+            int count = (command & 15) + 1;
             unsigned mode = (command >> 4) & 7;
-            unsigned bits = 1u << (mode & 3);
-            unsigned packed = 0, available = 0;
-            for (unsigned i = 0; i < count; ++i) {
-                if (!available) {
+            int bits = 1 << (mode & 3);
+            if (end - stream < (count * bits + 7) / 8 || y >= height || count > width - x)
+                return 0;
+            uint8_t *p = dest + (ptrdiff_t)y * pitch + 4 * (ptrdiff_t)x + channel;
+            x += count;
+            unsigned packed = 0;
+            for (int i = 0; i < count; ++i) {
+                if (!(i * bits & 7))
                     packed = *stream++;
-                    available = 8;
-                }
                 unsigned delta = ((packed & ((1u << bits) - 1)) + 1) << shifts[channel];
-                row[offset] = (uint8_t)(mode & 4 ? row[offset] - delta : row[offset] + delta);
-                offset += 4;
+                p[4 * i] = (uint8_t)(mode & 4 ? p[4 * i] - delta : p[4 * i] + delta);
                 packed >>= bits;
-                available -= bits;
             }
         } else if (!command) {
             if (++channel == 4) {
                 channel = 0;
-                row += pitch;
+                ++y;
             }
-            offset = channel;
-        } else if (command == 63) {
-            offset += 4 * (ptrdiff_t)okgf_load16(stream);
-            stream += 2;
+            x = 0;
         } else if (command < 64) {
-            offset += 4 * (ptrdiff_t)command;
-        } else if (command == 64) {
-            return;
-        }
+            int skip = (int)command;
+            if (command == 63) {
+                if (end - stream < 2)
+                    return 0;
+                skip = okgf_load16(stream);
+                stream += 2;
+            }
+            if (skip > width - x)
+                return 0;
+            x += skip;
+        } else if (command == 64)
+            return 1;
     }
+    return 0;
 }
 
 typedef struct DeltaBits {
-    const uint8_t *next;
+    const uint8_t *next, *end;
     unsigned offset;
 } DeltaBits;
 
-/* Read bits from least to most significant within each byte. When a field crosses a byte
- * boundary, concatenate the fragments in the opposite order. For example, a 10-bit field at
- * offset zero is (source[0] << 2) | (source[1] & 3). */
+// F6 reads low bits first, but concatenates fragments in high-to-low order.
+// For example a 10-bit field at offset zero is (byte[0] << 2) | (byte[1] & 3).
 static unsigned read_bits(DeltaBits *stream, unsigned count) {
     unsigned result = 0;
-    while (count) {
+    do {
+        if (stream->next == stream->end)
+            return 0;
         unsigned take = 8 - stream->offset;
         if (take > count)
             take = count;
@@ -76,48 +81,69 @@ static unsigned read_bits(DeltaBits *stream, unsigned count) {
             ++stream->next;
         }
         count -= take;
-    }
+    } while (count);
     return result;
 }
 
-void OKGF_CALL OKGR_F6_DrawRGBA(void *dest, int32_t pitch, const OkgfF6Header *source) {
-    const uint8_t *header = (const uint8_t *)source;
+static int decode_f6(uint8_t *dest, int pitch, const uint8_t *header, int size, int width,
+                     int height) {
+    if (size < 4)
+        return 0;
     unsigned shifts[4];
     channel_shifts(header, shifts);
-    DeltaBits stream = {header + 4, 0};
+    DeltaBits stream = {header + 4, header + size, 0};
     unsigned segments = okgf_load16(header + 2);
     for (unsigned segment = 0; segment < segments; ++segment) {
-        unsigned x = read_bits(&stream, 10);
-        unsigned y = read_bits(&stream, 10);
-        ptrdiff_t row = (ptrdiff_t)y * pitch + 4 * (ptrdiff_t)x;
+        int start = (int)read_bits(&stream, 10);
+        int y = (int)read_bits(&stream, 10);
         for (;;) {
+            // At zero bit depth channel 0 advances the row, 1 ends the segment
+            // and 2 or 3 selects a run that clears whole pixels.
             unsigned bits = read_bits(&stream, 3);
             unsigned channel = read_bits(&stream, 2);
-            if (!bits && channel == 0) {
-                row += pitch;
-                continue;
-            }
             if (!bits && channel == 1)
                 break;
+            if (stream.next == stream.end)
+                return 0;
+            if (!bits && channel == 0) {
+                ++y;
+                continue;
+            }
             unsigned subtract = bits ? read_bits(&stream, 1) : 0;
-            ptrdiff_t offset = row + (bits ? channel : 0);
+            int x = start;
             for (;;) {
                 if (read_bits(&stream, 1)) {
-                    uint8_t *pixel = (uint8_t *)dest + offset;
+                    if (x >= width || y >= height)
+                        return 0;
+                    uint8_t *pixel = dest + (ptrdiff_t)y * pitch + 4 * (ptrdiff_t)x;
                     if (bits) {
                         unsigned delta = (read_bits(&stream, bits) + 1) << shifts[channel];
-                        *pixel = (uint8_t)(subtract ? *pixel - delta : *pixel + delta);
-                    } else {
-                        pixel[0] = pixel[1] = pixel[2] = pixel[3] = 0;
-                    }
-                    offset += 4;
+                        pixel[channel] =
+                            (uint8_t)(subtract ? pixel[channel] - delta : pixel[channel] + delta);
+                    } else
+                        okgf_store32(pixel, 0);
+                    ++x;
                 } else {
-                    unsigned skip = read_bits(&stream, 3);
+                    int skip = (int)read_bits(&stream, 3);
                     if (!skip)
                         break;
-                    offset += 4 * (ptrdiff_t)skip;
+                    if (skip > width - x)
+                        return 0;
+                    x += skip;
                 }
             }
         }
     }
+    return 1;
+}
+
+int32_t OKGF_CALL apply_frame_delta(void *dest, int32_t pitch, const void *source, int32_t size,
+                                    int32_t width, int32_t height, int32_t format) {
+    if (width <= 0 || height <= 0)
+        return 0;
+    if (format == 5)
+        return decode_f5(dest, pitch, source, size, width, height);
+    if (format == 6)
+        return decode_f6(dest, pitch, source, size, width, height);
+    return 0;
 }

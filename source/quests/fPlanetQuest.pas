@@ -160,7 +160,6 @@ uses
   GI_GraphBuf,
   GI_ScrollBar,
   GI_Window,
-  EC_Cache,
   EC_CacheBuf,
   EC_Expression,
   EC_Str,
@@ -1569,8 +1568,6 @@ begin
   try
     SelectMusic;
     ActiveQueuedTextQuest := nil;
-    if Galaxy <> nil then
-      EvictMainMenuShipCachesWhenAddressSpaceHigh;
     Stage := 1;
     if GetPlayer <> nil then
       GetPlayer.ScriptItemsAct(satOnEnteringForm, nil, nil, 0);
@@ -1998,7 +1995,7 @@ begin
     Image.SetActive(True);
     Image.LoadBitmapPathAsRgb('Bm.PQI.' + Name + '?RGB');
     if GiResourceVariant = 1 then
-      Image.GraphBuf.RescaleRgb(Round(Cardinal(Image.GraphBuf.Width) * 800 / 1024), Round(Cardinal(Image.GraphBuf.Height) * 800 / 1024));
+      Image.GraphBuf.Rescale(Round(Cardinal(Image.GraphBuf.Width) * 800 / 1024), Round(Cardinal(Image.GraphBuf.Height) * 800 / 1024));
     Image.GraphBuf.ConvertRgbTo565;
     Image.Invalidate;
   end;

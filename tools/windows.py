@@ -11,8 +11,8 @@ from build_support import (
     build_codecs,
     build_native,
     copy_if_changed,
-    matrix_flags,
-    matrix_libraries,
+    graphics_flags,
+    graphics_libraries,
     require_tool,
 )
 from targets import ROOT, BuildConfig, windows_triple
@@ -72,8 +72,7 @@ def prepare_native(config: BuildConfig, toolchain: Path, rebuild: bool) -> tuple
     # generators so their configured build directories remain reusable.
     generator = ["-G", "Ninja"] if platform.system() == "Windows" else []
     native = build_native(config, *generator, *options, "-DBUILD_SHARED_LIBS=ON", rebuild=rebuild)
-    libraries = [native / "okgf.dll", native / "SDL2.dll", *prefix.glob("bin/*.dll")]
-    libraries.extend(path for path in matrix_libraries(config, native) if path.suffix == ".dll")
+    libraries = [native / "sr_gpu.dll", native / "SDL2.dll", *prefix.glob("bin/*.dll")]
     triple = windows_triple(config.cpu)
     libraries.append(toolchain / triple / "bin/libunwind.dll")
     for library in libraries:
@@ -81,7 +80,9 @@ def prepare_native(config: BuildConfig, toolchain: Path, rebuild: bool) -> tuple
     # FPC's Ogg/Vorbis units use unprefixed DLL names. Keep the original files
     # too because the codec DLLs import one another by their CMake names.
     for name in ("ogg", "vorbis", "vorbisfile", "vorbisenc"):
-        matches = list(prefix.glob(f"bin/lib{name}.dll")) + list(prefix.glob(f"bin/lib{name}-*.dll"))
+        matches = list(prefix.glob(f"bin/lib{name}.dll")) + list(
+            prefix.glob(f"bin/lib{name}-*.dll")
+        )
         if matches:
             copy_if_changed(matches[0], config.binary_directory / f"{name}.dll")
     return native, prefix
@@ -97,27 +98,30 @@ def build_windows(config: BuildConfig, rebuild: bool) -> Path:
     paszlib = build_paszlib(config.work, compiler, flags, rebuild)
     compile_pascal(config.work, [
         compiler, *flags, *pascal_flags(config.release, paszlib),
-        *matrix_flags(config, native),
+        *graphics_flags(config, native),
         f"-FU{config.units}", f"-FE{config.binary_directory}",
         f"-Fl{native}", f"-Fl{prefix / 'lib'}", ROOT / "source/Rangers.dpr",
-    ], rebuild, config.artifact, (*config.binary_directory.glob("*.dll"), *matrix_libraries(config, native)))  # fmt: skip
+    ], rebuild, config.artifact, (*config.binary_directory.glob("*.dll"), *graphics_libraries(config, native)))  # fmt: skip
     readobj = require_tool(str(toolchain / "bin/llvm-readobj"))
     verify_binary(config.artifact, config.cpu, readobj)
     for library in config.binary_directory.glob("*.dll"):
         verify_binary(library, config.cpu, readobj)
-    if config.matrix:
-        verify_matrix_imports(config.artifact, readobj)
+    verify_graphics_imports(config.artifact, readobj, config.matrix)
     return config.artifact
 
 
-def verify_matrix_imports(binary: Path, readobj: Path) -> None:
+def verify_graphics_imports(binary: Path, readobj: Path, matrix: bool) -> None:
     """Direct Pascal DLL imports bypass the C++ import library at link time."""
     imports = subprocess.check_output([readobj, "--coff-imports", binary], text=True)
     library = binary.with_name("sr_gpu.dll")
     exports = subprocess.check_output([readobj, "--coff-exports", library], text=True)
-    symbols = set(re.findall(r"Symbol: ((?:sr_gpu|matrix)_\w+)", imports))
-    if not {"sr_gpu_open", "matrix_run"} <= symbols:
-        raise RuntimeError(f"Missing graphics or battle engine imports in {binary}")
+    blocks = re.findall(r"Name: sr_gpu\.dll\s+([^}]+)", imports, re.IGNORECASE)
+    symbols = set(re.findall(r"Symbol: (\w+)", "\n".join(blocks)))
+    required = {"sr_inflate", "decode_gi_layer"}
+    if matrix:
+        required.update({"sr_gpu_open", "matrix_run"})
+    if not required <= symbols:
+        raise RuntimeError(f"Missing {library.name} imports in {binary}")
     missing = symbols - set(re.findall(r"Name: (\w+)", exports))
     if missing:
         raise RuntimeError(f"{library.name} is missing exports: {', '.join(sorted(missing))}")

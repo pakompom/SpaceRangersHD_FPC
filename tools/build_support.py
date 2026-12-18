@@ -425,7 +425,6 @@ def package_licenses(config: BuildConfig) -> dict[str, Path]:
     licenses = {
         "spacerangershd-fpc-fixes.txt": root / "licenses/spacerangershd-fpc-fixes.txt",
         "OKGF.txt": root / "native/okgf/LICENSE",
-        "SoftFloat.txt": root / "native/okgf/vendor/softfloat/COPYING.txt",
         "FPC.txt": root / "vendor/fpc/rtl/COPYING.FPC",
         "FPC-LGPL.txt": root / "vendor/fpc/rtl/COPYING.txt",
         "paszlib.txt": root / "vendor/fpc/packages/paszlib/readme.txt",
@@ -532,31 +531,30 @@ def build_native(
     return directory
 
 
-def matrix_libraries(config: BuildConfig, native: Path) -> tuple[Path, ...]:
+def graphics_libraries(config: BuildConfig, native: Path) -> tuple[Path, ...]:
     """Files that change the final program link or must ship alongside it."""
-    if not config.matrix:
-        return ()
     if config.target in ("win32", "win64"):
         return (native / "sr_gpu.dll",)
     if config.target in ("linux", "android"):
         return (native / "libsr_gpu.so",)
-    return (native / "libMatrixHosted.a", native / "libsr_gpu.a")
+    archives = (native / "libMatrixHosted.a",) if config.matrix else ()
+    return (*archives, native / "libsr_gpu.a")
 
 
-def matrix_flags(config: BuildConfig, native: Path) -> list[str]:
-    if not config.matrix:
-        return []
-    flags = ["-dMATRIX_HOSTED"]
+def graphics_flags(config: BuildConfig, native: Path) -> list[str]:
+    flags = ["-dMATRIX_HOSTED"] if config.matrix else []
     if config.target in ("wasm", "win32", "win64"):
         # Emscripten performs the final link. Windows imports sr_gpu.dll
         # directly in both the native and LLVM Pascal backends.
         return flags
     if config.target in ("linux", "android"):
         return [*flags, "-k-lsr_gpu"]
-    flags.extend(f'-k"{library}"' for library in matrix_libraries(config, native))
+    flags.extend(f'-k"{library}"' for library in graphics_libraries(config, native))
+    if not config.matrix:
+        return flags
     flags.append("-k-lc++")
     if config.target == "macos":
-        flags.extend(["-k-lpng", "-k-ljpeg", "-k-lz", "-k-lobjc"])
+        flags.append("-k-lobjc")
         for framework in ("Foundation", "QuartzCore", "Metal"):
             flags.extend(("-k-framework", f"-k{framework}"))
     return flags

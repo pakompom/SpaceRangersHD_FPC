@@ -96,33 +96,29 @@ uses
   SE_Gate;
 
 procedure QueueCommonLoadingAssets(PendingLoads: TList; Owner: TObjectGI);
+var
+  I: Integer;
+  ShowGaalShip: Boolean;
 begin
   if ScreenLoadMode <> 4 then
   begin
     QueueConfiguredLoadingAssets(PendingLoads, 'LoadGame');
     RemoveDuplicateCacheLoads(PendingLoads);
   end;
-  if AnimMenuShip then
+  if PostLoadScreenId <> screenMainMenu then
+    Exit;
+  ShowGaalShip := MainMenuScreen.CanShowGaalShip;
+  for I := 1 to 3 do
   begin
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.2ShipA1');
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.2ShipA2');
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.2ShipA3');
+    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.2Ship' + IntToStr(I));
+    if ShowGaalShip then
+      GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.AnimGaalShip0' + IntToStr(I));
+    if not AnimMenuShip then
+      Break;
+    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.2ShipA' + IntToStr(I));
+    if ShowGaalShip then
+      GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.AnimGaalShip0' + IntToStr(I) + 'A');
   end;
-  if Cardinal(GameScreenWidth) >= 1600 then
-  begin
-    if AnimMenuShip then
-    begin
-      GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.AnimGaalShip01A');
-      GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.AnimGaalShip02A');
-      GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GAI', 'Bm.FormMain3.AnimGaalShip03A');
-    end;
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.AnimGaalShip01');
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.AnimGaalShip02');
-    GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.AnimGaalShip03');
-  end;
-  GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.2Ship1');
-  GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.2Ship2');
-  GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.2Ship3');
   GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain2.2AnimCaption');
   GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'GI', 'Bm.FormMain3.2BG');
 end;

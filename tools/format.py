@@ -7,7 +7,7 @@ import subprocess
 
 from targets import ROOT
 
-# MatrixGame and OKGF keep their own formatting rules and standalone build trees.
+# MatrixGame and the image codecs keep their own formatting rules.
 SOURCE_DIRECTORIES = ("source", "platform", "native/gpu", "tools", "tests")
 
 

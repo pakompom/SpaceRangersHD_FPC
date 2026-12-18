@@ -21,7 +21,7 @@ typedef struct sr_texture sr_texture;
 
 struct SDL_Rect;
 struct SDL_Vertex;
-enum sr_format { SR_RGB565, SR_XRGB8888, SR_ARGB8888 };
+enum sr_format { SR_RGB565, SR_XRGB8888, SR_ARGB8888, SR_STREAM_ARGB8888 };
 
 // Negative results indicate failure with details in SDL_GetError().
 SR_API int sr_gpu_window_flags(void);

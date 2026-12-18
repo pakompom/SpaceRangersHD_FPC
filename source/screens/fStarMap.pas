@@ -61,6 +61,7 @@ type
     function TouchItemInspectionEnabled: Boolean;
     function TouchItemSelectionValid: Boolean;
     procedure ClearTouchItem;
+    procedure DrawMapFrame(FromLoop: Boolean);
   public
     LoadPanel: TfPanelLoad;
     Mode: TStarMapMode;
@@ -172,6 +173,7 @@ type
     EndTurnAfterOpen: Boolean;
     PendingSceneObjects: TList;
     procedure DrawFrame; override;
+    procedure DrawLoopFrame; override;
     procedure OnOpen; override;
     procedure OnClose; override;
     procedure CancelPointerInput; override;
@@ -257,7 +259,7 @@ type
     procedure WeaponButtonDown(Sender: TObjectGI);
     procedure WeaponButtonUp(Sender: TObjectGI);
     procedure RefreshWeaponButtons;
-    procedure RefreshActionRanges;
+    procedure RefreshActionRanges(Scrolled: Boolean = False);
     procedure HideActionRanges;
     procedure RebuildTargetMarkers;
     procedure ClearTargetMarkers;
@@ -305,7 +307,6 @@ uses
   GameWindow,
   GameGraphics,
   GameSystem,
-  EC_Cache,
   GI_GI,
   GI_Main,
   GI_Inspection,
@@ -706,7 +707,6 @@ begin
   LoadPanel.OnOpen;
   if DispatchPendingScriptRequests then
     Exit;
-  EvictMainMenuShipCachesWhenAddressSpaceHigh;
   if not ShipScreen.ReopenRequested then
     Galaxy.CheckIntegrityChecksum(1116)
   else
@@ -2484,12 +2484,29 @@ begin
 end;
 
 procedure TfStarMap.DrawFrame;
+begin
+  DrawMapFrame(False);
+end;
+
+procedure TfStarMap.DrawLoopFrame;
+begin
+  DrawMapFrame(True);
+end;
+
+procedure TfStarMap.DrawMapFrame(FromLoop: Boolean);
 var
   RectNode: TRectGR;
   Stage: Integer;
   SavedTransform: TGameGraphicsTransform;
   BackgroundClip: TRect;
   Scale: Single;
+  Reserved: Boolean;
+
+  function CanPresent: Boolean;
+  begin
+    Result := not ShipScreen.ReopenRequested and (TalkScreen.ModalTransition = tmtNone) and not GoodsShopScreen.ReopenRequested;
+  end;
+
 begin
   UpdateSpaceZoom;
   if (TouchItem <> nil) and not TouchItemSelectionValid then
@@ -2503,6 +2520,20 @@ begin
         SpaceProcess.Space.DrawMinimap;
     end;
     Inc(MinimapFrameCounter);
+    // Only ordinary orders can skip traversal. Explicit draws feed captures,
+    // and film effects (even trailing ones) can still advance inside Draw.
+    Reserved :=
+        FromLoop
+            and (Mode = smmOrders)
+            and (TrailingFilmEffects = nil)
+            and not FullFrameRedrawRequested
+            and not VSyncEnabled
+            and not GameWindowUsesCanvas
+            and CanPresent;
+    if Reserved and not BeginFramePresentation(GameTickCount) then
+      Exit;
+    if (SpaceProcess <> nil) and SpaceProcess.IsSpaceOpen and SpaceProcess.Space.MinimapScrollPending then
+      SpaceProcess.Space.DrawMinimap;
     Stage := 2;
     RedrawMap;
     Stage := 3;
@@ -2536,12 +2567,17 @@ begin
     Stage := 10;
     DrawQueuedControlRects;
     Stage := 11;
-    if not ShipScreen.ReopenRequested and (TalkScreen.ModalTransition = tmtNone) and not GoodsShopScreen.ReopenRequested then
+    if CanPresent then
     begin
       Stage := 12;
       FinishQueuedDraw;
       Stage := 16;
-      PresentFrameIfDue;
+      // BeginFramePresentation already advanced the limiter for a reserved
+      // frame. Checking it again here can discard the scene we just drew.
+      if Reserved then
+        PresentScreenBuffer
+      else
+        PresentFrameIfDue;
     end;
     Stage := 17;
     RedrawMap;
@@ -4375,13 +4411,7 @@ begin
             begin
               SourceHasPerPixelAlpha := True;
               LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), GraphBuf);
-              if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-              begin
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-              end;
+              GraphBuf.RescaleOversizedIcon(ClientSize);
               SetImageKindX(ikxCenter);
               SetImageKindY(ikyCenter);
               SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
@@ -4397,13 +4427,7 @@ begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(((Obj as TShip).Graphic as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
         end;
@@ -4436,13 +4460,7 @@ begin
           SourceHasPerPixelAlpha := True;
           LoadGaiFrameToGraphBuf(TAsteroid(Obj).GraphObject.ImagePath, GraphBuf, TAsteroid(Obj).Id);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
         (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor((Obj as TAsteroid).GetDisplayName, InfoNameColorTag));
@@ -4486,13 +4504,7 @@ begin
           SourceHasPerPixelAlpha := True;
           LoadGaiFrameToGraphBuf(THole(Obj).Graphic.ImagePath, GraphBuf, 32);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
         (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor(LocalizedText(THole(Obj).Graphic.NameTextPath), InfoNameColorTag));
@@ -4534,13 +4546,7 @@ begin
             SourceHasPerPixelAlpha := True;
             (Obj as TPlanet).Graphic.RenderToBuffer(Self, GraphBuf, False);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end;
           if (Obj as TPlanet).IsMainPiratePlanet then
             (GetByName('InfoPlanetOwner') as TLabelGI).SetText(OwnerInfo[(Obj as TPlanet).OwnerId].DisplayName)
@@ -4583,13 +4589,7 @@ begin
             SourceHasPerPixelAlpha := True;
             (Obj as TPlanet).Graphic.RenderToBuffer(Self, GraphBuf, False);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
           (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor((Obj as TPlanet).Name, InfoNameColorTag));
@@ -4774,13 +4774,7 @@ begin
           begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), GraphBuf);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetImageKindX(ikxCenter);
             SetImageKindY(ikyCenter);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
@@ -4798,13 +4792,7 @@ begin
           else
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(((Obj as TShip).Graphic as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
       end;
@@ -4985,13 +4973,7 @@ begin
         SourceHasPerPixelAlpha := True;
         LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TStarSE((Obj as TStar).Graphic).StaticImagePath, 1, ','), GraphBuf);
 
-        if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-        begin
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-        end;
+        GraphBuf.RescaleOversizedIcon(ClientSize);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
       end;
@@ -5105,13 +5087,7 @@ begin
           if TObject(Objects[I]) is TPlanet then
           begin
             TPlanet(Objects[I]).Graphic.RenderToBuffer(Self, GraphBuf, True);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end
           else if TObject(Objects[I]) is TRuins then
           begin
@@ -5119,21 +5095,12 @@ begin
               LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((TShip(Objects[I]).Graphic as TRuinsSE).StaticImagePath, 1, ','), GraphBuf)
             else
               LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((TShip(Objects[I]).Graphic as TShip2SE).AlternateImagePath, 1, ','), GraphBuf);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end
           else if TCustomSystemInfo(Objects[I]).Icon <> '' then
           begin
             LoadGiByPathIntoGraphBuf(TCustomSystemInfo(Objects[I]).Icon, GraphBuf);
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+            GraphBuf.RescaleIcon(ClientSize);
           end;
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
@@ -5189,13 +5156,7 @@ begin
                 LoadBitmapPathAsRgba(ExtractDelimitedPartW(Images, J, ',') + RgbaImagePathSuffix);
                 SetPosition(Classes.Point(RowX, RowHeight * I + 1));
                 SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-                if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-                begin
-                  if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                    GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                  else
-                    GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-                end;
+                GraphBuf.RescaleOversizedIcon(ClientSize);
                 SetImageKindX(ikxCenter);
                 SetImageKindY(ikyCenter);
                 RowX := RowX + RowHeight + 2;
@@ -5229,13 +5190,7 @@ begin
               );
               SetPosition(Classes.Point(NameWidth + 5 + RowHeight + 5 + 1, RowHeight * I + 1));
               SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-              if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-              begin
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-              end;
+              GraphBuf.RescaleOversizedIcon(ClientSize);
               SetImageKindX(ikxCenter);
               SetImageKindY(ikyCenter);
             end;
@@ -5367,13 +5322,7 @@ begin
         SourceHasPerPixelAlpha := True;
         LoadGaiFrameToGraphBuf(TAsteroid(Obj).GraphObject.ImagePath, GraphBuf, TAsteroid(Obj).Id);
 
-        if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-        begin
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-        end;
+        GraphBuf.RescaleOversizedIcon(ClientSize);
         SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
       end;
       (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor((Obj as TAsteroid).GetDisplayName, InfoNameColorTag));
@@ -5502,8 +5451,7 @@ end;
 procedure TfStarMap.MapScrollChanged;
 begin
   ClearTouchItem;
-  RefreshActionRanges;
-  SpaceProcess.Space.DrawMinimap;
+  RefreshActionRanges(True);
 end;
 
 function TfStarMap.GetPriceSnapshotKey(Obj: TObject): WideString;
@@ -5833,7 +5781,7 @@ begin
   end;
 end;
 
-procedure TfStarMap.RefreshActionRanges;
+procedure TfStarMap.RefreshActionRanges(Scrolled: Boolean);
 var
   Point: TPoint;
   MainCenter: TPoint;
@@ -6046,7 +5994,15 @@ begin
     RadarChanged := True;
   end;
   if RadarChanged then
-    SpaceProcess.Space.DrawMinimap;
+    SpaceProcess.Space.DrawMinimap
+  else if Scrolled then
+    // Several input or timer ticks can move the camera before the next draw.
+    // A talk-screen rebind also calls this handler and needs the pixels now.
+    with SpaceProcess.Space do
+      if (Mode = smmOrders) and (MinimapControl.MessageLoop = Self) then
+        MinimapScrollPending := True
+      else
+        DrawMinimap;
 end;
 
 procedure TfStarMap.HideActionRanges;
@@ -6519,11 +6475,7 @@ var
   OldScale, NewScale: Double;
   Center, Offset: TPoint;
 begin
-  if not SpacePinchZoom
-      or not CanPanGesture(Point)
-      or IsNan(Factor)
-      or IsInfinite(Factor)
-      or (Factor <= 0) then
+  if not SpacePinchZoom or not CanPanGesture(Point) or IsNan(Factor) or IsInfinite(Factor) or (Factor <= 0) then
     Exit;
   OldScale := MapControls.ChildWorldScale;
   NewScale := EnsureRange(OldScale * Factor, MinSpaceZoomPercent / 100, MaxSpaceZoomPercent / 100);
@@ -7533,13 +7485,7 @@ begin
             begin
               SourceHasPerPixelAlpha := True;
               LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), GraphBuf);
-              if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-              begin
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-              end;
+              GraphBuf.RescaleOversizedIcon(ClientSize);
               SetImageKindX(ikxCenter);
               SetImageKindY(ikyCenter);
               SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
@@ -7555,13 +7501,7 @@ begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Obj as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
         end;
@@ -7613,13 +7553,7 @@ begin
             SourceHasPerPixelAlpha := True;
             (Obj as TPlanetSE).RenderToBuffer(Self, GraphBuf, False);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end;
           if (MainPiratePlanet <> nil) and (Planet^.Id = MainPiratePlanet.Id) then
             (GetByName('InfoPlanetOwner') as TLabelGI).SetText(OwnerInfo[Planet^.OwnerId].DisplayName)
@@ -7662,13 +7596,7 @@ begin
             SourceHasPerPixelAlpha := True;
             (Obj as TPlanetSE).RenderToBuffer(Self, GraphBuf, False);
 
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
           end;
           (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor(Planet^.Name, InfoNameColorTag));
@@ -7732,13 +7660,7 @@ begin
           SourceHasPerPixelAlpha := True;
           LoadGaiFrameToGraphBuf((Obj as TAsteroidSE).ImagePath, GraphBuf, ObjectId);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
         (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor(Asteroid^.Name, InfoNameColorTag));
@@ -7782,13 +7704,7 @@ begin
           SourceHasPerPixelAlpha := True;
           LoadGaiFrameToGraphBuf((Obj as THoleSE).ImagePath, GraphBuf, 32);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
         (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor(LocalizedText(THoleSE(Obj).NameTextPath), InfoNameColorTag));
@@ -7931,13 +7847,7 @@ begin
           begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(ImagePath, 1, ','), GraphBuf);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
             SetImageKindX(ikxCenter);
             SetImageKindY(ikyCenter);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
@@ -7952,13 +7862,7 @@ begin
           SourceHasPerPixelAlpha := True;
           LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Obj as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
 
-          if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-          begin
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-          end;
+          GraphBuf.RescaleOversizedIcon(ClientSize);
           SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
         end;
       end;
@@ -8107,13 +8011,7 @@ begin
         SourceHasPerPixelAlpha := True;
         LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Obj as TStarSE).StaticImagePath, 1, ','), GraphBuf);
 
-        if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-        begin
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-        end;
+        GraphBuf.RescaleOversizedIcon(ClientSize);
         SetImageKindX(ikxCenter);
         SetImageKindY(ikyCenter);
       end;
@@ -8241,44 +8139,23 @@ begin
             if PECustomSystemInfo(Records[I])^.ImagePath <> '' then
             begin
               LoadGiByPathIntoGraphBuf(PECustomSystemInfo(Records[I])^.ImagePath, GraphBuf);
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+              GraphBuf.RescaleIcon(ClientSize);
             end;
           end
           else if TObject(Objects[I]) is TPlanetSE then
           begin
             TPlanetSE(Objects[I]).RenderToBuffer(Self, GraphBuf, True);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end
           else if TObject(Objects[I]) is TShip2SE then
           begin
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TShip2SE(Objects[I]).AlternateImagePath, 1, ','), GraphBuf);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end
           else
           begin
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(TRuinsSE(Objects[I]).StaticImagePath, 1, ','), GraphBuf);
-            if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-            begin
-              if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-              else
-                GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-            end;
+            GraphBuf.RescaleOversizedIcon(ClientSize);
           end;
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
@@ -8316,13 +8193,7 @@ begin
                 LoadBitmapPathAsRgba(ExtractDelimitedPartW(Images, J, ',') + RgbaImagePathSuffix);
                 SetPosition(Classes.Point(RowX, RowHeight * I + 1));
                 SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-                if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-                begin
-                  if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                    GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                  else
-                    GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-                end;
+                GraphBuf.RescaleOversizedIcon(ClientSize);
                 SetImageKindX(ikxCenter);
                 SetImageKindY(ikyCenter);
                 RowX := RowX + RowHeight + 2;
@@ -8373,13 +8244,7 @@ begin
               );
               SetPosition(Classes.Point(NameWidth + 5 + RowHeight + 5 + 1, RowHeight * I + 1));
               SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-              if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-              begin
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-              end;
+              GraphBuf.RescaleOversizedIcon(ClientSize);
               SetImageKindX(ikxCenter);
               SetImageKindY(ikyCenter);
             end;
@@ -8499,13 +8364,7 @@ begin
         SourceHasPerPixelAlpha := True;
         LoadGaiFrameToGraphBuf((Obj as TAsteroidSE).ImagePath, GraphBuf, ObjectId);
 
-        if (ClientSize.X < GraphBuf.Width) or (ClientSize.Y < GraphBuf.Height) then
-        begin
-          if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-            GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-          else
-            GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
-        end;
+        GraphBuf.RescaleOversizedIcon(ClientSize);
         SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
       end;
       (GetByName('InfoStdName') as TLabelGI).SetText(WrapTextInColor(Asteroid^.Name, InfoNameColorTag));

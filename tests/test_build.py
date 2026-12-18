@@ -193,7 +193,7 @@ class PascalBuildTests(BuildFixture):
         self.assertTrue(self.artifact.is_file())
 
     def test_changed_link_dependency_does_not_recompile_all_units(self):
-        library = self.root / "libokgf.a"
+        library = self.root / "libsr_gpu.a"
         library.write_text("native library")
         self.dependencies = (library,)
         self.build()

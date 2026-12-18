@@ -518,10 +518,7 @@ begin
     else
       Path := 'Bm.FormRewards.' + GiResourceSuffix + '_' + IntToStr(AwardId);
     LoadGiByPathIntoGraphBuf(Path, Image);
-    if Cardinal(Image.Width) >= Cardinal(Image.Height) then
-      Image.RescaleRgba(Size, Round(Size / Cardinal(Image.Width) * Cardinal(Image.Height)), 5)
-    else
-      Image.RescaleRgba(Round(Size / Cardinal(Image.Height) * Cardinal(Image.Width)), Size, 5);
+    Image.RescaleIcon(Classes.Point(Size, Size));
     Shadow.AllocateRgbaTight(Image.Width, Image.Height);
     Shadow.CopyRect32(Classes.Point(0, 0), Image, Classes.Rect(0, 0, Image.Width, Image.Height));
     Shadow.MakeShadow;
@@ -605,10 +602,7 @@ begin
   begin
     SourceHasPerPixelAlpha := True;
     LoadGiByPathIntoGraphBuf(Path, GraphBuf);
-    if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-      GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-    else
-      GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+    GraphBuf.RescaleIcon(ClientSize);
     SetImageKindX(ikxCenter);
     SetImageKindY(ikyCenter);
   end;
@@ -1447,10 +1441,7 @@ begin
           begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(Portrait, 1, ','), GraphBuf);
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+            GraphBuf.RescaleIcon(ClientSize);
           end;
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
@@ -1483,10 +1474,7 @@ begin
           begin
             SourceHasPerPixelAlpha := True;
             LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW(Portrait, 1, ','), GraphBuf);
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X - 5, Round((ClientSize.X - 5) / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round((ClientSize.Y - 5) / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y - 5, 5);
+            GraphBuf.RescaleIcon(Classes.Point(ClientSize.X - 5, ClientSize.Y - 5));
             SetImageKindX(ikxCenter);
             SetImageKindY(ikyCenter);
             SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));

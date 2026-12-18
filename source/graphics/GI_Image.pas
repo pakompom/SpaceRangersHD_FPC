@@ -25,7 +25,6 @@ type
   TImageGI = class(TObjectGI)
     SimpleImageControl: TSimpleImageGI;
     TransImageControl: TTransImageGI;
-    AlphaImageControl: TAlphaImageGI;
     GiImageControl: TgiGI;
     AnimImageControl: TAImageGI;
     GaiImageControl: TgaiGI;
@@ -97,11 +96,6 @@ begin
       FreeOwnedChild(TransImageControl);
       TransImageControl := nil;
     end;
-    if AlphaImageControl <> nil then
-    begin
-      FreeOwnedChild(AlphaImageControl);
-      AlphaImageControl := nil;
-    end;
     if GiImageControl <> nil then
     begin
       FreeOwnedChild(GiImageControl);
@@ -137,16 +131,14 @@ begin
         GraphBufControl.SetSize(ClientSize);
         GraphBufControl.SetPosition(Classes.Point(-OriginPoint.X, -OriginPoint.Y));
       end
-      else if Path = '' then
+      else if (Path = '') or (Mode = 'Simple') or (Mode = 'Alpha') then
       begin
-        SimpleImageControl := TSimpleImageGI.Create(Self);
-        SimpleImageControl.SetImagePath(Mode);
-        SimpleImageControl.SetSize(ClientSize);
-        SimpleImageControl.SetPosition(Classes.Point(-OriginPoint.X, -OriginPoint.Y));
-      end
-      else if Mode = 'Simple' then
-      begin
-        SimpleImageControl := TSimpleImageGI.Create(Self);
+        if (Path <> '') and (Mode = 'Alpha') then
+          SimpleImageControl := TAlphaImageGI.Create(Self)
+        else
+          SimpleImageControl := TSimpleImageGI.Create(Self);
+        if Path = '' then
+          Path := Mode;
         SimpleImageControl.SetImagePath(Path);
         SimpleImageControl.SetSize(ClientSize);
         SimpleImageControl.SetPosition(Classes.Point(-OriginPoint.X, -OriginPoint.Y));
@@ -157,13 +149,6 @@ begin
         TransImageControl.SetImagePath(Path);
         TransImageControl.SetSize(ClientSize);
         TransImageControl.SetPosition(Classes.Point(-OriginPoint.X, -OriginPoint.Y));
-      end
-      else if Mode = 'Alpha' then
-      begin
-        AlphaImageControl := TAlphaImageGI.Create(Self);
-        AlphaImageControl.SetImagePath(Path);
-        AlphaImageControl.SetSize(ClientSize);
-        AlphaImageControl.SetPosition(Classes.Point(-OriginPoint.X, -OriginPoint.Y));
       end
       else if Mode = 'GI' then
       begin
@@ -209,8 +194,6 @@ begin
     Result := SimpleImageControl.GetContentSize
   else if TransImageControl <> nil then
     Result := TransImageControl.GetContentSize
-  else if AlphaImageControl <> nil then
-    Result := AlphaImageControl.GetContentSize
   else if GiImageControl <> nil then
     Result := GiImageControl.GetContentSize
   else if AnimImageControl <> nil then
@@ -237,8 +220,6 @@ begin
     SimpleImageControl.SetImageKindX(Value)
   else if TransImageControl <> nil then
     TransImageControl.SetImageKindX(Value)
-  else if AlphaImageControl <> nil then
-    AlphaImageControl.SetImageKindX(Value)
   else if GiImageControl <> nil then
     GiImageControl.SetImageKindX(Value)
   else if AnimImageControl <> nil then
@@ -255,8 +236,6 @@ begin
     SimpleImageControl.SetImageKindY(Value)
   else if TransImageControl <> nil then
     TransImageControl.SetImageKindY(Value)
-  else if AlphaImageControl <> nil then
-    AlphaImageControl.SetImageKindY(Value)
   else if GiImageControl <> nil then
     GiImageControl.SetImageKindY(Value)
   else if AnimImageControl <> nil then
@@ -269,7 +248,7 @@ end;
 
 procedure TImageGI.SetHalfAlpha(Value: Boolean);
 begin
-  if SimpleImageControl <> nil then
+  if (SimpleImageControl <> nil) and not (SimpleImageControl is TAlphaImageGI) then
     SimpleImageControl.SetHalfAlpha(Value)
   else if TransImageControl <> nil then
     TransImageControl.SetHalfAlpha(Value)
@@ -302,8 +281,6 @@ begin
     SimpleImageControl.SetSize(Size)
   else if TransImageControl <> nil then
     TransImageControl.SetSize(Size)
-  else if AlphaImageControl <> nil then
-    AlphaImageControl.SetSize(Size)
   else if GiImageControl <> nil then
     GiImageControl.SetSize(Size)
   else if AnimImageControl <> nil then
@@ -325,8 +302,6 @@ begin
     SimpleImageControl.SetPosition(Position)
   else if TransImageControl <> nil then
     TransImageControl.SetPosition(Position)
-  else if AlphaImageControl <> nil then
-    AlphaImageControl.SetPosition(Position)
   else if GiImageControl <> nil then
     GiImageControl.SetPosition(Position)
   else if AnimImageControl <> nil then
@@ -339,8 +314,8 @@ end;
 
 function TImageGI.HitTestPixel(Point: TPoint): Boolean;
 begin
-  if AlphaImageControl <> nil then
-    Result := AlphaImageControl.HitTestPixel(Point)
+  if SimpleImageControl is TAlphaImageGI then
+    Result := TAlphaImageGI(SimpleImageControl).HitTestPixel(Point)
   else if AnimImageControl <> nil then
     Result := AnimImageControl.HitTest(Point)
   else if GiImageControl <> nil then
@@ -414,8 +389,6 @@ begin
     SimpleImageControl.QueueImageLoad(PendingLoads)
   else if TransImageControl <> nil then
     TransImageControl.QueueImageLoad(PendingLoads)
-  else if AlphaImageControl <> nil then
-    AlphaImageControl.QueueImageLoad(PendingLoads)
   else if AnimImageControl <> nil then
     AnimImageControl.QueueImageLoad(PendingLoads)
   else if GaiImageControl <> nil then

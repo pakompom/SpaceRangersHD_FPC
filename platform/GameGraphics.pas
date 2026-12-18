@@ -18,7 +18,8 @@ type
   end;
   TGameDisplayModes = array of TGameDisplayMode;
 
-  TGamePixelFormat = (pfRGB565, pfXRGB8888, pfARGB8888);
+  // Matches sr_format. The streaming variant keeps the same alpha and byte order.
+  TGamePixelFormat = (pfRGB565, pfXRGB8888, pfARGB8888, pfStreamARGB8888);
   TGamePixels = record
     Bits: Pointer;
     Pitch: Integer;
@@ -317,7 +318,8 @@ end;
 function TGameImage.PrepareTexture: Pointer;
 const
   // Video's unused high byte must not become transparency.
-  Formats: array[TGamePixelFormat] of Cardinal = (SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_XRGB8888, SDL_PIXELFORMAT_ARGB8888);
+  Formats: array[TGamePixelFormat] of Cardinal =
+      (SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_XRGB8888, SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_ARGB8888);
 begin
   if Locked then
     raise Exception.Create('Cannot draw an image while editing its pixels');

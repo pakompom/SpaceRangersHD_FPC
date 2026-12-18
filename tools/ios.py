@@ -13,8 +13,8 @@ from build_support import (
     build_native,
     compile_native,
     file_state,
-    matrix_flags,
-    matrix_libraries,
+    graphics_flags,
+    graphics_libraries,
     output,
     require_tool,
     run_step,
@@ -101,8 +101,7 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
     # FPC's Darwin main stub forwards argc/argv/envp and initializes its RTL.
     # UIKit starts first; the launcher prepares paths before entering this stub.
     libraries = [
-        native / "libokgf.a",
-        *matrix_libraries(config, native),
+        *graphics_libraries(config, native),
         native / "libSDL2.a",
         *sorted((prefix / "lib").glob("*.a")),
         launcher,
@@ -129,7 +128,7 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
             compiler,
             *flags,
             *pascal_flags(config.release, paszlib),
-            *matrix_flags(config, native),
+            *graphics_flags(config, native),
             "-dSRHD_IOS",
             "-XMSRGameMain",
             f"-FU{config.units}",
@@ -137,7 +136,6 @@ def build_ios(config: BuildConfig, rebuild: bool) -> Path:
             f"-Fl{native}",
             f"-Fl{prefix / 'lib'}",
             f'-k"{launcher}"',
-            "-k-lokgf",
             "-k-ljpeg",
             "-k-lpng16",
             "-k-lz",

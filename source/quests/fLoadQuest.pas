@@ -674,7 +674,7 @@ begin
         SetActive(True);
         LoadBitmapPathAsRgba(Entries[SelectedIndex].Image + RgbaImagePathSuffix);
         if (ClientSize.X <> GraphBuf.Width) or (ClientSize.Y <> GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, ClientSize.Y, 5);
+          GraphBuf.Rescale(ClientSize.X, ClientSize.Y);
         RowSkip := GraphBuf.PitchBytes - GraphBuf.Width * SizeOf(TColorRGBA);
         Pixel := GraphBuf.GetPixels;
         for Y := 0 to GraphBuf.Height - 1 do

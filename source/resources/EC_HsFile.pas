@@ -182,7 +182,7 @@ procedure CopyLookupKeySuffix(DestSuffixBytes: PAnsiChar; SuffixLength: Integer;
 implementation
 
 uses
-  EC_OKGF,
+  EC_Zlib,
   GameSystem
 {$IFDEF MSWINDOWS}
   ,
@@ -588,7 +588,7 @@ end;
 
 function TPackFileEC.ReadEntrySlot(SlotIndex: Cardinal; Buffer: Pointer; ByteCount: Cardinal): Boolean;
 var
-  BytesRead, BlockIndex, BlockOffset, ChunkSize, StoredSize, RelativeOffset: Cardinal;
+  BytesRead, BlockIndex, BlockOffset, ChunkSize, StoredSize, RelativeOffset, BlockSize: Cardinal;
   Decoded, Dest: Pointer;
 begin
   Result := False;
@@ -600,6 +600,9 @@ begin
     Exit;
   if OpenSlots[SlotIndex].UsesChainedBlocks then
   begin
+    RelativeOffset := OpenSlots[SlotIndex].CurrentDataOffset - OpenSlots[SlotIndex].DataStartOffset;
+    if (RelativeOffset > OpenSlots[SlotIndex].DataSize) or (ByteCount > OpenSlots[SlotIndex].DataSize - RelativeOffset) then
+      Exit;
     Decoded := OpenSlots[SlotIndex].DecompressedBlockBuffer;
     Dest := Buffer;
     while ByteCount <> 0 do
@@ -639,12 +642,14 @@ begin
           Result := False;
           Exit;
         end;
-        OKGF_ZLib_UnCompress2(
-            OpenSlots[SlotIndex].DecompressedBlockBuffer,
-            PackCompressionBlockSize,
-            OpenSlots[SlotIndex].CompressedBlockBuffer,
-            StoredSize
-        );
+        // A failed inflate may already have overwritten the previous block.
+        OpenSlots[SlotIndex].CurrentBlockIndex := -1;
+        BlockSize := OpenSlots[SlotIndex].DataSize - BlockIndex * PackCompressionBlockSize;
+        if BlockSize > PackCompressionBlockSize then
+          BlockSize := PackCompressionBlockSize;
+        Result := ExpandZL02(Decoded, BlockSize, OpenSlots[SlotIndex].CompressedBlockBuffer, StoredSize) = Integer(BlockSize);
+        if not Result then
+          Exit;
         OpenSlots[SlotIndex].CurrentBlockIndex := BlockIndex;
       end;
       Move(OffsetPackPointer(Decoded, BlockOffset)^, Dest^, ChunkSize);

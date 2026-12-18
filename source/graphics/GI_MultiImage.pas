@@ -119,7 +119,7 @@ begin
     ImageCache.SetCacheKey(Path);
     Data := AcquireCachedGi(ImageCache);
     try
-      Size := Data.Image.GetContentSize;
+      Size := Data.GetContentSize;
     finally
       ImageCache.Release;
     end;

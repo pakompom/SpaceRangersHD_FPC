@@ -64,6 +64,7 @@ type
 implementation
 
 uses
+  GR_Native,
   EC_Mem,
   EC_Struct,
   GR_Main,
@@ -313,10 +314,10 @@ begin
     if FrameDrawing and (Segment.Kind = 2) then
     begin
       EndColor := Segment.EndColor;
-      if Ex_OKGR_LineColor_Clip(First.X, First.Y, Color, Last.X, Last.Y, EndColor, ClipRect) <> 0 then
+      if ClipGradientLine(First.X, First.Y, Color, Last.X, Last.Y, EndColor, ClipRect) <> 0 then
         DrawGradientLine(First.X, First.Y, Color, Last.X, Last.Y, EndColor, @ClipRect);
     end
-    else if not FrameDrawing or (Ex_OKGR_Line_Clip(First.X, First.Y, Last.X, Last.Y, ClipRect) <> 0) then
+    else if not FrameDrawing or (ClipLine(First.X, First.Y, Last.X, Last.Y, ClipRect) <> 0) then
     begin
       if FrameDrawing and (Segment.Kind = 1) then
         DrawAlphaLine(First.X, First.Y, Last.X, Last.Y, Color, Color shr 24, @ClipRect)

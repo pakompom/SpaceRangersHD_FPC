@@ -234,7 +234,8 @@ var
   Cache: TTextureGR;
 begin
   LastUseTick := GameTickCount;
-  // Keep recently drawn textures even if the active scene exceeds the budget.
+  // Age belongs to the whole cache. In a looping GAI, touching one frame
+  // keeps every decoded frame resident even when the scene exceeds the budget.
   // Check for cold entries at most once per second while over budget.
   if TextureManagerDisabled or (CachedBytes <= TextureCacheLimit) or (LastUseTick - LastTextureEvictionTick < GraceMs) then
     Exit;

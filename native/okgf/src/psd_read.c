@@ -10,19 +10,7 @@ static uint16_t be16(const uint8_t *p) {
 static uint32_t be32(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
-static void reverse(uint8_t *p, unsigned count) {
-    for (unsigned i = 0; i < count / 2; ++i) {
-        uint8_t t = p[i];
-        p[i] = p[count - i - 1];
-        p[count - i - 1] = t;
-    }
-}
 void OKGF_CALL okgf_cancel_read_psd(OkgfPsdReadContext *context) {
-    if (!context)
-        return;
-    if (context->owns_source)
-        free((void *)context->source_data);
-    free(context->header);
     free(context);
 }
 static OkgfPsdReadContext *begin(const uint8_t *source, int32_t size, int32_t *width,
@@ -33,17 +21,6 @@ static OkgfPsdReadContext *begin(const uint8_t *source, int32_t size, int32_t *w
     OkgfPsdReadContext *context = calloc(1, sizeof(*context));
     if (!context)
         return NULL;
-    context->header = malloc(26);
-    if (!context->header) {
-        free(context);
-        return NULL;
-    }
-    memcpy(context->header, source, 26);
-    const unsigned word_offsets[] = {4, 12, 22, 24};
-    for (unsigned i = 0; i < 4; ++i)
-        reverse(context->header + word_offsets[i], 2);
-    reverse(context->header + 14, 4);
-    reverse(context->header + 18, 4);
     uint32_t w = be32(source + 18), h = be32(source + 14), count = 256;
     memcpy(width, &w, 4);
     memcpy(height, &h, 4);
@@ -80,13 +57,7 @@ static int32_t decode(OkgfPsdReadContext *context, void *pixels, int32_t pitch, 
     size_t plane_size = (size_t)width * (size_t)height;
     if (plane_size / (size_t)height != (size_t)width || plane_size > SIZE_MAX / channels)
         return 0;
-    /* The bitmap loader reparses the borrowed source, but the exported reader
-     * copies the row size captured by begin. Preserve that distinction when a
-     * caller changes the source header between calls, without reading past the
-     * newly decoded row when the cached row is larger. The cached multiplication
-     * itself wraps at 32 bits, as in the original reader. */
-    uint32_t copy_bytes = okgf_load32(context->header + 18) * okgf_load16(context->header + 12);
-    if (copy_bytes > (uint64_t)(uint32_t)width * channels)
+    if (pitch <= 0 || (unsigned)width > (unsigned)pitch / channels)
         return 0;
     const uint8_t *cursor = source + 26, *end = source + context->source_size;
     const uint8_t *color_data = NULL;
@@ -109,27 +80,28 @@ static int32_t decode(OkgfPsdReadContext *context, void *pixels, int32_t pitch, 
     const uint8_t *compression = take(&cursor, end, 2);
     if (!compression || be16(compression) > 1)
         return 0;
-    uint8_t *decoded = malloc(plane_size * channels);
-    if (!decoded)
-        return 0;
     if (!be16(compression)) {
         for (unsigned channel = 0; channel < channels; ++channel) {
             const uint8_t *plane = take(&cursor, end, plane_size);
             if (!plane)
-                goto failure;
-            for (size_t i = 0; i < plane_size; ++i)
-                decoded[i * channels + channel] = plane[i];
+                return 0;
+            for (int32_t y = 0; y < height; ++y) {
+                uint8_t *dest = (uint8_t *)pixels + (ptrdiff_t)y * pitch + channel;
+                for (int32_t x = 0; x < width; ++x)
+                    dest[(size_t)x * channels] = *plane++;
+            }
         }
     } else {
         const uint8_t *lengths = take(&cursor, end, 2 * (size_t)height * channels);
         if (!lengths)
-            goto failure;
+            return 0;
         for (unsigned channel = 0; channel < channels; ++channel) {
             for (int32_t y = 0; y < height; ++y) {
                 unsigned size = be16(lengths + 2 * ((size_t)channel * height + y));
                 const uint8_t *row = take(&cursor, end, size);
                 if (!row)
-                    goto failure;
+                    return 0;
+                uint8_t *dest = (uint8_t *)pixels + (ptrdiff_t)y * pitch + channel;
                 unsigned used = 0;
                 size_t x = 0;
                 while (used < size) {
@@ -137,14 +109,13 @@ static int32_t decode(OkgfPsdReadContext *context, void *pixels, int32_t pitch, 
                     unsigned count = command < 128 ? command + 1 : 257 - command;
                     unsigned input = command < 128 ? count : 1;
                     if (input > size - used || count > (size_t)width - x)
-                        goto failure;
+                        return 0;
                     for (unsigned i = 0; i < count; ++i)
-                        decoded[((size_t)y * width + x++) * channels + channel] =
-                            row[used + (command < 128 ? i : 0)];
+                        dest[x++ * channels] = row[used + (command < 128 ? i : 0)];
                     used += input;
                 }
                 if (x != (size_t)width)
-                    goto failure;
+                    return 0;
             }
         }
     }
@@ -156,15 +127,8 @@ static int32_t decode(OkgfPsdReadContext *context, void *pixels, int32_t pitch, 
             palette[4 * i + 3] = color_size == 1024 ? color_data[i + 768] : 255;
         }
     }
-    for (int32_t y = 0; y < height; ++y)
-        memcpy((uint8_t *)pixels + (ptrdiff_t)y * pitch, decoded + (size_t)y * width * channels,
-               (size_t)copy_bytes);
-    free(decoded);
     okgf_cancel_read_psd(context);
     return 1;
-failure:
-    free(decoded);
-    return 0;
 }
 int32_t OKGF_CALL OKGF_Read_PSD(OkgfPsdReadContext *context, void *pixels, int32_t pitch_bytes) {
     return decode(context, pixels, pitch_bytes, NULL);

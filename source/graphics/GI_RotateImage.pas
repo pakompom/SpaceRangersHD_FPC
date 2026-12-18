@@ -9,7 +9,6 @@ uses
   EC_CacheTBitmap,
   GR_DX,
   EC_BlockPar,
-  EC_CacheRotateBuf,
   GI_MessageLoop,
   Types;
 
@@ -19,9 +18,9 @@ type
 
   TRotateImageGI = class(TObjectGI)
     ImageCache: TCTBitmapControlEC;
-    RotationCache: TCRotateBufControlEC;
     Angle: Byte;
     procedure Clear; override;
+    function BoundsAt(const Position: TPoint): TRect;
     procedure UpdateHitTestBounds; override;
     function GetLocalBounds: TRect; override;
     procedure QueueImageLoad(PendingLoads: TList); override;
@@ -39,6 +38,7 @@ implementation
 uses
   SysUtils,
   GR_Main,
+  GR_Native,
   GI_Main,
   GlobalsV;
 
@@ -46,15 +46,12 @@ constructor TRotateImageGI.Create(Owner: TObjectGI);
 begin
   inherited Create(Owner);
   ImageCache := TCTBitmapControlEC.Create;
-  RotationCache := TCRotateBufControlEC.Create;
 end;
 
 destructor TRotateImageGI.Destroy;
 begin
   ImageCache.Free;
   ImageCache := nil;
-  RotationCache.Free;
-  RotationCache := nil;
   inherited Destroy;
 end;
 
@@ -80,62 +77,30 @@ begin
   end;
 end;
 
-procedure TRotateImageGI.UpdateHitTestBounds;
-var
-  Rotation: TCRotateBufEC;
+function TRotateImageGI.BoundsAt(const Position: TPoint): TRect;
 begin
-  if RotationCache.HasEmptyCacheKey then
-    Exit;
-  Rotation := AcquireOrCreateRotateBuf(RotationCache);
-  try
-    Ex_OKGR_RotateBuf_Size(AbsolutePosition.X, AbsolutePosition.Y, Angle, Rotation.Buffer, HitTestBounds);
-    Inc(HitTestBounds.Right);
-    Inc(HitTestBounds.Bottom);
-  finally
-    RotationCache.Release;
-  end;
+  if not RotatedImageBounds(ClientSize.X, ClientSize.Y, OriginPoint.X, OriginPoint.Y, Angle, Result) then
+    Exit(Classes.Rect(0, 0, 0, 0));
+  Inc(Result.Left, Position.X);
+  Inc(Result.Right, Position.X);
+  Inc(Result.Top, Position.Y);
+  Inc(Result.Bottom, Position.Y);
+end;
+
+procedure TRotateImageGI.UpdateHitTestBounds;
+begin
+  HitTestBounds := BoundsAt(AbsolutePosition);
 end;
 
 function TRotateImageGI.GetLocalBounds: TRect;
-var
-  Rotation: TCRotateBufEC;
 begin
-  if RotationCache.HasEmptyCacheKey then
-    Exit;
-  Rotation := AcquireOrCreateRotateBuf(RotationCache);
-  try
-    Ex_OKGR_RotateBuf_Size(LocalPosition.X, LocalPosition.Y, Angle, Rotation.Buffer, Result);
-    Inc(Result.Right);
-    Inc(Result.Bottom);
-  finally
-    RotationCache.Release;
-  end;
+  Result := BoundsAt(LocalPosition);
 end;
 
 procedure TRotateImageGI.SetImage(Path: WideString; ImageSize: TPoint);
-var
-  Bitmap: TCTBitmapEC;
 begin
   ImageCache.SetCacheKey(Path);
-  Bitmap := AcquireCachedTransBitmap(ImageCache);
-  try
-    RotationCache.SetCacheKey(
-        IntToStr(ImageSize.X)
-            + ','
-            + IntToStr(ImageSize.Y)
-            + ','
-            + IntToStr(Cardinal(Bitmap.Bitmap.Width))
-            + ','
-            + IntToStr(Cardinal(Bitmap.Bitmap.Height))
-            + ','
-            + IntToStr(OriginPoint.X)
-            + ','
-            + IntToStr(OriginPoint.Y)
-    );
-    SetSize(ImageSize);
-  finally
-    ImageCache.Release;
-  end;
+  SetSize(ImageSize);
 end;
 
 procedure TRotateImageGI.LoadFromConfigPath(const Path: WideString);
@@ -175,7 +140,6 @@ end;
 procedure TRotateImageGI.QueueImageLoad(PendingLoads: TList);
 begin
   ImageCache.QueueLoadIfMissing(PendingLoads);
-  RotationCache.QueueLoadIfMissing(PendingLoads);
 end;
 
 end.

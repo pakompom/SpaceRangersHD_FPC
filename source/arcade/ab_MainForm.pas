@@ -3747,10 +3747,7 @@ begin
                 SourceHasPerPixelAlpha := True;
                 SetSize(Classes.Point(IconWidth, IconHeight));
                 LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Ship.Visual as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+                GraphBuf.RescaleIcon(ClientSize);
               end;
             end;
           end;
@@ -3844,10 +3841,7 @@ begin
                 SourceHasPerPixelAlpha := True;
                 SetSize(Classes.Point(IconWidth, IconHeight));
                 LoadGiByPathIntoGraphBuf(ExtractDelimitedPartW((Ship.Visual as TRuinsSE).StaticImagePath, 1, ','), GraphBuf);
-                if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-                  GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-                else
-                  GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+                GraphBuf.RescaleIcon(ClientSize);
               end;
             end;
           end;
@@ -4626,10 +4620,7 @@ begin
                   ExtractDelimitedPartW((TShip(Objects[Index]).Graphic as TShip2SE).AlternateImagePath, 1, ','),
                   GraphBuf
               );
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+            GraphBuf.RescaleIcon(ClientSize);
           end;
           SetImageKindX(ikxCenter);
           SetImageKindY(ikyCenter);
@@ -4653,10 +4644,7 @@ begin
               );
             SetPosition(Classes.Point(Owner.ClientSize.X div 2 + 15 + 5 + RowHeight + 5 + 1, RowHeight * Index + 1));
             SetSize(Classes.Point(RowHeight - 2, RowHeight - 2));
-            if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-              GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-            else
-              GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+            GraphBuf.RescaleIcon(ClientSize);
             SetImageKindX(ikxCenter);
             SetImageKindY(ikyCenter);
           end;
@@ -4701,10 +4689,7 @@ begin
           LoadGaiFrameToGraphBuf(EndStarImage.GetImagePath, GraphBuf, 0)
         else
           LoadGaiFrameToGraphBuf(Space.Image.GetImagePath, GraphBuf, 0);
-        if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-          GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-        else
-          GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+        GraphBuf.RescaleIcon(ClientSize);
         SetPosition(SubtractPoints(ShipScreen.ItemImageCenter, GetVisualCenter));
       end;
       BattleHelpLabel.SetActive(True);

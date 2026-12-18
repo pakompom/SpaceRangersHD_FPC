@@ -121,7 +121,7 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[] {"SDL2", "okgf", "main"};
+        return new String[] {"SDL2", "main"};
     }
 
     @Override

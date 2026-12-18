@@ -86,6 +86,26 @@ void exercise() {
     check(video.front() == Red && video[W * (H - 1)] == Blue && video.back() == Green,
           "queued video versions");
 
+    // Transparent animation pixels must reveal the prior frame, including on reuse.
+    sr_gpu_clear(Blue);
+    const uint32_t base[] = {Red, Green};
+    check(sr_gpu_upload(&texture, SR_STREAM_ARGB8888, 1, 2, base, 4) == 0, "animation base");
+    quad(texture);
+    expect(Red, Green, true);
+    const uint8_t delta[] = {255, 0, 0, 0, 0, 255, 0, 0, 255};
+    check(sr_gpu_upload(&texture, SR_STREAM_ARGB8888, 1, 2, delta, 5) == 0, "padded animation");
+    quad(texture);
+    expect(Red, Blue, true);
+    check(sr_gpu_upload(&texture, SR_STREAM_ARGB8888, 1, 2, base, 4) == 0, "reuse animation");
+    quad(texture, &left);
+    check(sr_gpu_upload(&texture, SR_STREAM_ARGB8888, 1, 2, delta, 5) == 0, "replace in batch");
+    quad(texture, &right);
+    sr_gpu_destroy(texture);
+    texture = nullptr;
+    check(sr_gpu_capture(video.data(), W, H, 0) == 0, "animation readback");
+    check(video.front() == Red && video[W * (H - 1)] == Green && video.back() == Blue,
+          "queued animation versions");
+
     // Keep an incremental screen intact across resize, scene and gamma passes.
     check(sr_gpu_samples(0) == 1 && sr_gpu_samples(3) <= 2, "MSAA setting limits");
     auto *scene = sr_gpu_scene_target(W, H, 4);

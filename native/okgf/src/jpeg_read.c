@@ -32,8 +32,6 @@ void OKGF_CALL okgf_cancel_read_jpeg(OkgfJpegReadContext *context) {
         jpeg_destroy_decompress(&state->jpeg);
         free(state);
     }
-    if (context->owns_source)
-        free((void *)context->source_data);
     free(context);
 }
 

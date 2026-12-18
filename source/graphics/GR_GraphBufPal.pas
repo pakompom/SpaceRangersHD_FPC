@@ -5,7 +5,6 @@ unit GR_GraphBufPal;
 interface
 
 uses
-  EC_OKGF,
   EC_Buf,
   EC_Struct,
   GR_GraphBuf;
@@ -39,7 +38,7 @@ implementation
 
 uses
   EC_Mem,
-  GR_Main,
+  GR_Native,
   SysUtils,
   Types;
 
@@ -123,16 +122,26 @@ end;
 
 procedure TGraphBufPalGR.LoadImage(Buffer: TBufEC);
 var
-  Context: POkgfReadContext;
+  Context: TImageReader;
 begin
   Clear;
   Context := BeginIndexedImageRead(Buffer.Data, Buffer.DataSize, Width, Height, PaletteCount, BytesPerPixel);
   if Context = nil then
-    raise Exception.Create('TGraphBufPalGR.LoadFromFile. Error load file');
-  AllocateBuffer(Width, Height, PaletteCount, Width * BytesPerPixel);
-  Context := Pointer(ReadIndexedImagePixels(Context, Pixels, PitchBytes, Palette));
-  if Context = nil then
-    raise Exception.Create('TGraphBufPalGR.LoadFromFile. Error load file');
+    raise Exception.Create('Invalid indexed image header');
+  try
+    if (Width <= 0)
+        or (Height <= 0)
+        or (BytesPerPixel < 1)
+        or (BytesPerPixel > 2)
+        or (Width > (High(Integer) div Height - 3) div BytesPerPixel) then
+      raise Exception.Create('Invalid indexed image dimensions');
+    AllocateBuffer(Width, Height, PaletteCount, Width * BytesPerPixel);
+  except
+    CancelImageRead(Context);
+    raise;
+  end;
+  if not ReadIndexedImagePixels(Context, Pixels, PitchBytes, Palette) then
+    raise Exception.Create('Could not decode indexed image');
 end;
 
 procedure TGraphBufPalGR.ClearPixels;

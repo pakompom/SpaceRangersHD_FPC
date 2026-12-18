@@ -603,10 +603,7 @@ begin
     begin
       SourceHasPerPixelAlpha := True;
       LoadGiByPathIntoGraphBuf(Path, GraphBuf);
-      if Cardinal(GraphBuf.Width) >= Cardinal(GraphBuf.Height) then
-        GraphBuf.RescaleRgba(ClientSize.X, Round(ClientSize.X / Cardinal(GraphBuf.Width) * Cardinal(GraphBuf.Height)), 5)
-      else
-        GraphBuf.RescaleRgba(Round(ClientSize.Y / Cardinal(GraphBuf.Height) * Cardinal(GraphBuf.Width)), ClientSize.Y, 5);
+      GraphBuf.RescaleIcon(ClientSize);
       SetImageKindX(ikxCenter);
       SetImageKindY(ikyCenter);
     end;
@@ -946,10 +943,7 @@ var
         else
           Path := 'Bm.FormRewards.' + GiResourceSuffix + '_' + IntToStr(Award);
         LoadGiByPathIntoGraphBuf(Path, Icon);
-        if Cardinal(Icon.Width) >= Cardinal(Icon.Height) then
-          Icon.RescaleRgba(Size, Round(Size / Cardinal(Icon.Width) * Cardinal(Icon.Height)), 5)
-        else
-          Icon.RescaleRgba(Round(Size / Cardinal(Icon.Height) * Cardinal(Icon.Width)), Size, 5);
+        Icon.RescaleIcon(Classes.Point(Size, Size));
         if Icon.Height <= Size then
           if Icon.Width + J * Step <= Buffer.GraphBuf.Width then
             Buffer.GraphBuf.BlendRect32(Classes.Point(J * Step, 0), Icon, Classes.Rect(0, 0, Icon.Width, Icon.Height));

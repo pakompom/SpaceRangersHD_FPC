@@ -25,7 +25,6 @@ type
     TemplateData: Pointer;
     ImageHeight: Integer;
     procedure LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString); override;
-    constructor Create;
     destructor Destroy; override;
   end;
 
@@ -34,9 +33,7 @@ function AcquireOrCreatePlanetTemplate(Control: TCacheControlEC): TCPlanetTemplE
 implementation
 
 uses
-  EC_CachePalBitmap,
-  EC_Struct,
-  GR_Main,
+  GR_Native,
   EC_Str,
   GR_GraphBuf,
   SysUtils;
@@ -61,21 +58,9 @@ begin
   Result := AcquireOrCreatePlanetTemplate(Self);
 end;
 
-constructor TCPlanetTemplEC.Create;
-begin
-  inherited Create;
-  TemplateData := nil;
-  ImageHeight := 0;
-end;
-
 destructor TCPlanetTemplEC.Destroy;
 begin
-  if TemplateData <> nil then
-  begin
-    Ex_OKGR_Planet2_TemplDel(TemplateData);
-    TemplateData := nil;
-    ImageHeight := 0;
-  end;
+  FreePlanetTemplate(TemplateData);
   inherited Destroy;
 end;
 
@@ -85,15 +70,19 @@ var
   TextureWidth, TextureHeight: Integer;
 begin
   Bitmap := TGraphBufGR.Create(False);
-  Bitmap.LoadImageRgba(SourceBuffer);
-  TextureWidth := ExtractDigitsToIntW(ExtractDelimitedPartW(LoadOption, 0, ','));
-  TextureHeight := ExtractDigitsToIntW(ExtractDelimitedPartW(LoadOption, 1, ','));
-  TemplateData :=
-      Ex_OKGR_Planet2_TemplBuild(Bitmap.GetPixels, Bitmap.PitchBytes, Bitmap.Height, TextureWidth, TextureHeight, ResidentBytes);
-  if TemplateData = nil then
-    raise Exception.Create('TCPlanetTemplEC.Load. Error create template planet.');
-  ImageHeight := Bitmap.Height;
-  Bitmap.Free;
+  try
+    Bitmap.LoadImageRgba(SourceBuffer);
+    if Bitmap.Width < Bitmap.Height then
+      raise Exception.Create('Planet mask is narrower than its diameter');
+    TextureWidth := ExtractDigitsToIntW(ExtractDelimitedPartW(LoadOption, 0, ','));
+    TextureHeight := ExtractDigitsToIntW(ExtractDelimitedPartW(LoadOption, 1, ','));
+    TemplateData := BuildPlanetTemplate(Bitmap.GetPixels, Bitmap.PitchBytes, Bitmap.Height, TextureWidth, TextureHeight, ResidentBytes);
+    if TemplateData = nil then
+      raise Exception.Create('Failed to build planet template');
+    ImageHeight := Bitmap.Height;
+  finally
+    Bitmap.Free;
+  end;
 end;
 
 end.
