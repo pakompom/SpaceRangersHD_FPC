@@ -5,6 +5,25 @@
 
 namespace Matrix::Render {
 namespace {
+// Inspect every level. Bilinear and mip filtering preserve this bound.
+bool opaquePixels(const Bytes& rgba) {
+    for (size_t i = 3; i < rgba.size(); i += 4)
+        if (rgba[i] != 255) return false;
+    return true;
+}
+
+void pack565(Bytes& rgba) {
+    auto* dst = rgba.data();
+    for (size_t i = 0; i < rgba.size(); i += 4) {
+        auto quantize = [](unsigned value, unsigned limit) { return (value * limit + 127) / 255; };
+        uint16_t rgb = uint16_t((quantize(rgba[i], 31) << 11) |
+                                (quantize(rgba[i + 1], 63) << 5) | quantize(rgba[i + 2], 31));
+        std::memcpy(dst, &rgb, sizeof(rgb));
+        dst += sizeof(rgb);
+    }
+    rgba.resize(rgba.size() / 2);
+}
+
 bool colorAttachment(D3DFORMAT format) {
     return format == D3DFMT_A8 || format == D3DFMT_X8R8G8B8 || format == D3DFMT_A8R8G8B8;
 }
@@ -148,6 +167,16 @@ void Image::ensureResident() {
                 auto decoded = pixels;
                 decoded.decompress();
                 converted = decoded.rgba(false);
+            }
+            resident->opaque = opaquePixels(converted);
+            // Keep native block compression when available. Large opaque
+            // mip chains otherwise account for most terrain texture traffic.
+            if (resident->opaque && pixels.levels > 1 && pixels.width >= 128 && pixels.height >= 128) {
+                const auto packed = sg_query_pixelformat(SG_PIXELFORMAT_RGB565);
+                if (packed.sample && packed.filter) {
+                    pack565(converted);
+                    desc.pixel_format = SG_PIXELFORMAT_RGB565;
+                }
             }
             desc.data = {converted.data(), converted.size()};
         }
@@ -293,7 +322,7 @@ HRESULT D3DXCreateTextureFromFileInMemoryEx(IDirect3DDevice9*, const void* sourc
     result->pool = pool;
     const std::span file{static_cast<const std::uint8_t*>(source), bytes};
     // Generate BC1 for the requested opaque terrain sheets or retain BC2
-    // for DDS files with missing mipmaps. Other backends keep full color.
+    // for DDS files with missing mipmaps. Otherwise choose storage at upload.
     auto generated = format == D3DFMT_DXT1 ? SG_PIXELFORMAT_BC1_RGBA : SG_PIXELFORMAT_BC2_RGBA;
     if (!Matrix::Render::hardware() || !sg_query_pixelformat(generated).sample) generated = SG_PIXELFORMAT_NONE;
     result->pixels = Matrix::Render::decode(file, levels, generated);

@@ -126,14 +126,16 @@ void fileTexture(Device& device) {
     CHECK(texture->AddDirtyRect(nullptr) == S_OK);
     texture->PreLoad();
     CHECK(image.encoded == dds && image.pixels.bytes.empty());
+    CHECK(image.gpu->opaque);
     D3DLOCKED_RECT lock{};
     CHECK(texture->LockRect(3, &lock, nullptr, 0) == S_OK);
     auto* pixel = static_cast<std::uint8_t*>(lock.pBits);
     CHECK(pixel[2] == 255 && !pixel[1] && !pixel[0]);
     pixel[1] = 47;
+    pixel[3] = 0; // A transparent texel in the last mip still requires the cutout shader.
     CHECK(texture->UnlockRect(3) == S_OK);
     texture->PreLoad();
-    CHECK(image.encoded.empty());
+    CHECK(image.encoded.empty() && !image.gpu->opaque);
     CHECK(texture->LockRect(3, &lock, nullptr, D3DLOCK_READONLY) == S_OK);
     CHECK(static_cast<std::uint8_t*>(lock.pBits)[1] == 47);
     CHECK(texture->UnlockRect(3) == S_OK);

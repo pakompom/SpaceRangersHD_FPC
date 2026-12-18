@@ -19,9 +19,9 @@ void drawToTexture(Texture& destination, const std::function<void()>& draw);
 void downsample(Texture& source, Texture& destination);
 
 // A chain is tightly packed in order of decreasing mip size. Locks expose
-// the original little-endian layout (typically BGRA); Sokol always gets
-// RGBA or native BC blocks. DDS payloads stay compressed until first lock
-// or upload to a device lacking the format.
+// the original little-endian layout (typically BGRA), independent of GPU
+// texture storage. DDS payloads stay compressed until first lock or upload
+// to a device lacking the format.
 struct Pixels {
     unsigned width{}, height{}, levels{};
     D3DFORMAT format = D3DFMT_UNKNOWN;
@@ -42,6 +42,8 @@ Pixels decode(std::span<const std::uint8_t> file, unsigned requestedLevels,
               sg_pixel_format generated = SG_PIXELFORMAT_NONE);
 
 struct ResidentImage {
+    uint64_t pinnedPass{};
+    bool opaque{};
     uint32_t generation{};
     sg_image image{};
     sg_view texture{}, attachment{};

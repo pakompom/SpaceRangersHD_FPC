@@ -358,15 +358,25 @@ void Pixels::decompress() {
 
 Bytes Pixels::rgba(bool invert) const {
     if (blocks != SG_PIXELFORMAT_NONE) throw std::logic_error("Expected decoded texture");
-    if (bytes.size() < offset(levels)) throw std::runtime_error("Truncated Matrix texture");
-    Bytes out;
-    out.reserve(bytes.size() / pixelSize() * 4);
+    const size_t size = offset(levels);
+    if (bytes.size() < size) throw std::runtime_error("Truncated Matrix texture");
     const auto step = pixelSize();
+    Bytes out(size / step * 4);
+    auto* dst = out.data();
     for (unsigned i = 0; i < levels; ++i) {
         const auto w = levelWidth(i), h = levelHeight(i);
         const auto* data = bytes.data() + offset(i);
         for (unsigned y = 0; y < h; ++y) {
             auto* src = data + (invert ? h - 1 - y : y) * w * step;
+            if (format == D3DFMT_A8R8G8B8 || format == D3DFMT_X8R8G8B8) {
+                for (unsigned x = 0; x < w; ++x, src += 4, dst += 4) {
+                    dst[0] = src[2];
+                    dst[1] = src[1];
+                    dst[2] = src[0];
+                    dst[3] = format == D3DFMT_A8R8G8B8 ? src[3] : 255;
+                }
+                continue;
+            }
             for (unsigned x = 0; x < w; ++x, src += step) {
                 Color c{};
                 switch (format) {
@@ -383,9 +393,9 @@ Bytes Pixels::rgba(bool invert) const {
                     case D3DFMT_A8R3G3B2:
                         c = {expand(2,src[0]&3),expand(3,(src[0]>>2)&7),expand(3,src[0]>>5),src[1]};
                         break;
-                    default: c = {src[0], src[1], src[2], format == D3DFMT_A8R8G8B8 ? src[3] : Byte(255)}; break;
+                    default: c = {src[0], src[1], src[2], 255}; break;
                 }
-                out.push_back(c[2]); out.push_back(c[1]); out.push_back(c[0]); out.push_back(c[3]);
+                *dst++ = c[2]; *dst++ = c[1]; *dst++ = c[0]; *dst++ = c[3];
             }
         }
     }
