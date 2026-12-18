@@ -39,11 +39,11 @@ type
     function HasPlaybackFlags: Boolean;
     function GetBoundsRect: TRect;
     function GetCanvasSize: TPoint;
+    function NeedsTiling: Boolean; inline;
     function CreateFrameSurface(FrameIndex: Integer; out Origin: TPoint): IGameImage;
     function GetOrCreateFrameSurface(FrameIndex: Integer): IGameImage;
-    procedure DrawFrame(Index, X, Y: Integer; const Clip: TRect);
+    procedure DrawFrame(Index, X, Y: Integer; const Clip: TRect; Alpha: Byte = 255; MirrorHorizontal: Boolean = False);
     procedure DrawSequenceFrame(FrameInSequence, X, Y: Integer; const Clip: TRect);
-    function GetFrameOrigin(FrameIndex: Integer): TPoint;
     function LoadFrameGi(FrameIndex: Integer): TgiGR;
     function GetSequenceCount: Integer;
     function GetSequenceFrameCount(SequenceIndex: Integer): Integer;
@@ -133,6 +133,11 @@ begin
   Result := SubtractPoints(Header.Bounds.BottomRight, Header.Bounds.TopLeft);
 end;
 
+function TCGaiEC.NeedsTiling: Boolean;
+begin
+  Result := (Header.Bounds.Width > MaxTextureSize.X) or (Header.Bounds.Height > MaxTextureSize.Y);
+end;
+
 function TCGaiEC.CreateFrameSurface(FrameIndex: Integer; out Origin: TPoint): IGameImage;
 var
   FrameSize: TPoint;
@@ -170,11 +175,25 @@ begin
   DrawFrame(GetSequenceFrameIndex(0, FrameInSequence), X - Header.Bounds.Left, Y - Header.Bounds.Top, Clip);
 end;
 
-procedure TCGaiEC.DrawFrame(Index, X, Y: Integer; const Clip: TRect);
+procedure TCGaiEC.DrawFrame(Index, X, Y: Integer; const Clip: TRect; Alpha: Byte; MirrorHorizontal: Boolean);
 var
   Texture: IGameImage;
   Origin: TPoint;
+  Frame: TgiGR;
 begin
+  if NeedsTiling then
+  begin
+    // Space and station screens draw the same backgrounds. Each frame is
+    // a GI with its own crop. Interleave tiles after the whole-frame slots.
+    Frame := LoadFrameGi(Index);
+    if Frame = nil then
+      Exit;
+    Origin := Frame.GetTopLeft;
+    Inc(X, Origin.X);
+    Inc(Y, Origin.Y);
+    DrawGiTiles(Frame, FrameSurfaceCache, X, Y, Alpha, Clip, MirrorHorizontal, Header.FrameCount + Index, Header.FrameCount);
+    Exit;
+  end;
   // Loading a GI just for its bounds can decompress it on every draw.
   Texture := GetOrCreateFrameSurface(Index);
   if Texture = nil then
@@ -183,12 +202,7 @@ begin
   Inc(X, Origin.X + Header.Bounds.Left);
   Inc(Y, Origin.Y + Header.Bounds.Top);
   if (X < Clip.Right) and (Y < Clip.Bottom) and (X + Texture.Width > Clip.Left) and (Y + Texture.Height > Clip.Top) then
-    DrawTexture(Texture, X, Y, 255, RgbWhite, @Clip, False);
-end;
-
-function TCGaiEC.GetFrameOrigin(FrameIndex: Integer): TPoint;
-begin
-  Result := CachedFrameOrigins[FrameIndex];
+    DrawTexture(Texture, X, Y, Alpha, RgbWhite, @Clip, MirrorHorizontal);
 end;
 
 function TCGaiEC.LoadFrameGi(FrameIndex: Integer): TgiGR;
@@ -198,6 +212,8 @@ begin
   Result := nil;
   if (FrameIndex < 0) or (Header.FrameCount <= FrameIndex) then
     Exit;
+  if (Header.FrameCount = 1) and not DecodedFrameGi.IsEmpty then
+    Exit(DecodedFrameGi);
   Offset := ReadDWordEC(AddPointerOffset(RawGaiData, FrameIndex * SizeOf(TGaiFrameEntry) + SizeOf(TGaiHeader)));
   if Offset = 0 then
     Exit;

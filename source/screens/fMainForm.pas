@@ -414,6 +414,9 @@ begin
     end;
   with GetByName('AnimAddonShip') as TgaiGI do
   begin
+    // Independent ship frames can fill the texture budget in one pass.
+    // Delta animations already reuse their playback canvas.
+    KeepOnlyCurrentFrame := True;
     FirstFrameOnly := not AnimMenuShip;
     SetPosition(Classes.Point(0, ExtraScreenHeight div 2 + 60));
     SetDepth(29);
@@ -430,6 +433,7 @@ begin
   if CanShowGaalShip then
     with GetByName('AnimGaalShip') as TgaiGI do
     begin
+      KeepOnlyCurrentFrame := True;
       FirstFrameOnly := not AnimMenuShip;
       SetPosition(Classes.Point(GameScreenWidth - 661, (GameScreenHeight - 642) shr 1 + 70));
       SetDepth(29);

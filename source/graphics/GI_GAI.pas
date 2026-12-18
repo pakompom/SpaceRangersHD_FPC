@@ -721,8 +721,8 @@ var
   Width, Height, X, Y, FrameIndex, FirstIndex, SourceIndex: Integer;
   Frame: TgiGR;
   Texture: IGameImage;
-  FrameOrigin: TPoint;
   Bounds: TRect;
+  LocalFrame: Boolean;
 begin
   if SequenceFrame < 0 then
     Exit;
@@ -750,36 +750,27 @@ begin
         FirstIndex := 0
       else
         FirstIndex := SequenceFrame;
+      LocalFrame := KeepOnlyCurrentFrame and not Image.HasPlaybackFlags and not Image.NeedsTiling;
       for FrameIndex := FirstIndex to SequenceFrame do
       begin
         SourceIndex := GetSequenceFrameSourceIndex(FrameIndex);
         // Keep the crop local to this control. Other controls can share the
         // same GAI while playing a different sequence or at a different speed.
-        if KeepOnlyCurrentFrame and not Image.HasPlaybackFlags then
+        if LocalFrame and ((CurrentFrame = nil) or (CurrentFrameIndex <> SourceIndex)) then
         begin
-          if (CurrentFrame = nil) or (CurrentFrameIndex <> SourceIndex) then
-          begin
-            CurrentFrame := Image.CreateFrameSurface(SourceIndex, CurrentFrameOrigin);
-            CurrentFrameIndex := SourceIndex;
-          end;
-          Texture := CurrentFrame;
-          FrameOrigin := CurrentFrameOrigin;
-        end
-        else
-        begin
-          Texture := Image.GetOrCreateFrameSurface(SourceIndex);
-          if Texture <> nil then
-            FrameOrigin := Image.GetFrameOrigin(SourceIndex);
+          CurrentFrame := Image.CreateFrameSurface(SourceIndex, CurrentFrameOrigin);
+          CurrentFrameIndex := SourceIndex;
         end;
-        if Texture = nil then
-          Continue;
         Y := Tiles.Top;
         while Y < Tiles.Bottom do
         begin
           X := Tiles.Left;
           while X < Tiles.Right do
           begin
-            DrawTexture(Texture, FrameOrigin.X + X, FrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
+            if LocalFrame then
+              DrawTexture(CurrentFrame, CurrentFrameOrigin.X + X, CurrentFrameOrigin.Y + Y, Alpha, RgbWhite, @ClipRect, MirrorHorizontal)
+            else
+              Image.DrawFrame(SourceIndex, X - Bounds.Left, Y - Bounds.Top, ClipRect, Alpha, MirrorHorizontal);
             Inc(X, Width);
           end;
           Inc(Y, Height);

@@ -54,6 +54,15 @@ type
 function AcquireCachedGi(Control: TCacheControlEC): TCGiEC;
 function CreateGiTexture(Image: TgiGR; Left, Top, W, H: Integer): IGameImage;
 
+procedure DrawGiTiles(
+    Image: TgiGR;
+    var Cache: TTextureGR;
+    X, Y, Alpha: Integer;
+    const Clip: TRect;
+    MirrorHorizontal: Boolean;
+    Index, Stride: Integer
+);
+
 implementation
 
 uses
@@ -186,13 +195,20 @@ begin
   end;
 end;
 
-procedure TCGiEC.Draw(X, Y, Alpha: Integer; const ClipRect: TRect; MirrorHorizontal: Boolean);
+procedure DrawGiTiles(
+    Image: TgiGR;
+    var Cache: TTextureGR;
+    X, Y, Alpha: Integer;
+    const Clip: TRect;
+    MirrorHorizontal: Boolean;
+    Index, Stride: Integer
+);
 var
   Size: TPoint;
-  Left, Top, W, H, Index, DestX: Integer;
-  ScaleX, ScaleY: Single;
+  Left, Top, W, H, DestX: Integer;
   Texture: IGameImage;
   Decoded: array of Cardinal;
+  Visible: Boolean;
 
   function CreateTile: IGameImage;
   begin
@@ -207,6 +223,49 @@ var
     Result := CreateTextureFromPixels(W, H, pfARGB8888, @Decoded[Top * Size.X + Left], Size.X * 4);
   end;
 
+begin
+  Size := Image.GetContentSize;
+  if Cache = nil then
+    Cache := CreateTextureCache;
+  Top := 0;
+  while Top < Size.Y do
+  begin
+    H := Min(Size.Y - Top, MaxTextureSize.Y);
+    Left := 0;
+    while Left < Size.X do
+    begin
+      W := Min(Size.X - Left, MaxTextureSize.X);
+      if MirrorHorizontal then
+        DestX := X + Size.X - Left - W
+      else
+        DestX := X + Left;
+      // Raw tiles can be read independently as the camera moves. Encoded
+      // planes need the whole decode, so cache all their tiles in that pass.
+      Visible := (DestX < Clip.Right) and (DestX + W > Clip.Left) and (Y + Top < Clip.Bottom) and (Y + Top + H > Clip.Top);
+      if Visible or (Image.Header.Format <> 0) then
+      begin
+        Texture := Cache.GetSurface(Index);
+        if Texture = nil then
+        begin
+          Texture := CreateTile;
+          Cache.SetSurface(Texture, Index);
+        end;
+        if Visible then
+          DrawTexture(Texture, DestX, Y + Top, Alpha, RgbWhite, @Clip, MirrorHorizontal);
+      end;
+      Inc(Index, Stride);
+      Inc(Left, W);
+    end;
+    Inc(Top, H);
+  end;
+end;
+
+procedure TCGiEC.Draw(X, Y, Alpha: Integer; const ClipRect: TRect; MirrorHorizontal: Boolean);
+var
+  Size: TPoint;
+  Left: Integer;
+  ScaleX, ScaleY: Single;
+  Texture: IGameImage;
 begin
   Size := GetContentSize;
   if EmptyCanvas or (Size.X <= 0) or (Size.Y <= 0) then
@@ -223,38 +282,19 @@ begin
     if MirrorHorizontal then
       Left := CanvasSize.X - Left - Texture.Width;
     DrawTextureSized(
-        Texture, X + Left * ScaleX, Y + BitmapOffset.Y * ScaleY,
-        Texture.Width * ScaleX, Texture.Height * ScaleY, Alpha, RgbWhite, @ClipRect, MirrorHorizontal
+        Texture,
+        X + Left * ScaleX,
+        Y + BitmapOffset.Y * ScaleY,
+        Texture.Width * ScaleX,
+        Texture.Height * ScaleY,
+        Alpha,
+        RgbWhite,
+        @ClipRect,
+        MirrorHorizontal
     );
     Exit;
   end;
-  if SurfaceCache = nil then
-    SurfaceCache := CreateTextureCache;
-  Top := 0;
-  Index := 0;
-  while Top < Size.Y do
-  begin
-    H := Min(Size.Y - Top, MaxTextureSize.Y);
-    Left := 0;
-    while Left < Size.X do
-    begin
-      W := Min(Size.X - Left, MaxTextureSize.X);
-      Texture := SurfaceCache.GetSurface(Index);
-      if Texture = nil then
-      begin
-        Texture := CreateTile;
-        SurfaceCache.SetSurface(Texture, Index);
-      end;
-      if MirrorHorizontal then
-        DestX := X + Size.X - Left - W
-      else
-        DestX := X + Left;
-      DrawTexture(Texture, DestX, Y + Top, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
-      Inc(Index);
-      Inc(Left, W);
-    end;
-    Inc(Top, H);
-  end;
+  DrawGiTiles(Image, SurfaceCache, X, Y, Alpha, ClipRect, MirrorHorizontal, 0, 1);
 end;
 
 procedure TCGiEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
@@ -403,6 +443,7 @@ var
   var
     Size: TPoint;
     Region: TRect;
+    Oversized: Boolean;
   begin
     Size := GetContentSize;
     if (Size.X = LayoutWidth) and (Size.Y = LayoutHeight) then
@@ -416,19 +457,30 @@ var
     // Crop the native packed pixels once. Scaling the resulting texture lets
     // the sampler interpolate without quantizing the blended colors again.
     Region := ImageCropRect(Size.X, Size.Y, LayoutWidth, LayoutHeight, AlignBottom);
+    Oversized := (Region.Width > MaxTextureSize.X) or (Region.Height > MaxTextureSize.Y);
     CanvasSize := Classes.Point(Region.Width, Region.Height);
     Bitmap := TGraphBufGR.Create(GameRenderer <> nil);
     if Image.GetFormat = 0 then
     begin
-      if Image.Header.AlphaMask = 0 then
+      if (Image.Header.AlphaMask = 0) and not Oversized then
         Bitmap.AllocateNative(Region.Width, Region.Height)
       else
         Bitmap.AllocateRgbaTight(Region.Width, Region.Height);
-      Image.DecodeRawRegion(Bitmap.GetPixels, Bitmap.PitchBytes, Region.Left, Region.Top, Region.Width, Region.Height, True);
+      Image.DecodeRawRegion(Bitmap.GetPixels, Bitmap.PitchBytes, Region.Left, Region.Top, Region.Width, Region.Height, not Oversized);
       Region := Classes.Rect(0, 0, Bitmap.Width, Bitmap.Height);
     end
     else
       Image.DecodeToGraphBuf(Bitmap, False);
+    if Oversized then
+    begin
+      // The layout fits the renderer even when the source crop doesn't.
+      // Filter expanded channels, never the individual bytes of packed 565.
+      if (Region.Width <> Bitmap.Width) or (Region.Height <> Bitmap.Height) then
+        Bitmap.Crop(Region);
+      Bitmap.RescaleBilinearRgba(LayoutWidth, LayoutHeight);
+      Region := Classes.Rect(0, 0, LayoutWidth, LayoutHeight);
+      CanvasSize := Region.BottomRight;
+    end;
     CropBackground(Bitmap, Region);
     Bounds := Classes.Rect(0, 0, LayoutWidth, LayoutHeight);
   end;
