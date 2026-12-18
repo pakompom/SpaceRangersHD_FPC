@@ -16,7 +16,8 @@
 #ifdef MATRIX_HOSTED
 #include "Image.hpp"
 #include <algorithm>
-#include <tuple>
+#include <bit>
+#include <compare>
 #endif
 
 
@@ -122,14 +123,20 @@ void CMatrixMapStatic::StaticTakt(int ms) {
 void CMatrixMapStatic::RecalcTerainColor(void) {
     DTRACE();
 
-    D3DXVECTOR3 vmin, vmax;
-
-    if (this->CalcBounds(vmin, vmax))
-        return;
-
-    if (GetObjectType() == OBJECT_TYPE_MAPOBJECT && (((CMatrixMapObject *)this)->m_BurnTimeTotal > 0))
-        return;
-    DWORD tc = g_MatrixMap->GetColor((vmin.x + vmax.x) * 0.5f, (vmin.y + vmax.y) * 0.5f);
+    D3DXVECTOR3 center;
+    if (GetObjectType() == OBJECT_TYPE_MAPOBJECT) {
+        // Scenery bounds include all animation frames. JoinToGroup already
+        // recalculates their center when the model or transform changes.
+        const auto *object = static_cast<CMatrixMapObject *>(this);
+        if (!object->m_Graph || object->m_BurnTimeTotal > 0) return;
+        center = GetGeoCenter();
+    }
+    else {
+        D3DXVECTOR3 vmin, vmax;
+        if (CalcBounds(vmin, vmax)) return;
+        center = (vmin + vmax) * 0.5f;
+    }
+    DWORD tc = g_MatrixMap->GetColor(center.x, center.y);
     m_Core->m_TerainColor = LIC(tc, g_MatrixMap->m_Terrain2ObjectTargetColor, g_MatrixMap->m_Terrain2ObjectInfluence);
 }
 
@@ -666,40 +673,96 @@ void CMatrixMapStatic::SortEndGraphicTakt(int step) {
     }
 }
 
+void CMatrixMapStatic::DrawModelPart(CVectorObjectAnim &graph, const D3DXMATRIX &world,
+                                     LPDIRECT3DTEXTURE9 team, DWORD tint, bool invert) {
+    ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &world));
+    g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, tint);
+    if (invert) g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
+    graph.Draw(reinterpret_cast<uintptr_t>(team));
+    if (invert) g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+}
+
 #ifdef MATRIX_HOSTED
 namespace {
-struct Scenery {
-    CMatrixMapObject *object;
-    // The world matrix and terrain tint vary per instance. All other inputs must match.
-    std::tuple<const SMatrixSkin *, CVectorObject *, int, float, DWORD> key;
+// The sort list also includes off-screen casters. Cull only their opaque
+// meshes, keeping shadows and independent attachments in their own passes.
+bool visible(CVectorObjectAnim &graph, const D3DXMATRIX &world) {
+    D3DXVECTOR3 lo, hi;
+    graph.VO()->GetBound(graph.GetVOFrame(), world, lo, hi);
+    return g_MatrixMap->m_Camera.IsBoxVisible(lo, hi);
+}
+
+// Within an opaque pass, group similar material programs and cull modes
+// first. Only equal skins, geometry, animation poses and side textures can
+// share a draw. The world matrix and terrain tint vary per instance.
+struct Model {
+    enum class State { Regular, Mirrored, NormalizeNormals };
+    CMatrixMapStatic *object;
+    CVectorObjectAnim *part;
+    const D3DXMATRIX *world;
+    struct Key {
+        bool cutout, mask, gloss;
+        State state;
+        const SMatrixSkin *skin;
+        CVectorObject *mesh;
+        int pose, side;
+        DWORD bias;
+
+        Key(CVectorObjectAnim &graph, const SMatrixSkin *s, int team, float lodBias, State mode)
+            : cutout(s && (s->m_Tex->Flags() & TF_ALPHATEST)), mask(s && s->m_TexMask), gloss(s && s->m_TexGloss),
+              state(mode), skin(s), mesh(graph.VO()), pose(graph.GetVOFrame()), side(team),
+              bias(std::bit_cast<DWORD>(lodBias)) {}
+        auto operator<=>(const Key &) const = default;
+    } key;
 };
 
-void DrawScenery(std::vector<Scenery> &props) {
-    std::ranges::stable_sort(props, {}, &Scenery::key);
+void DrawModels(std::vector<Model> &models) {
+    if (models.empty()) return;
+    std::ranges::stable_sort(models, {}, &Model::key);
     D3DMATRIX view;
     ASSERT_DX(g_D3DD->GetTransform(D3DTS_VIEW, &view));
 
+    const Model *previous = nullptr;
+    auto draw = [&](const Model &model) {
+        if (!model.part) {
+            model.object->Draw();
+            return;
+        }
+        if (!previous || previous->key.bias != model.key.bias) {
+            for (int i = 0; i < 4; ++i)
+                ASSERT_DX(g_D3DD->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, model.key.bias));
+        }
+        previous = &model;
+        const auto team = g_MatrixMap->GetSideColorTexture(model.key.side)->Tex();
+        CMatrixMapStatic::DrawModelPart(*model.part, *model.world, team, model.object->GetTerrainColor(),
+                                        model.key.state == Model::State::Mirrored);
+    };
+
+    // Finish instanced draws before switching back to non-instanced pipelines.
     static std::vector<Matrix::Render::PropInstance> instances;
-    for (size_t first = 0, end; first < props.size(); first = end) {
+    static std::vector<const Model *> singles;
+    singles.clear();
+    for (size_t first = 0, end; first < models.size(); first = end) {
+        const auto &model = models[first];
         end = first + 1;
-        while (end < props.size() && props[end].key == props[first].key)
-            ++end;
-        auto *object = props[first].object;
+        if (model.key.skin) {
+            while (end < models.size() && models[end].key == model.key) ++end;
+        }
         if (end == first + 1) {
-            object->Draw();
+            singles.push_back(&model);
             continue;
         }
 
         instances.resize(end - first);
         for (size_t i = first; i < end; ++i) {
-            const auto *prop = props[i].object;
             auto &instance = instances[i - first];
-            D3DXMatrixMultiply(&instance.worldView, &prop->GetMatrix(), &view);
-            instance.color = prop->GetTerrainColor();
+            D3DXMatrixMultiply(&instance.worldView, models[i].world, &view);
+            instance.color = models[i].object->GetTerrainColor();
         }
         Matrix::Render::PropBatch batch(instances);
-        object->Draw();
+        draw(model);
     }
+    for (const auto *model : singles) draw(*model);
 }
 }  // namespace
 #endif
@@ -708,25 +771,63 @@ void CMatrixMapStatic::SortEndDraw(void) {
     DTRACE();
     std::span<CMatrixMapStatic *const> sorted(objects + objects_left, objects_rite - objects_left);
 #ifdef MATRIX_HOSTED
-    // Batch solid and cutout scenery before submitting the other objects in their original order.
+    // Draw the solid and cutout models first. Keep attached lights and
+    // weapon effects in the same order as the other unbatched objects.
     if (g_D3DD->OpaqueModelPass()) {
-        static std::vector<Scenery> props;
+        static std::vector<Model> props, parts;
         static std::vector<CMatrixMapStatic *> rest;
         props.clear();
+        parts.clear();
         rest.clear();
         for (auto *object : sorted) {
+            auto addPart = [&](CVectorObjectAnim &graph, const D3DXMATRIX &world, float bias, bool invert = false) {
+                if (graph.GetVOFrame() < 0 || (object->m_ClipMesh && !visible(graph, world))) return;
+                auto state = invert ? Model::State::Mirrored : Model::State::Regular;
+                parts.push_back({object, &graph, &world, {graph, SMatrixSkin::InstanceSkin(graph),
+                                                          object->GetSide(), bias, state}});
+            };
             if (object->GetObjectType() == OBJECT_TYPE_MAPOBJECT) {
                 auto *prop = static_cast<CMatrixMapObject *>(object);
+                if (prop->m_Graph->GetVOFrame() < 0) continue;
+                if (object->m_ClipMesh && !prop->m_Graph->HasLights() &&
+                    !visible(*prop->m_Graph, prop->GetMatrix())) continue;
                 if (const auto *skin = prop->InstanceSkin()) {
-                    props.push_back({prop, {skin, prop->m_Graph->VO(), prop->m_Graph->GetVOFrame(),
-                                            prop->m_TexBias, prop->m_ObjectState & OBJECT_STATE_NORMALIZENORMALS}});
+                    auto state = (prop->m_ObjectState & OBJECT_STATE_NORMALIZENORMALS) ?
+                        Model::State::NormalizeNormals : Model::State::Regular;
+                    props.push_back({prop, nullptr, &prop->GetMatrix(), {*prop->m_Graph, skin, 0, prop->m_TexBias, state}});
                     continue;
                 }
+            } else if (object->IsLiveRobot()) {
+                auto *robot = object->AsRobot();
+                for (int i = 0; i < robot->m_UnitCnt; ++i) {
+                    auto &part = robot->m_Unit[i];
+                    addPart(*part.m_Graph, part.m_Matrix, g_MatrixMap->m_BiasRobots, part.u1.s1.m_Invert != 0);
+                }
+            } else if (object->IsLiveActiveCannon()) {
+                auto *cannon = object->AsCannon();
+                for (int i = 0; i < cannon->m_UnitCnt; ++i) {
+                    auto &part = cannon->m_Unit[i];
+                    addPart(*part.m_Graph, part.m_Matrix, g_MatrixMap->m_BiasCannons);
+                }
+                continue;
+            } else if (object->IsBuilding()) {
+                auto *group = object->AsBuilding()->m_GGraph;
+                if (!group) continue;
+                for (auto *part = group->m_First; part; part = part->m_Next)
+                    if (part->m_Obj) addPart(*part->m_Obj, part->m_MatrixWorld, g_MatrixMap->m_BiasBuildings);
             }
             rest.push_back(object);
         }
-        DrawScenery(props);
-        sorted = rest;
+        DrawModels(props);
+        DrawModels(parts);
+        for (auto *object : rest) {
+            if (object->IsLiveRobot()) object->AsRobot()->DrawAttachments();
+            else if (object->IsBuilding()) {
+                if (!FLAG(g_MatrixMap->m_Flags, MMFLAG_DISABLE_DRAW_OBJECT_LIGHTS))
+                    object->AsBuilding()->m_GGraph->DrawLights();
+            } else object->Draw();
+        }
+        return;
     }
 #endif
     for (auto *object : sorted)
@@ -769,18 +870,13 @@ void CMatrixMapStatic::Sort(const D3DXMATRIX &sort) {
     }  // already sorted
     m_LastVisFrame = g_MatrixMap->GetCurrentFrame();
 
-    // check visibility with frustum...
-
-    if (IsFlyer()) {
-        if (!g_MatrixMap->m_Camera.IsInFrustum(GetGeoCenter(), GetRadius()))
-            return;
-    }
-    else {
-        if (!g_MatrixMap->m_Camera.IsInFrustum(m_AdditionalPoint)) {
-            if (!g_MatrixMap->m_Camera.IsInFrustum(GetGeoCenter(), GetRadius()))
-                return;
-        }
-    }
+    // A shadow may be visible even when the mesh is outside the frustum.
+    // Only objects near an edge need tighter per-part tests during drawing.
+    auto &camera = g_MatrixMap->m_Camera;
+    const float distance = camera.GetFrustPlaneMinDist(GetGeoCenter());
+    if (distance < 0 && !camera.IsInFrustum(GetGeoCenter(), GetRadius()) &&
+        (IsFlyer() || !camera.IsInFrustum(m_AdditionalPoint))) return;
+    m_ClipMesh = distance < GetRadius();
 
 #if SHOW_ASSIGNED_GROUPS
     if (SHOW_ASSIGNED_GROUPS == GetObjectType())

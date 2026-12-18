@@ -32,7 +32,7 @@ struct SMatrixSkin : public SSkin {
         // m_SetupTexShadow == sk.m_SetupTexShadow;
     }
 
-    bool CanInstance() const;
+    static const SMatrixSkin *InstanceSkin(CVectorObjectAnim &graph);
     void Prepare(GSParam gsp);
 
     void Prepare6Side(void);

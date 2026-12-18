@@ -216,6 +216,7 @@ class CMatrixMapStatic : public CMain {
     int m_ObjectStateTTLShorted;
 
     int m_Z;
+    bool m_ClipMesh = false;
 
     static PCMatrixMapStatic objects[MAX_OBJECTS_PER_SCREEN];
     static int objects_left;
@@ -402,6 +403,8 @@ public:
 
     static void SortEndRecalcTerainColor(void);
     static void SortEndDraw(void);
+    static void DrawModelPart(CVectorObjectAnim &graph, const D3DXMATRIX &world, LPDIRECT3DTEXTURE9 team,
+                              DWORD tint, bool invert);
     static void SortEndBeforeDraw(void);
     static void SortEndDrawShadowProj(void);
     static void SortEndDrawShadowStencil(void);

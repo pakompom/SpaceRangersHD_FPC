@@ -305,6 +305,7 @@ public:
 
     virtual void BeforeDraw(void) override;
     virtual void Draw(void) override;
+    void DrawAttachments();
     virtual void DrawShadowStencil(void) override;
     virtual void DrawShadowProj(void) override;
 

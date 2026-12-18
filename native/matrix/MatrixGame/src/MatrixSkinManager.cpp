@@ -14,42 +14,13 @@ PPSMatrixSkin CSkinManager::m_Skins[GSP_COUNT];
 int CSkinManager::m_SkinsCount[GSP_COUNT];
 
 static void SkinPreload(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-}
-
-static void SkinPreloadGloss(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-    ms->m_TexGloss->Preload();
-}
-
-static void SkinPreloadGlossMask(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-    ms->m_TexGloss->Preload();
-    ms->m_TexMask->Preload();
-}
-
-static void SkinPreloadGlossMaskBack(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-    ms->m_TexGloss->Preload();
-    ms->m_TexMask->Preload();
-    ms->m_TexBack->Preload();
-}
-
-static void SkinPreloadMask(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-    ms->m_TexMask->Preload();
-}
-
-static void SkinPreloadMaskBack(const SSkin *s) {
-    const SMatrixSkin *ms = (const SMatrixSkin *)s;
-    ms->m_Tex->Preload();
-    ms->m_TexMask->Preload();
-    ms->m_TexBack->Preload();
+    const auto *skin = static_cast<const SMatrixSkin *>(s);
+    skin->m_Tex->Preload();
+    if (skin->m_TexGloss) skin->m_TexGloss->Preload();
+    if (skin->m_TexMask) {
+        skin->m_TexMask->Preload();
+        if (skin->m_TexBack) skin->m_TexBack->Preload();
+    }
 }
 
 const SSkin *CSkinManager::GetSkin(const wchar *textures, DWORD gsp) {
@@ -57,16 +28,7 @@ const SSkin *CSkinManager::GetSkin(const wchar *textures, DWORD gsp) {
 
     ASSERT(gsp < GSP_COUNT);
 
-    SMatrixSkin sk;
-
-    sk.m_Tex = NULL;
-    sk.m_TexGloss = NULL;
-    sk.m_TexMask = NULL;
-    sk.m_TexBack = NULL;
-    sk.m_dtu = 0;
-    sk.m_dtv = 0;
-    sk.m_tu = 0;
-    sk.m_tv = 0;
+    SMatrixSkin sk{};
 
     bool gloss_off = false;
 
@@ -128,33 +90,6 @@ const SSkin *CSkinManager::GetSkin(const wchar *textures, DWORD gsp) {
     m_Skins[gsp][m_SkinsCount[gsp] - 1] = ms;
 
     ms->Prepare((GSParam)gsp);
-
-    if (ms->m_TexGloss) {
-        if (ms->m_TexMask) {
-            if (ms->m_TexBack) {
-                ms->m_Preload = SkinPreloadGlossMaskBack;
-            }
-            else {
-                ms->m_Preload = SkinPreloadGlossMask;
-            }
-        }
-        else {
-            ms->m_Preload = SkinPreloadGloss;
-        }
-    }
-    else {
-        if (ms->m_TexMask) {
-            if (ms->m_TexBack) {
-                ms->m_Preload = SkinPreloadMaskBack;
-            }
-            else {
-                ms->m_Preload = SkinPreloadMaskBack;
-            }
-        }
-        else {
-            ms->m_Preload = SkinPreload;
-        }
-    }
 
     return ms;
 }
@@ -1518,12 +1453,25 @@ void SMatrixSkin::Prepare2Ordinal(void) {
     m_SetupTex = obj_ord_tex2;
 }
 
-bool SMatrixSkin::CanInstance() const {
-    // Only the single-pass TintedLit branch has one UV and a per-object tint.
-    return m_SetupStages == obj_ord4 && !m_TexGloss && !m_TexMask;
+const SMatrixSkin *SMatrixSkin::InstanceSkin(CVectorObjectAnim &graph) {
+    const auto *skin = static_cast<const SMatrixSkin *>(graph.VO()->SingleSkin(graph.GetSkin()));
+    if (!skin || !skin->m_Tex) return nullptr;
+    const auto setup = skin->m_SetupStages;
+    if (setup == obj_ord4) {
+        // A separate mask pass can merge with the reflection only on a
+        // single opaque draw range. Cutouts need the original pass order.
+        if (skin->m_TexMask && (!skin->m_TexGloss || (skin->m_Tex->Flags() & TF_ALPHATEST) ||
+                                graph.VO()->GetFrame(graph.GetVOFrame())->m_UnionCnt != 1))
+            return nullptr;
+        return skin;
+    }
+    if (setup == obj_side6 || (!skin->m_TexMask && (setup == obj_side4 || setup == obj_side4NA)))
+        return skin;
+    return nullptr;
 }
 
 void SMatrixSkin::Prepare(GSParam gsp) {
+    m_Preload = SkinPreload;
     m_SetupClear = obj_clear;
     m_SetupTexShadow = obj_shadow;
 

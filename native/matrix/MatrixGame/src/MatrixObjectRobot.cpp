@@ -909,91 +909,35 @@ void CMatrixRobot::BeforeDraw(void) {
 }
 
 void CMatrixRobot::Draw(void) {
-    uintptr_t coltex = (uintptr_t)g_MatrixMap->GetSideColorTexture(m_Side)->Tex();
-    // g_D3DD->SetRenderState( D3DRS_NORMALIZENORMALS,  TRUE );
-
+    const auto coltex = g_MatrixMap->GetSideColorTexture(m_Side)->Tex();
     for (int i = 0; i < 4; i++) {
         ASSERT_DX(g_D3DD->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, std::bit_cast<DWORD>(g_MatrixMap->m_BiasRobots)));
     }
 
-    if (m_CurrState == ROBOT_DIP) {
-        for (int i = 0; i < m_UnitCnt; i++) {
-            if (m_Unit[i].u1.s2.m_TTL <= 0)
-                continue;
-            g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFF808080);
-            ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &(m_Unit[i].m_Matrix)));
-            if (m_Unit[i].u1.s1.m_Invert) {
-                g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
-                m_Unit[i].m_Graph->Draw(coltex);
-                g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
-            }
-            else {
-                m_Unit[i].m_Graph->Draw(coltex);
-            }
-        }
+    const bool debris = m_CurrState == ROBOT_DIP;
+    for (int i = 0; i < m_UnitCnt; ++i) {
+        auto &part = m_Unit[i];
+        if (debris && part.u1.s2.m_TTL <= 0) continue;
+        // Debris rotates independently of the mirrored weapon mount.
+        DrawModelPart(*part.m_Graph, part.m_Matrix, coltex, debris ? 0xFF808080 : GetTerrainColor(),
+                      !debris && part.u1.s1.m_Invert);
     }
-    else {
-        for (int i = 0; i < m_UnitCnt; i++) {
-            ASSERT(m_Unit[i].m_Graph);
-            g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, m_Core->m_TerainColor);
+    if (!debris) DrawAttachments();
+}
 
-            ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &(m_Unit[i].m_Matrix)));
-            if (m_Unit[i].u1.s1.m_Invert) {
-                g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
-                m_Unit[i].m_Graph->Draw(coltex);
-                g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
-            }
-            else {
-                m_Unit[i].m_Graph->Draw(coltex);
-            }
-        }
-        for (int i = 0; i < m_UnitCnt; i++) {
-            if (IsInterfaceDraw()) {
-                m_Unit[i].m_Graph->DrawLights(true, m_Unit[i].m_Matrix, &g_MatrixMap->m_Camera.GetDrawNowIView());
-            }
-            else {
-                m_Unit[i].m_Graph->DrawLights(false, m_Unit[i].m_Matrix, NULL);
-            }
-        }
-
-        //#ifdef _DEBUG
-        //
-        //        // draw foots
-        //
-        //        if (m_Unit[0].u1.s1.m_Kind == RUK_CHASSIS_PNEUMATIC && m_Animation == ANIMATION_MOVE)
-        //        {
-        //
-        //            int vof = m_Unit[0].m_Graph->GetVOFrame();
-        //            D3DXVECTOR3 p;
-        //            p.x = m_Pneumaic[vof].foot.x;
-        //            p.y = m_Pneumaic[vof].foot.y;
-        //            p.z = 0;
-        //
-        //            D3DXVec3TransformCoord(&p, &p, &m_Unit[0].m_Matrix);
-        //            CHelper::Create(1)->Line(p, p + D3DXVECTOR3(0,0,100));
-        //        }
-        //
-        //#endif
+void CMatrixRobot::DrawAttachments() {
+    const bool now = IsInterfaceDraw();
+    const auto *view = now ? &g_MatrixMap->m_Camera.GetDrawNowIView() : nullptr;
+    for (int i = 0; i < m_UnitCnt; ++i) {
+        auto &part = m_Unit[i];
+        part.m_Graph->DrawLights(now, part.m_Matrix, view);
     }
-    // g_D3DD->SetRenderState( D3DRS_NORMALIZENORMALS,  FALSE );
-
-    /*
-    for (int k=0; k<100; ++k)
-    {
-        D3DXVECTOR3 d(FSRND(1),FSRND(1),FSRND(1));
-        D3DXVec3Normalize(&d, &d);
-        CHelper::Create(1,0)->Line(m_GeoCenter, m_GeoCenter + d*m_Radius);
-    }
-    */
-
-    if (m_CurrState == ROBOT_DIP)
-        return;
 
     if (m_CamDistSq > MAX_EFFECT_DISTANCE_SQ)
         return;
 
     if (!FLAG(g_MatrixMap->m_Flags, MMFLAG_OBJECTS_DRAWN)) {
-        if (IsInterfaceDraw()) {
+        if (now) {
             for (int i = 0; i < m_UnitCnt; i++) {
                 if (m_Unit[i].m_Type == MRT_WEAPON && m_Unit[i].u1.s1.m_Kind == RUK_WEAPON_REPAIR) {
                     if (m_Unit[i].u1.s1.m_WeaponRepairData) {
@@ -1012,7 +956,7 @@ void CMatrixRobot::Draw(void) {
         }
 
         if (m_Unit[0].u1.s1.m_Kind == RUK_CHASSIS_ANTIGRAVITY) {
-            if (IsInterfaceDraw()) {
+            if (now) {
                 CVectorObject::DrawEnd();
 
                 m_ChassisData.u1.s1.m_LStream->Draw(true);

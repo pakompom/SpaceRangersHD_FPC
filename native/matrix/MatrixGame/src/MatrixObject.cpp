@@ -794,8 +794,7 @@ const SMatrixSkin *CMatrixMapObject::InstanceSkin() const {
     // These draws have per-object visibility, skin blending or attached lights.
     if (m_BehFlag == BEHF_PORTRET || UsesBurnSkin() || m_Graph->HasLights())
         return nullptr;
-    const auto *skin = static_cast<const SMatrixSkin *>(m_Graph->VO()->SingleSkin(m_Graph->GetSkin()));
-    return skin && skin->CanInstance() ? skin : nullptr;
+    return SMatrixSkin::InstanceSkin(*m_Graph);
 }
 #endif
 
