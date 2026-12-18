@@ -23,7 +23,8 @@ It is not affiliated with the game's developers or publisher.
   its [zlib license](vendor/sokol/LICENSE).
 - Windowing, input, audio and fallback rendering use [SDL](https://libsdl.org/), under its zlib license.
 - Ogg/Vorbis audio decoding: [Xiph.Org libraries](https://xiph.org/), under BSD-style licenses.
-- AVI video decoding: [Xvid](https://www.xvid.com/), under the GNU GPL.
+- AVI video decoding uses [Xvid 1.3.7](https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2)
+  under GNU GPL v2 or later.
 - Compiler and runtime: [Free Pascal](https://www.freepascal.org/), with
   [source and license details](vendor/fpc/PORT.md).
 - Selected fixes adapted from

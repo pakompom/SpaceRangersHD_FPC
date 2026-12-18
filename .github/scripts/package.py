@@ -136,7 +136,7 @@ def package(target: str) -> None:
         "Requires your own Space Rangers HD game data (not included).\n"
         "Built on Ubuntu 24.04; requires glibc 2.39+ and an x86-64-v2 CPU.\n"
         "Install runtime libraries on Ubuntu 24.04:\n"
-        "sudo apt-get install libsdl2-2.0-0 libogg0 libvorbisfile3 libjpeg-turbo8 libpng16-16t64 libxvidcore4 libgl1 libopengl0 libstdc++6\n\n"
+        "sudo apt-get install libsdl2-2.0-0 libogg0 libvorbisfile3 libjpeg-turbo8 libpng16-16t64 libgl1 libopengl0 libstdc++6\n\n"
         "Keep Rangers and libsr_gpu.so together, then run:\n"
         './Rangers --game-dir="/path/to/game"\n'
     )

@@ -1403,16 +1403,8 @@ begin
 end;
 
 procedure TfRuinsTalk.AdvanceScriptVideo(Timer: PCallbackTimerGI; UserData: PtrInt);
-var
-  Progress: Double;
-  Film: TxvidGI;
 begin
-  Progress := (GameTickCount - ScriptVideoStartedAt) / 138000;
-  if Progress > 1 then
-    Progress := 1;
-  Film := GetByName('Film') as TxvidGI;
-  Film.SetFramePosition(Round(3449 * Progress));
-  if Progress >= 1 then
+  if (GetByName('Film') as TxvidGI).SetPlaybackTime(GameTickCount - ScriptVideoStartedAt) then
     StopScriptVideo(False);
 end;
 

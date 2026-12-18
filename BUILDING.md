@@ -15,9 +15,8 @@ Linux and macOS builds also need pkg-config and development libraries for SDL2 2
 - macOS: Xcode command-line tools and Homebrew.
 
 Linux and macOS builds use the host CPU: x86_64 or AArch64. x86_64 requires x86-64-v2
-(SSE4.2 and POPCNT). AVI playback needs `libxvidcore.so.4` on Linux, `xvidcore`
-on macOS or an `xvidcore.dll` matching the game's CPU on Windows.
-Android and Switch omit AVI playback.
+(SSE4.2 and POPCNT). All targets download and build the Xvid decoder into
+`sr_gpu`. AVI playback needs no separate codec installation.
 
 ## Build and run
 

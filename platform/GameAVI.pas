@@ -13,6 +13,8 @@ type
   TGameAVI = class
   private
     Input: TFileStream;
+    Decoder: Pointer;
+    CompressedFrame: array of Byte;
     Frames: array of record
       Offset: Int64;
       Size: Cardinal;
@@ -25,7 +27,7 @@ type
     FramesPerSecond: Double;
     constructor Create(const FileName: UnicodeString);
     destructor Destroy; override;
-    function ReadFrame(Index: Integer; Dest: Pointer; Capacity: Integer): Integer;
+    procedure DecodeFrame(Index: Integer; Pixels: Pointer; Pitch: Integer);
     property FrameCount: Integer read FrameUsed;
   end;
 
@@ -33,7 +35,21 @@ implementation
 
 uses
   SysUtils,
-  GameSystem;
+  GameSystem,
+  GameGPU;
+
+const
+  MaxFrameSize = $180000;
+  BitstreamPadding = 8;
+
+function VideoOpen(Width, Height: Integer): Pointer; cdecl; external GameGpuLibrary name 'sr_video_open';
+procedure VideoClose(Decoder: Pointer); cdecl; external GameGpuLibrary name 'sr_video_close';
+function VideoDecode(
+    Decoder, Data: Pointer;
+    Size: Integer;
+    Pixels: Pointer;
+    Pitch: Integer
+): LongBool; cdecl; external GameGpuLibrary name 'sr_video_decode';
 
 function TGameAVI.ReadWord32: Cardinal;
 begin
@@ -122,30 +138,51 @@ begin
   if Int64(Size) + 8 > Input.Size then
     raise EReadError.Create('Truncated AVI file');
   Scan(Int64(Size) + 8, False, -1, 0);
-  // Large AVI files may append RIFF AVIX segments, which contain more movi lists.
-  Scan(Input.Size, False, -1, 0);
+  // Only RIFF AVIX can continue the movie. Some mods leave nonzero padding after the last RIFF.
+  while Input.Position + 12 <= Input.Size do
+  begin
+    if ReadWord32 <> $46464952 then
+      Break;
+    Size := ReadWord32;
+    if ReadWord32 <> $58495641 then
+      Break;
+    if (Size < 4) or (Input.Position + Size - 4 > Input.Size) then
+      raise EReadError.Create('Truncated AVI segment');
+    Scan(Input.Position + Size - 4, False, -1, 0);
+  end;
   if (VideoStream < 0) or (Width <= 0) or (Height <= 0) or (FrameUsed = 0) then
     raise EReadError.Create('AVI has no usable video stream');
+  Decoder := VideoOpen(Width, Height);
+  if Decoder = nil then
+    raise EReadError.Create('Cannot create Xvid decoder');
+  // Keep the original compressed frame limit and allow Xvid's bit reader to look ahead.
+  SetLength(CompressedFrame, MaxFrameSize + BitstreamPadding);
 end;
 
 destructor TGameAVI.Destroy;
 begin
+  if Decoder <> nil then
+    VideoClose(Decoder);
   Input.Free;
   inherited Destroy;
 end;
 
-function TGameAVI.ReadFrame(Index: Integer; Dest: Pointer; Capacity: Integer): Integer;
+procedure TGameAVI.DecodeFrame(Index: Integer; Pixels: Pointer; Pitch: Integer);
+var
+  Size: Cardinal;
 begin
   if (Index < 0) or (Index >= FrameUsed) then
     raise EReadError.Create('AVI frame out of range');
-  if Frames[Index].Size > High(Integer) then
-    raise EReadError.Create('AVI frame too large');
-  Input.Position := Frames[Index].Offset;
-  Result := Frames[Index].Size;
-  if Result > Capacity then
+  Size := Frames[Index].Size;
+  if Size <= 1 then
+    Exit;
+  if Size > MaxFrameSize then
     raise EReadError.Create('AVI frame exceeds decode buffer');
-  if Result > 0 then
-    Input.ReadBuffer(Dest^, Result);
+  Input.Position := Frames[Index].Offset;
+  Input.ReadBuffer(CompressedFrame[0], Size);
+  FillChar(CompressedFrame[Size], BitstreamPadding, 0);
+  if not VideoDecode(Decoder, @CompressedFrame[0], Size, Pixels, Pitch) then
+    raise EReadError.Create('AVI decode');
 end;
 
 end.

@@ -6310,16 +6310,8 @@ begin
 end;
 
 procedure TfShip2.AdvanceScriptVideo(Timer: PCallbackTimerGI; UserData: PtrInt);
-var
-  Progress: Double;
-  Video: TxvidGI;
 begin
-  Progress := (GameTickCount - ScriptVideoStartedAt) / 30000;
-  if Progress > 1 then
-    Progress := 1;
-  Video := GetByName('Film') as TxvidGI;
-  Video.SetFramePosition(Round(749 * Progress));
-  if Progress >= 1 then
+  if (GetByName('Film') as TxvidGI).SetPlaybackTime(GameTickCount - ScriptVideoStartedAt) then
     StopScriptVideo;
 end;
 

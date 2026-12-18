@@ -106,7 +106,7 @@ if(WIN32
    OR ANDROID
    OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(sr_gpu SHARED)
-  target_link_options(sr_gpu PRIVATE -Wl,--no-undefined)
+  target_link_options(sr_gpu PRIVATE -Wl,--no-undefined -Wl,--gc-sections)
 else()
   add_library(sr_gpu STATIC)
 endif()
@@ -114,7 +114,32 @@ if(WIN32)
   set_target_properties(sr_gpu PROPERTIES PREFIX "")
 endif()
 add_subdirectory(okgf)
-target_link_libraries(sr_gpu PRIVATE sr_image)
+
+# Xvid shares initialization between the codec entry points. Build the portable C core without
+# plugins or assembly and let the linker discard the hidden encoder functions.
+if(NOT EXISTS "${XVID_SRC}/xvid.c")
+  message(FATAL_ERROR "Set XVID_SRC to the Xvid src directory or use tools/build.py")
+endif()
+file(GLOB XVID_SOURCES "${XVID_SRC}/*.c" "${XVID_SRC}/*/*.c")
+list(FILTER XVID_SOURCES EXCLUDE REGEX "/plugins/[^/]+$")
+
+add_library(sr_video OBJECT gpu/sr_video.c ${XVID_SOURCES})
+# Xvid declares its own bool, which conflicts with the C23 keyword.
+set_target_properties(
+  sr_video
+  PROPERTIES C_STANDARD 11
+             POSITION_INDEPENDENT_CODE YES
+             C_VISIBILITY_PRESET hidden)
+math(EXPR XVID_BITS "${CMAKE_SIZEOF_VOID_P} * 8")
+target_include_directories(sr_video PRIVATE "${XVID_SRC}")
+target_compile_definitions(sr_video PRIVATE ARCH_IS_GENERIC ARCH_IS_${XVID_BITS}BIT)
+target_compile_options(sr_video PRIVATE -Os -fno-strict-aliasing -ffunction-sections
+                                        -fdata-sections)
+if(NINTENDO_SWITCH)
+  target_compile_options(sr_video PRIVATE -include
+                                          "${RANGERS_SOURCE_ROOT}/platform/switch/xvid_config.h")
+endif()
+target_link_libraries(sr_gpu PRIVATE sr_image sr_video)
 
 if(RANGERS_MATRIX)
   if(NOT TARGET SDL2::SDL2)

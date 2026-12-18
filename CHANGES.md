@@ -84,8 +84,10 @@ original behavior that the port preserves for compatibility.
   SDL-only builds skip battles and count campaign requests as victories.
 - **Media codecs.** `source/audio/VorbisFile.pas` uses FPC's native ABI declarations.
   `TGraphBufGR.SaveJpeg` in `source/graphics/GR_GraphBuf.pas` uses FPC's image package.
-  `platform/GameAVI.pas` reads AVI chunks in Pascal and uses native Xvid decoding,
-  replacing Video for Windows.
+  `platform/GameAVI.pas` reads AVI video streams from `.vdo` files and calls the
+  Xvid decoder built into `sr_gpu`. Ship and station videos use the AVI frame
+  rate and frame count, so shorter clips finish promptly and longer clips play
+  past the original 30- and 138-second limits.
 
 ## Files, packages and saved state
 

@@ -18,6 +18,10 @@ from pathlib import Path, PureWindowsPath
 from targets import ROOT, BuildConfig
 
 DEPENDENCY_SOURCES = {
+    "xvid": (
+        "https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2",
+        "aeeaae952d4db395249839a3bd03841d6844843f5a4f84c271ff88f7aa1acff7",
+    ),
     "zlib": (
         "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
         "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
@@ -424,6 +428,7 @@ def package_licenses(config: BuildConfig) -> dict[str, Path]:
     root = config.root
     licenses = {
         "spacerangershd-fpc-fixes.txt": root / "licenses/spacerangershd-fpc-fixes.txt",
+        "Xvid.txt": dependency_source("xvid") / "LICENSE",
         "OKGF.txt": root / "native/okgf/LICENSE",
         "FPC.txt": root / "vendor/fpc/rtl/COPYING.FPC",
         "FPC-LGPL.txt": root / "vendor/fpc/rtl/COPYING.txt",
@@ -512,6 +517,7 @@ def build_native(
     compiler_changed = configure_native(work, directory, [
         *(["emcmake"] if wasm else []),
         "cmake", "-S", ROOT / "native", "-B", directory, f"-DCMAKE_BUILD_TYPE={configuration}",
+        f"-DXVID_SRC={dependency_source('xvid').as_posix()}/src",
         "-DRANGERS_MATRIX=" + ("ON" if config.matrix else "OFF"),
         *release_flags,
         *options,
@@ -550,6 +556,8 @@ def graphics_flags(config: BuildConfig, native: Path) -> list[str]:
     if config.target in ("linux", "android"):
         return [*flags, "-k-lsr_gpu"]
     flags.extend(f'-k"{library}"' for library in graphics_libraries(config, native))
+    if config.target in ("macos", "ios", "ios-simulator"):
+        flags.append("-k-dead_strip")
     if not config.matrix:
         return flags
     flags.append("-k-lc++")
