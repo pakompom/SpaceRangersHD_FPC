@@ -173,9 +173,6 @@ type
     function GetRelationLevelTextToShip(Ship: Pointer): WideString;
     function GetCivilInfoText: WideString;
     function HasHostileShipsInSystem: Boolean;
-    function SelectEquipmentOfferSpecialMicroModule(Item: TEquipment): Integer;
-    function SelectHullOfferSpecialMicroModule(Hull: THull): Integer;
-    function SelectWeaponOfferSpecialMicroModule(Weapon: TWeapon): Integer;
     procedure RefreshEquipmentShopInventory;
     function GenerateHullOffer(Ship: Pointer): THull;
     function GenerateWeaponOffer(Ship: Pointer): TWeapon;
@@ -190,6 +187,11 @@ type
     function GetGovernmentBackgroundGraph: WideString;
     function BuildNonCivilTreasureHintText: WideString;
     function BuildGovernmentGreeting: WideString;
+  private
+    procedure GenerateSatellites;
+    procedure InitializeResearchAndMarket;
+    procedure GenerateSurface;
+    function SelectOfferSpecialMicroModule(Item: TEquipment): Integer;
   end;
 
 var
@@ -334,32 +336,21 @@ procedure TPlanet.InitGenerated(Star: TStar; TotalPlanetCount, InhabitedCountOrS
 { Self is added to Star.Planets by the caller. }
 var
   OtherPlanet, PreviousPlanet: TPlanet;
-  Invention: TPlanetInvention;
-  Good: Byte;
-  Quantity, Count, I, Part, LeastOwnerPlanetCount, ExistingRing, ModuleIndex: Integer;
-  SavedRandomState: Cardinal;
+  Quantity, Count, I, Part, LeastOwnerPlanetCount, ExistingRing: Integer;
   EconomyRoll: Integer;
-  PreviousExtent, SatelliteRadius, MinOrbitRadius, MaxOrbitRadius: Double;
+  MinOrbitRadius, MaxOrbitRadius: Double;
   GovernmentCandidate: TPlanetGovernment;
   ItemOwner, OwnerLoop: TOwnerId;
   BlockName: WideString;
   Satellite: TSputnik;
   SatelliteCount: Integer;
-  SatelliteConfig: TBlockParEC;
   Item: TEquipment;
   ItemType: TItemType;
   Series: Integer;
   GovernmentRoll, RingKind: Byte;
   TemplateAvailable, AllowRing, IsSolar: Boolean;
   HullType: THullType;
-  Loot: TEquipmentWithActCode;
-  Module: TMicroModule;
-  Cistern: TCistern;
-  GoodsItem: TGoods;
-  Weight, Level: Integer;
   WeaponInfo: PWeaponInfo;
-  MinSizeFactor, MaxSizeFactor: Single;
-  MinLevel, MaxLevel, WeaponTechLevel: Integer;
   GeneratedWeapon: TWeapon;
 begin
   CurrentStar := Star;
@@ -836,86 +827,7 @@ begin
       Graphic.SetRotationTimerInterval(NextRandomIntRange(60, 100, RandomState));
       Graphic.SetSurfaceMapStep(NextRandomIntRange(0, 1, RandomState) * 2 - 1);
       Graphic.OrbitalVelocity := OrbitalVelocity;
-      SatelliteConfig := GameDataConfig.GetBlockByPath('SE.Sputnik');
-      if Graphic.RingKind = 0 then
-        MinOrbitRadius := Round(Radius * 1.3)
-      else
-        MinOrbitRadius := Round(Radius * 1.5);
-      MaxOrbitRadius := Radius * 2;
-      if Graphic.RingKind = 0 then
-        SatelliteCount := NextRandomIntRange(1, 4, RandomState)
-      else if Graphic.RingKind < 20 then
-        SatelliteCount := NextRandomIntRange(0, 4, RandomState)
-      else
-        SatelliteCount := 0;
-      if Star.Planets.Count > 0 then
-      begin
-        PreviousPlanet := Star.Planets[Star.Planets.Count - 1];
-        if PreviousPlanet.Satellites.Count > 0 then
-        begin
-          if Graphic.RingKind > 0 then
-            SatelliteCount := 0
-          else if OwnerId = oiUninhabited then
-            SatelliteCount := 0
-          else
-            SatelliteCount := Min(SatelliteCount, 1);
-        end;
-      end;
-      PreviousExtent := 0;
-      if SatelliteCount > 0 then
-        for I := 0 to SatelliteCount - 1 do
-        begin
-          if SatelliteCount = 1 then
-            SatelliteRadius := MinOrbitRadius
-          else
-            SatelliteRadius := Round(RemapClamped(I, 0, 3, MinOrbitRadius, MaxOrbitRadius));
-          if (I <= 0) or (SatelliteRadius >= PreviousExtent) then
-          begin
-            Satellite := TSputnik.Create;
-            Satellites.Add(Satellite);
-            RetainSpaceObject(
-                TObjectSE(Satellite.Graphic),
-                TSputnikSE.Create(
-                    'Sputnik.' + SatelliteConfig.GetBlockNameByIndex(NextRandomIntRange(0, SatelliteConfig.GetBlockCount - 1, RandomState)),
-                    Classes.Point(0, 0)
-                )
-            );
-            Satellite.Graphic.DepthOrder := I;
-            Satellite.Graphic.OrbitCenter := GetPosition;
-            if SatelliteCount = 1 then
-              Satellite.Graphic.OrbitRadius := MinOrbitRadius
-            else
-              Satellite.Graphic.OrbitRadius := Round(RemapClamped(I, 0, 3, MinOrbitRadius, MaxOrbitRadius));
-            Satellite.Graphic.OrbitAngle := NextRandomIntRange(0, 360, RandomState);
-            Satellite.Graphic.OrbitAngleStep := 1 + NextRandomUnitFloat(RandomState);
-            Satellite.Graphic.OrbitTimerInterval := NextRandomIntRange(28, 35, RandomState);
-            Satellite.Graphic.OrbitInclination := NextRandomIntRange(50, 120, RandomState);
-            Satellite.Graphic.OrbitRotation := NextRandomIntRange(200, 350, RandomState);
-            Satellite.Graphic.MinDisplayRadius :=
-                Round(
-                    RemapClamped(
-                        NextRandomUnitFloat(RandomState) / SatelliteCount,
-                        0,
-                        1,
-                        GeneratedSatelliteBaseRadius,
-                        GeneratedSatelliteBaseRadius * 2
-                    )
-                );
-            Satellite.Graphic.MaxDisplayRadius :=
-                Round(
-                    RemapClamped(
-                        NextRandomUnitFloat(RandomState) / 1,
-                        0,
-                        1,
-                        Satellite.Graphic.MinDisplayRadius * 1.3,
-                        Min(MaximumSatelliteTemplateRadius, Satellite.Graphic.MinDisplayRadius * 2)
-                    )
-                );
-            PreviousExtent := Satellite.Graphic.OrbitRadius + Satellite.Graphic.MaxDisplayRadius div 2;
-            Satellite.Graphic.RotationTimerInterval := 25;
-            Satellite.Graphic.SurfaceMapStep := ((I mod 2) * 2 - 1) * 2;
-          end;
-        end;
+      GenerateSatellites;
     end;
     Government := TPlanetGovernment(NextRandomIntRange(0, 4, RandomState));
     GovernmentRoll := NextRandomIntRange(0, 100, RandomState);
@@ -941,27 +853,7 @@ begin
       Economy := peIndustrial;
     Population := CalculateBasePopulation;
   end;
-  for Invention := Low(TPlanetInvention) to High(TPlanetInvention) do
-    InventionLevels[Invention] := PlanetInventionInfo[Invention].InitialLevel;
-  CurrentInvention := piHull;
-  CurrentInventionPoints := 0;
-  ResearchLevelPercent := 30;
-  BoostInventionLevels(aConst.PlanetRaceMarket[RaceId].InitialInventionBoostCount);
-  ResearchLevelPercent := NextRandomIntRange(20, 40, RandomState);
-  ResearchLevelStep := NextRandomIntRange(5, 10, RandomState);
-  for Good := Low(TGoodsIndex) to High(TGoodsIndex) do
-  begin
-    Goods[Good].Count := NextRandomIntRange(GoodsMarket[Good].BaseStock div 2, GoodsMarket[Good].BaseStock, RandomState);
-    Goods[Good].PriceState := GoodsMarket[Good].AveragePrice;
-    Goods[Good].PurchasePrice := Round(Goods[Good].PriceState);
-    Goods[Good].BaseSalePrice := Round(Goods[Good].PriceState * 0.98 - 1);
-    GoodsScarcityTicks[Good] := 0;
-    GoodsSurplusTicks[Good] := 0;
-  end;
-  TextQuestId := -1;
-  Money := Round(RemapClamped(Radius, 60, 100, 10000, 100000));
-  HomeRangerCount := 0;
-  HomeTransportCount := 0;
+  InitializeResearchAndMarket;
   if OwnerId <> oiUninhabited then
     for ItemType := t_Hull to WeaponCategoryItemType do
       case ItemType of
@@ -1109,6 +1001,31 @@ begin
             EquipmentShop.Add(GeneratedWeapon);
           end;
       end;
+  GenerateSurface;
+  HasPlayerLanded := False;
+  UpdateOwnerFlags;
+  for I := 0 to aGalaxy.Galaxy.CustomRules.ExtraInventions do
+  begin
+    CurrentInventionPoints := 101;
+    AdvanceInventionProgress;
+  end;
+end;
+
+procedure TPlanet.GenerateSurface;
+var
+  Quantity, Count, I, Part, ModuleIndex: Integer;
+  SavedRandomState: Cardinal;
+  Item: TEquipment;
+  ItemType: TItemType;
+  Loot: TEquipmentWithActCode;
+  Module: TMicroModule;
+  Cistern: TCistern;
+  GoodsItem: TGoods;
+  Weight, Level: Integer;
+  WeaponInfo: PWeaponInfo;
+  MinSizeFactor, MaxSizeFactor: Single;
+  MinLevel, MaxLevel, WeaponTechLevel: Integer;
+begin
   WaterTiles := Round(Graphic.SpaceConfigValues[0]);
   WaterExplored := 0;
   LandTiles := Round(Graphic.SpaceConfigValues[1]);
@@ -1228,13 +1145,6 @@ begin
     end;
     NormalizeSurfaceLootEntries;
   end;
-  HasPlayerLanded := False;
-  UpdateOwnerFlags;
-  for I := 0 to aGalaxy.Galaxy.CustomRules.ExtraInventions do
-  begin
-    CurrentInventionPoints := 101;
-    AdvanceInventionProgress;
-  end;
 end;
 
 procedure TPlanet.InitDominatorSpawnProxy(Star: TStar);
@@ -1252,30 +1162,9 @@ procedure TPlanet.InitGeneratedUninhabited(Star: TStar);
   final entry before any empty-list check. Self is registered by the caller. }
 var
   PreviousPlanet: TPlanet;
-  Invention: TPlanetInvention;
-  Good: Byte;
-  Quantity, Count, I, Part, ExistingRing, ModuleIndex: Integer;
-  SavedRandomState: Cardinal;
-  PreviousExtent, SatelliteRadius, MinOrbitRadius, MaxOrbitRadius: Double;
-  ItemOwner: TOwnerId;
-  Satellite: TSputnik;
-  SatelliteCount: Integer;
-  SatelliteConfig: TBlockParEC;
-  Item: TEquipment;
-  ItemType: TItemType;
-  Series: Integer;
+  Quantity, Count, I, ExistingRing: Integer;
   AllowRing: Boolean;
-  HullType: THullType;
-  Loot: TEquipmentWithActCode;
-  Module: TMicroModule;
-  Cistern: TCistern;
-  GoodsItem: TGoods;
   Ranger: TRanger;
-  Weight, Level: Integer;
-  WeaponInfo: PWeaponInfo;
-  MinSizeFactor, MaxSizeFactor: Single;
-  MinLevel, MaxLevel, WeaponTechLevel: Integer;
-  GeneratedWeapon: TWeapon;
 begin
   CurrentStar := Star;
   OwnerId := oiUninhabited;
@@ -1319,6 +1208,29 @@ begin
   Graphic.SetRotationTimerInterval(NextRandomIntRange(60, 100, RandomState));
   Graphic.SetSurfaceMapStep(NextRandomIntRange(0, 1, RandomState) * 2 - 1);
   Graphic.OrbitalVelocity := OrbitalVelocity;
+  GenerateSatellites;
+  Government := pgAnarchy;
+  Economy := peMixed;
+  Population := CalculateBasePopulation;
+  InitializeResearchAndMarket;
+  GenerateSurface;
+  for I := 0 to aGalaxy.Galaxy.Rangers.Count - 1 do
+  begin
+    Ranger := aGalaxy.Galaxy.Rangers[I];
+    RangerRelations.Add(Pointer(OwnerRelations[RaceToOwner(RaceId), RaceToOwner(Ranger.PilotRace)]));
+  end;
+  HasPlayerLanded := False;
+  UpdateOwnerFlags;
+end;
+
+procedure TPlanet.GenerateSatellites;
+var
+  PreviousPlanet: TPlanet;
+  SatelliteConfig: TBlockParEC;
+  Satellite: TSputnik;
+  I, SatelliteCount: Integer;
+  PreviousExtent, SatelliteRadius, MinOrbitRadius, MaxOrbitRadius: Double;
+begin
   SatelliteConfig := GameDataConfig.GetBlockByPath('SE.Sputnik');
   if Graphic.RingKind = 0 then
     MinOrbitRadius := Round(Radius * 1.3)
@@ -1331,11 +1243,16 @@ begin
     SatelliteCount := NextRandomIntRange(0, 4, RandomState)
   else
     SatelliteCount := 0;
-  if Star.Planets.Count > 0 then
+  if CurrentStar.Planets.Count > 0 then
   begin
-    PreviousPlanet := Star.Planets[Star.Planets.Count - 1];
+    PreviousPlanet := CurrentStar.Planets[CurrentStar.Planets.Count - 1];
     if PreviousPlanet.Satellites.Count > 0 then
-      SatelliteCount := 0;
+    begin
+      if (Graphic.RingKind > 0) or (OwnerId = oiUninhabited) then
+        SatelliteCount := 0
+      else
+        SatelliteCount := Min(SatelliteCount, 1);
+    end;
   end;
   PreviousExtent := 0;
   if SatelliteCount > 0 then
@@ -1358,10 +1275,7 @@ begin
         );
         Satellite.Graphic.DepthOrder := I;
         Satellite.Graphic.OrbitCenter := GetPosition;
-        if SatelliteCount = 1 then
-          Satellite.Graphic.OrbitRadius := MinOrbitRadius
-        else
-          Satellite.Graphic.OrbitRadius := Round(RemapClamped(I, 0, 3, MinOrbitRadius, MaxOrbitRadius));
+        Satellite.Graphic.OrbitRadius := SatelliteRadius;
         Satellite.Graphic.OrbitAngle := NextRandomIntRange(0, 360, RandomState);
         Satellite.Graphic.OrbitAngleStep := 1 + NextRandomUnitFloat(RandomState);
         Satellite.Graphic.OrbitTimerInterval := NextRandomIntRange(28, 35, RandomState);
@@ -1392,9 +1306,13 @@ begin
         Satellite.Graphic.SurfaceMapStep := ((I mod 2) * 2 - 1) * 2;
       end;
     end;
-  Government := pgAnarchy;
-  Economy := peMixed;
-  Population := CalculateBasePopulation;
+end;
+
+procedure TPlanet.InitializeResearchAndMarket;
+var
+  Invention: TPlanetInvention;
+  Good: Byte;
+begin
   for Invention := Low(TPlanetInvention) to High(TPlanetInvention) do
     InventionLevels[Invention] := PlanetInventionInfo[Invention].InitialLevel;
   CurrentInvention := piHull;
@@ -1416,280 +1334,6 @@ begin
   Money := Round(RemapClamped(Radius, 60, 100, 10000, 100000));
   HomeRangerCount := 0;
   HomeTransportCount := 0;
-  // Kept even though OwnerId was assigned 6 above: the original emits this stock-generation branch.
-  if OwnerId <> oiUninhabited then
-    for ItemType := t_Hull to WeaponCategoryItemType do
-      case ItemType of
-        t_Hull:
-          for I := 1 to NextRandomIntRange(1, 5, RandomState) do
-          begin
-            Item := THull.Create;
-            EquipmentShop.Add(Item);
-            HullType := THullType(NextRandomIntRange(Ord(htRanger), Ord(htDiplomat), RandomState));
-            ItemOwner := RaceToOwner(RaceId);
-            Series := aGalaxy.Galaxy.SelectHullSeries(ItemOwner, HullType, 1, 100);
-            (Item as THull)
-                .Init(
-                    NextRandomIntRange(
-                        Round(HullBaseSize * EquipmentSizeFactors[5]),
-                        Round(HullBaseSize * EquipmentSizeFactors[4]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piHull], RandomState),
-                    ItemOwner,
-                    HullType,
-                    Series,
-                    False);
-          end;
-        t_FuelTanks:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TFuelTanks.Create;
-            EquipmentShop.Add(Item);
-            (Item as TFuelTanks)
-                .Init(
-                    NextRandomIntRange(
-                        Round(FuelTanksBaseSize * EquipmentSizeFactors[5]),
-                        Round(FuelTanksBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piFuelTanks], RandomState),
-                    OwnerId);
-          end;
-        t_Engine:
-          for I := 1 to NextRandomIntRange(1, 3, RandomState) do
-          begin
-            Item := TEngine.Create;
-            EquipmentShop.Add(Item);
-            (Item as TEngine)
-                .Init(
-                    NextRandomIntRange(
-                        Round(EngineBaseSize * EquipmentSizeFactors[5]),
-                        Round(EngineBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piEngine], RandomState),
-                    OwnerId);
-          end;
-        t_Radar:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TRadar.Create;
-            EquipmentShop.Add(Item);
-            (Item as TRadar)
-                .Init(
-                    NextRandomIntRange(
-                        Round(RadarBaseSize * EquipmentSizeFactors[5]),
-                        Round(RadarBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piRadar], RandomState),
-                    OwnerId);
-          end;
-        t_Scaner:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TScaner.Create;
-            EquipmentShop.Add(Item);
-            (Item as TScaner)
-                .Init(
-                    NextRandomIntRange(
-                        Round(ScannerBaseSize * EquipmentSizeFactors[5]),
-                        Round(ScannerBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piScanner], RandomState),
-                    OwnerId);
-          end;
-        t_RepairRobot:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TRepairRobot.Create;
-            EquipmentShop.Add(Item);
-            (Item as TRepairRobot)
-                .Init(
-                    NextRandomIntRange(
-                        Round(RepairRobotBaseSize * EquipmentSizeFactors[5]),
-                        Round(RepairRobotBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piRepairRobot], RandomState),
-                    OwnerId);
-          end;
-        t_CargoHook:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TCargoHook.Create;
-            EquipmentShop.Add(Item);
-            (Item as TCargoHook)
-                .Init(
-                    NextRandomIntRange(
-                        Round(CargoHookBaseSize * EquipmentSizeFactors[5]),
-                        Round(CargoHookBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piCargoHook], RandomState),
-                    OwnerId);
-          end;
-        t_DefGenerator:
-          for I := 1 to NextRandomIntRange(1, 2, RandomState) do
-          begin
-            Item := TDefGenerator.Create;
-            EquipmentShop.Add(Item);
-            (Item as TDefGenerator)
-                .Init(
-                    NextRandomIntRange(
-                        Round(DefGeneratorBaseSize * EquipmentSizeFactors[5]),
-                        Round(DefGeneratorBaseSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piMainTech], RandomState),
-                    OwnerId);
-          end;
-        WeaponCategoryItemType:
-          for I := 1 to NextRandomIntRange(2, InventionLevels[piMainTech] + 2, RandomState) do
-          begin
-            WeaponInfo := aGalaxy.Galaxy.SelectWeaponInfo(RandomIntRange(1, 100000), [waFree], InventionLevels[piMainTech], 1);
-            GeneratedWeapon :=
-                CreateGeneratedWeapon(
-                    WeaponInfo,
-                    NextRandomIntRange(
-                        Round(WeaponInfo.AverageSize * EquipmentSizeFactors[5]),
-                        Round(WeaponInfo.AverageSize * EquipmentSizeFactors[1]),
-                        RandomState
-                    ),
-                    NextRandomIntRange(1, InventionLevels[piMainTech], RandomState),
-                    OwnerId
-                );
-            EquipmentShop.Add(GeneratedWeapon);
-          end;
-      end;
-  WaterTiles := Round(Graphic.SpaceConfigValues[0]);
-  WaterExplored := 0;
-  LandTiles := Round(Graphic.SpaceConfigValues[1]);
-  LandExplored := 0;
-  HillTiles := Round(Graphic.SpaceConfigValues[2]);
-  HillExplored := 0;
-  ProbeOrbitCount := Round(RemapClamped(Radius, 60, 100, 1, 3));
-  if SeededRandomUnitFloat(RandomState) < 0.5 then
-    Inc(ProbeOrbitCount);
-  if SeededRandomUnitFloat(RandomState) < 0.8 then
-    Inc(ProbeOrbitCount);
-  if (OwnerId = oiUninhabited) and (GetUnexploredSurfaceTileCount > 50) then
-  begin
-    for I := 1 to NextRandomIntRange(1, Round(RemapClamped(Radius, 60, 100, 1, 3)), RandomState) do
-    begin
-      if SeededRandomUnitFloat(RandomState) < 0.8 then
-        Continue;
-      if (I > 1) and (SeededRandomUnitFloat(RandomState) < 0.8) then
-        Continue;
-      Loot := CreateRandomLootItem(ilpTreasure, RaceToOwner(RaceId), 767 + NextRandomIntRange(1, 3000, RandomState));
-      if Loot is TArtefactTranclucator then
-        TTranclucator(TArtefactTranclucator(Loot).Ship).OwnerShip := nil;
-      AddSurfaceLootEntry(Loot);
-    end;
-    for I := 1 to NextRandomIntRange(1, Round(RemapClamped(Radius, 60, 100, 1, 3)), RandomState) do
-    begin
-      if SeededRandomUnitFloat(RandomState) < 0.8 then
-        Continue;
-      if (I > 1) and (SeededRandomUnitFloat(RandomState) < 0.8) then
-        Continue;
-      ModuleIndex := aGalaxy.Galaxy.SelectMicroModule(NextRandomIntRange(0, 50, RandomState), 100, RandomState, nil);
-      Module := TMicroModule.Create;
-      Module.Init(ModuleIndex);
-      AddSurfaceLootEntry(Module);
-    end;
-    for I := 1 to Round(RemapClamped(Radius, 60, 100, 2, 4)) do
-    begin
-      if (I > 1) and (SeededRandomUnitFloat(RandomState) < 0.4) then
-        Continue;
-      Cistern := TCistern.Create;
-      Count := NextRandomIntRange(5, 20, RandomState);
-      if SeededRandomUnitFloat(RandomState) < 0.2 then
-      begin
-        Count := RoundAndTruncateToFives(Count * 2);
-        if SeededRandomUnitFloat(RandomState) < 0.1 then
-          Count := RoundAndTruncateToFives(Count * 2);
-      end;
-      Cistern.Init(NextRandomIntRange(0, Count, RandomState), Count, RaceToOwner(RaceId));
-      AddSurfaceLootEntry(Cistern);
-    end;
-    MinLevel := 1;
-    MaxLevel := 5;
-    WeaponTechLevel := NextRandomIntRange(1, NextRandomIntRange(2, 4, RandomState), RandomState);
-    MinSizeFactor := EquipmentSizeFactors[5];
-    MaxSizeFactor := EquipmentSizeFactors[1];
-    for I := 1 to Round(RemapClamped(Radius, 60, 100, 2, 3)) do
-    begin
-      if (I > 1) and (SeededRandomUnitFloat(RandomState) < 0.75) then
-        Continue;
-      Count := 0;
-      Item := nil;
-      while True do
-      begin
-        Inc(Count);
-        if NextRandomIntRange(1, 130, RandomState) > 70 then
-        begin
-          WeaponInfo := aGalaxy.Galaxy.SelectWeaponInfo(RandomState, [waFree], Min(WeaponTechLevel + 2, 8), Max(1, WeaponTechLevel - 1));
-          Weight :=
-              NextRandomIntRange(Round(WeaponInfo.AverageSize * MinSizeFactor), Round(WeaponInfo.AverageSize * MaxSizeFactor), RandomState);
-          Level := NextRandomIntRange(MinLevel, MaxLevel, RandomState);
-          Item := CreateGeneratedWeapon(WeaponInfo, Weight, Level, oiUninhabited);
-        end
-        else
-        begin
-          ItemType := TItemType(PickRandomItemType(UtilityEquipmentTypes));
-          Weight :=
-              NextRandomIntRange(
-                  Round(GetAverageItemSize(ItemType) * MinSizeFactor),
-                  Round(GetAverageItemSize(ItemType) * MaxSizeFactor),
-                  RandomState
-              );
-          Level := NextRandomIntRange(MinLevel, MaxLevel, RandomState);
-          Item := CreateGeneratedEquipment(ItemType, Weight, Level, oiUninhabited);
-        end;
-        if (Item.Cost < 5000) or ((Item.Cost < 5000 * 1.5) and (Count > 2)) or ((Item.Cost < 10000) and (Count > 3)) or (Count > 4) then
-          Break;
-        Item.Free;
-      end;
-      Item.ConditionPercent := SeededRandomFloatRange(Item.Id, 10, 100);
-      AddSurfaceLootEntry(Item);
-    end;
-    for I := 1 to Round(RemapClamped(Radius, 60, 100, 2, 5)) do
-    begin
-      if (I > 2) and (SeededRandomUnitFloat(RandomState) < 0.4) then
-        Continue;
-      ItemType := TItemType(NextRandomIntRange(0, 7, RandomState));
-      Count :=
-          NextRandomIntRange(
-              Max(1, GoodsMarket[Ord(ItemType)].BaseStock div 20),
-              Round(RemapClamped(Radius, 60, 100, GoodsMarket[Ord(ItemType)].BaseStock div 15, GoodsMarket[Ord(ItemType)].BaseStock div 7)),
-              RandomState
-          );
-      SavedRandomState := RandomState;
-      if Count < 10 then
-        Part := NextRandomIntRange(1, 2, RandomState)
-      else
-        Part := NextRandomIntRange(1, 4, RandomState);
-      for Part := 1 to Part do
-      begin
-        GoodsItem := TGoods.Create;
-        Quantity := Count div SeededRandomIntRange(1, 5, RandomState * Part * Byte(ItemType)) + 1;
-        RandomState := SavedRandomState;
-        GoodsItem.Init(ItemType, Quantity);
-        GoodsItem.Cost := GoodsItem.Cost div SeededRandomIntRange(2, 5, RandomState * Part * Byte(ItemType) * 3);
-        AddSurfaceLootEntry(GoodsItem);
-      end;
-    end;
-    NormalizeSurfaceLootEntries;
-  end;
-  for I := 0 to aGalaxy.Galaxy.Rangers.Count - 1 do
-  begin
-    Ranger := aGalaxy.Galaxy.Rangers[I];
-    RangerRelations.Add(Pointer(OwnerRelations[RaceToOwner(RaceId), RaceToOwner(Ranger.PilotRace)]));
-  end;
-  HasPlayerLanded := False;
-  UpdateOwnerFlags;
 end;
 
 procedure TPlanet.SaveToBuffer(Buffer: TBufEC);
@@ -4903,8 +4547,7 @@ begin
     GetPlayer.AchievementStats.CheckHaterAchievement;
   if GetPlayer = Ranger then
   begin
-    if RandomIntRange(0, 100) = 0 then
-      SysUtils.Sleep(1);
+    RandomIntRange(0, 100); // Preserve the original delay roll.
     if (Byte(RangerRelations[Index]) <> Relation) and not GR_Main.CCInterface.GetTamperDetected then
       GR_Main.CCInterface.SetTamperDetected(True);
   end;
@@ -5056,9 +4699,9 @@ begin
   Result := False;
 end;
 
-function TPlanet.SelectEquipmentOfferSpecialMicroModule(Item: TEquipment): Integer;
+function TPlanet.SelectOfferSpecialMicroModule(Item: TEquipment): Integer;
 var
-  Selected, Count, Ceiling, Minimum, Maximum, i, Candidate: Integer;
+  I, Count, Ceiling, MaxPriority: Integer;
   Template: PMicroModuleTemplate;
 begin
   Result := -1;
@@ -5066,156 +4709,27 @@ begin
     if NextRandomIntRange(1, 100, RandomState) > aGalaxy.Galaxy.GetMicroModuleOfferRollThresholdPercent then
       Exit;
   Ceiling := System.Round(InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
+  MaxPriority := 0;
   Count := 0;
-  Template := @aConst.MicroModuleTemplates[0];
-  for i := 0 to aConst.MicroModuleTemplateCount - 1 do
+  for I := 0 to MicroModuleTemplateCount - 1 do
   begin
-    if Template.SpecialOnly
-        and ((not IsMainPiratePlanet) or ([rstPirateBase, rstDominion] * Template.OfferStationTypes <> []))
-        and (IsMainPiratePlanet or Template.OnPlanets)
-        and IsBonusCompatibleWithEquipment(i, Item)
-        and (Template.Priority <= Ceiling) then
+    Template := @MicroModuleTemplates[I];
+    if not Template.SpecialOnly then
+      Continue;
+    if IsMainPiratePlanet then
     begin
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      aConst.MicroModuleCandidateIndices[Count] := i;
-      Inc(Count);
-    end;
-    Inc(Template);
+      if ([rstPirateBase, rstDominion] * Template.OfferStationTypes) = [] then
+        Continue;
+    end
+    else if not Template.OnPlanets then
+      Continue;
+    if not IsBonusCompatibleWithItem(I, Item) or (Template.Priority > Ceiling) then
+      Continue;
+    MaxPriority := Max(MaxPriority, Template.Priority);
+    MicroModuleCandidateIndices[Count] := I;
+    Inc(Count);
   end;
-  Selected := -1;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for i := 0 to 10 do
-    begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if aConst.MicroModuleTemplates[aConst.MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Selected := aConst.MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
-  end;
-  Result := Selected;
-end;
-
-function TPlanet.SelectHullOfferSpecialMicroModule(Hull: THull): Integer;
-var
-  Selected, Count, Ceiling, Minimum, Maximum, i, Candidate: Integer;
-  Template: PMicroModuleTemplate;
-begin
-  Result := -1;
-  if not IsMainPiratePlanet then
-    if NextRandomIntRange(1, 100, RandomState) > aGalaxy.Galaxy.GetMicroModuleOfferRollThresholdPercent then
-      Exit;
-  Ceiling := System.Round(InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
-  Count := 0;
-  Template := @aConst.MicroModuleTemplates[0];
-  for i := 0 to aConst.MicroModuleTemplateCount - 1 do
-  begin
-    if Template.SpecialOnly
-        and ((not IsMainPiratePlanet) or ([rstPirateBase, rstDominion] * Template.OfferStationTypes <> []))
-        and (IsMainPiratePlanet or Template.OnPlanets)
-        and IsBonusCompatibleWithHull(i, Hull)
-        and (Template.Priority <= Ceiling) then
-    begin
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      aConst.MicroModuleCandidateIndices[Count] := i;
-      Inc(Count);
-    end;
-    Inc(Template);
-  end;
-  Selected := -1;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for i := 0 to 10 do
-    begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if aConst.MicroModuleTemplates[aConst.MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Selected := aConst.MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
-  end;
-  Result := Selected;
-end;
-
-function TPlanet.SelectWeaponOfferSpecialMicroModule(Weapon: TWeapon): Integer;
-var
-  Selected, Count, Ceiling, Minimum, Maximum, i, Candidate: Integer;
-  Template: PMicroModuleTemplate;
-begin
-  Result := -1;
-  if not IsMainPiratePlanet then
-    if NextRandomIntRange(1, 100, RandomState) > aGalaxy.Galaxy.GetMicroModuleOfferRollThresholdPercent then
-      Exit;
-  Ceiling := System.Round(InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
-  Count := 0;
-  Template := @aConst.MicroModuleTemplates[0];
-  for i := 0 to aConst.MicroModuleTemplateCount - 1 do
-  begin
-    if Template.SpecialOnly
-        and ((not IsMainPiratePlanet) or ([rstPirateBase, rstDominion] * Template.OfferStationTypes <> []))
-        and (IsMainPiratePlanet or Template.OnPlanets)
-        and IsBonusCompatibleWithWeapon(i, Weapon)
-        and (Template.Priority <= Ceiling) then
-    begin
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      aConst.MicroModuleCandidateIndices[Count] := i;
-      Inc(Count);
-    end;
-    Inc(Template);
-  end;
-  Selected := -1;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for i := 0 to 10 do
-    begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if aConst.MicroModuleTemplates[aConst.MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Selected := aConst.MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
-  end;
-  Result := Selected;
+  Result := DrawShopMicroModule(Count, MaxPriority, RandomState);
 end;
 
 // Preserve the original shop-selection bug without an out-of-bounds read.
@@ -5394,11 +4908,11 @@ begin
   Result.OwnerId := Owner;
   Result.PirateBuilt := OwnerId = oiPirate;
   if Target.CanGenerateSpecialHullModule then
-    ModuleIndex := SelectHullOfferSpecialMicroModule(Result);
+    ModuleIndex := SelectOfferSpecialMicroModule(Result);
   if ModuleIndex < 0 then
   begin
     if Target.CanGenerateSpecialHullModule then
-      ModuleIndex := SelectHullOfferSpecialMicroModule(Result);
+      ModuleIndex := SelectOfferSpecialMicroModule(Result);
     Series := aGalaxy.Galaxy.SelectHullSeries(Owner, HullType, 1, 100);
   end;
   if Flagship then
@@ -5447,10 +4961,6 @@ begin
     Available := Available + [aConst.OwnerWeaponAvailability[OwnerId]];
   Info := aGalaxy.Galaxy.SelectWeaponInfo(RandomState, Available, InventionLevels[piMainTech], 1);
   AdvanceRandomSeed(RandomState);
-  // The native comparison has no rejecting branch, but both counts are called.
-  if not (Target.TypeId in [stRanger, stPirate]) and (Info.ShotType in [wstTorpedo..wstRocket]) then
-    if Target.CountDirectFireWeapons > Target.CountMissileWeapons then
-      ;
   MinSize := System.Round(Info.AverageSize * aConst.EquipmentSizeFactors[5]);
   MaxSize := System.Round(Info.AverageSize * aConst.EquipmentSizeFactors[1]);
   if (Target is TWarrior) and ((Target as TWarrior).WarriorType = wtFlagship) then
@@ -5480,7 +4990,7 @@ begin
   end
   else if Target.CanGenerateMicroModuleForLoadout then
   begin
-    ModuleIndex := SelectWeaponOfferSpecialMicroModule(Result);
+    ModuleIndex := SelectOfferSpecialMicroModule(Result);
     if ModuleIndex >= 0 then
       ApplySpecialMicroModule(ModuleIndex, Result);
   end;
@@ -5524,7 +5034,7 @@ begin
         );
     if Target.CanGenerateMicroModuleForLoadout then
     begin
-      Special := SelectEquipmentOfferSpecialMicroModule(Result);
+      Special := SelectOfferSpecialMicroModule(Result);
       if Special >= 0 then
         ApplySpecialMicroModule(Special, Result);
     end;

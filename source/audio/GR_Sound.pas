@@ -87,8 +87,6 @@ type
     FirstBuffer: TSoundBuffer;
     LastBuffer: TSoundBuffer;
     DirectSound: IDirectSound;
-    PrimaryBuffer: IDirectSoundBuffer;
-    WaveFormat: TSoundWaveFormat;
     Lock: TCriticalSection;
     LastFadeTick: Cardinal;
     constructor Create;
@@ -107,10 +105,6 @@ type
     procedure SignalStop;
   end;
 
-function SoundErrorText(Code: Integer): AnsiString;
-
-function EnumerateSoundDevice(Guid: Pointer; Description: PAnsiChar; Module: PAnsiChar; Context: Pointer): LongBool; stdcall;
-
 implementation
 
 uses
@@ -122,7 +116,7 @@ uses
   GameDiagnostics,
   EC_Cache,
   EC_CacheSound,
-  EC_Str,
+  GameAudio,
   EC_Mem,
   Math;
 
@@ -135,31 +129,10 @@ begin
   Result := '';
   case Code of
     DS_OK: Result := 'DS_OK';
-    DS_NO_VIRTUALIZATION: Result := 'DS_NO_VIRTUALIZATION';
-    DS_INCOMPLETE: Result := 'DS_INCOMPLETE';
-    DSERR_ALLOCATED: Result := 'DSERR_ALLOCATED';
-    DSERR_CONTROLUNAVAIL: Result := 'DSERR_CONTROLUNAVAIL';
     DSERR_INVALIDPARAM: Result := 'DSERR_INVALIDPARAM';
-    DSERR_INVALIDCALL: Result := 'DSERR_INVALIDCALL';
     DSERR_GENERIC: Result := 'DSERR_GENERIC';
-    DSERR_PRIOLEVELNEEDED: Result := 'DSERR_PRIOLEVELNEEDED';
-    DSERR_OUTOFMEMORY: Result := 'DSERR_OUTOFMEMORY';
     DSERR_BADFORMAT: Result := 'DSERR_BADFORMAT';
     DSERR_UNSUPPORTED: Result := 'DSERR_UNSUPPORTED';
-    DSERR_NODRIVER: Result := 'DSERR_NODRIVER';
-    DSERR_ALREADYINITIALIZED: Result := 'DSERR_ALREADYINITIALIZED';
-    DSERR_NOAGGREGATION: Result := 'DSERR_NOAGGREGATION';
-    DSERR_BUFFERLOST: Result := 'DSERR_BUFFERLOST';
-    DSERR_OTHERAPPHASPRIO: Result := 'DSERR_OTHERAPPHASPRIO';
-    DSERR_UNINITIALIZED: Result := 'DSERR_UNINITIALIZED';
-    DSERR_NOINTERFACE: Result := 'DSERR_NOINTERFACE';
-    DSERR_ACCESSDENIED: Result := 'DSERR_ACCESSDENIED';
-    DSERR_BUFFERTOOSMALL: Result := 'DSERR_BUFFERTOOSMALL';
-    DSERR_DS8_REQUIRED: Result := 'DSERR_DS8_REQUIRED';
-    DSERR_SENDLOOP: Result := 'DSERR_SENDLOOP';
-    DSERR_BADSENDBUFFERGUID: Result := 'DSERR_BADSENDBUFFERGUID';
-    DSERR_OBJECTNOTFOUND: Result := 'DSERR_OBJECTNOTFOUND';
-    DSERR_FXUNAVAILABLE: Result := 'DSERR_FXUNAVAILABLE';
   else
     Result := 'unknown audio status $' + IntToHex(Cardinal(Code), 8);
   end;
@@ -167,7 +140,7 @@ end;
 
 procedure CheckSoundStatus(Status: Integer; const Operation: UnicodeString);
 begin
-  if (Status <> DS_OK) and (Status <> DS_INCOMPLETE) then
+  if Status <> DS_OK then
     raise EGameDiagnosticException.Create(
         'Audio ' + Operation + ': ' + SoundErrorText(Status) + ' (status=$' + IntToHex(Cardinal(Status), 8) + ')');
 end;
@@ -352,24 +325,13 @@ end;
 procedure TSoundBuffer.Init(ByteCount: Integer; Format: PSoundWaveFormat);
 var
   Status: Integer;
-  Desc: TDSBufferDesc;
 begin
   SoundManager.Lock.Enter;
   try
     Clear;
     BufferBytes := ByteCount;
-    System.Move(Pointer(Format)^, Pointer(@WaveFormat)^, SizeOf(WaveFormat));
-    FillChar(Desc, SizeOf(Desc), 0);
-    Desc.Size := SizeOf(Desc);
-    Desc.Flags := DSBCAPS_STATIC or DSBCAPS_LOCSOFTWARE or DSBCAPS_CTRLPAN or DSBCAPS_CTRLVOLUME;
-    Desc.BufferBytes := ByteCount;
-    Desc.WaveFormat := @WaveFormat;
-    SoundManager.Lock.Enter;
-    try
-      Status := SoundManager.DirectSound.CreateSoundBuffer(Desc, DirectBuffer, nil);
-    finally
-      SoundManager.Lock.Leave;
-    end;
+    WaveFormat := Format^;
+    Status := SoundManager.DirectSound.CreateSoundBuffer(WaveFormat, ByteCount, DirectBuffer);
     CheckSoundStatus(Status, 'CreateSoundBuffer(effect)');
   finally
     SoundManager.Lock.Leave;
@@ -381,7 +343,6 @@ var
   Status: Integer;
   Positions, Position: PDSPositionNotify;
   i: Integer;
-  Desc: TDSBufferDesc;
 begin
   SoundManager.Lock.Enter;
   try
@@ -389,18 +350,8 @@ begin
     WriteOffset := 0;
     LastPlayCursor := 0;
     BufferBytes := ChunkBytes;
-    System.Move(Pointer(Format)^, Pointer(@WaveFormat)^, SizeOf(WaveFormat));
-    FillChar(Desc, SizeOf(Desc), 0);
-    Desc.Size := SizeOf(Desc);
-    Desc.Flags := DSBCAPS_LOCSOFTWARE or DSBCAPS_CTRLPAN or DSBCAPS_CTRLVOLUME or DSBCAPS_CTRLPOSITIONNOTIFY or DSBCAPS_GETCURRENTPOSITION2;
-    Desc.BufferBytes := ChunkBytes * Length(ChunkEvents);
-    Desc.WaveFormat := @WaveFormat;
-    SoundManager.Lock.Enter;
-    try
-      Status := SoundManager.DirectSound.CreateSoundBuffer(Desc, DirectBuffer, nil);
-    finally
-      SoundManager.Lock.Leave;
-    end;
+    WaveFormat := Format^;
+    Status := SoundManager.DirectSound.CreateSoundBuffer(WaveFormat, ChunkBytes * Length(ChunkEvents), DirectBuffer);
     CheckSoundStatus(Status, 'CreateSoundBuffer(stream)');
     Status := DirectBuffer.QueryInterface(IDirectSoundNotify, Notify);
     CheckSoundStatus(Status, 'QueryInterface(stream notifications)');
@@ -421,8 +372,6 @@ begin
     finally
       FreeEC(Positions);
     end;
-    Status := DirectBuffer.GetFormat(@WaveFormat, SizeOf(WaveFormat), nil);
-    CheckSoundStatus(Status, 'GetFormat(stream)');
     ClearBuf;
     SetVolume(MusicVolume * MusicVolumeScale);
     SetVolumeScale(1);
@@ -696,7 +645,7 @@ begin
       Status := DirectBuffer.SetVolume(DSBVOLUME_MIN)
     else
       Status := DirectBuffer.SetVolume(Round((0 - Minimum) * (Volume * VolumeScale) + Minimum));
-    if (Status <> DS_OK) and (Status <> DS_INCOMPLETE) then
+    if Status <> DS_OK then
     begin
       Operation := 'SetVolume(value=' + FloatToStr(Value) + ', scale=' + FloatToStr(VolumeScale) + ')';
       if Controller <> nil then
@@ -749,83 +698,23 @@ begin
   end;
 end;
 
-function EnumerateSoundDevice(Guid: Pointer; Description, Module: PAnsiChar; Context: Pointer): LongBool; stdcall;
-var
-  Text: WideString;
-begin
-  Text := SysUtils.Format('- %s', [Description]);
-  LogGameMessage(gllInfo, 'audio', 'Available device: ' + AnsiString(Description));
-  if FindTextOffsetW(Text, 'Xonar') >= 0 then
-    XonarSoundDevice := True;
-  Result := True;
-end;
-
 constructor TSoundControl.Create;
-var
-  Status: Integer;
-  Desc: TDSBufferDesc;
 begin
   inherited Create;
   Lock := TCriticalSection.Create;
-  FirstBuffer := nil;
-  LastBuffer := nil;
-  DirectSound := nil;
-  PrimaryBuffer := nil;
   if SoundEnabled or MusicEnabled then
-  begin
     try
-      DirectSoundEnumerateA(EnumerateSoundDevice, nil);
-      Status := DirectSoundCreate(nil, DirectSound, nil);
-      CheckSoundStatus(Status, 'CreateDevice');
-      Status := DirectSound.SetCooperativeLevel(MainWindowHandle, DSSCL_PRIORITY);
-      CheckSoundStatus(Status, 'SetCooperativeLevel');
-      FillChar(Desc, SizeOf(Desc), 0);
-      Desc.Size := SizeOf(Desc);
-      Desc.Flags := DSBCAPS_PRIMARYBUFFER or DSBCAPS_LOCSOFTWARE;
-      Status := DirectSound.CreateSoundBuffer(Desc, PrimaryBuffer, nil);
-      CheckSoundStatus(Status, 'CreateSoundBuffer(primary)');
-      FillChar(WaveFormat, SizeOf(WaveFormat), 0);
-      WaveFormat.FormatTag := 1;
-      WaveFormat.Channels := 2;
-      WaveFormat.SamplesPerSecond := 44100;
-      WaveFormat.BitsPerSample := 16;
-      WaveFormat.BlockAlign := (WaveFormat.BitsPerSample shr 3) * WaveFormat.Channels;
-      WaveFormat.AverageBytesPerSecond := WaveFormat.SamplesPerSecond * WaveFormat.BlockAlign;
-      Status := PrimaryBuffer.SetFormat(@WaveFormat);
-      CheckSoundStatus(Status, 'SetFormat(primary)');
-      Status := PrimaryBuffer.GetFormat(@WaveFormat, SizeOf(WaveFormat), nil);
-      CheckSoundStatus(Status, 'GetFormat(primary)');
-      if WaveFormat.FormatTag <> 1 then
-        LogGameMessage(gllWarning, 'audio', 'Requested PCM format replaced with tag ' + IntToStr(WaveFormat.FormatTag));
-      LogGameMessage(
-          gllInfo,
-          'audio',
-          'Output format: '
-              + IntToWideString(WaveFormat.Channels)
-              + ' channels at '
-              + IntToWideString(WaveFormat.SamplesPerSecond)
-              + ' Hz, '
-              + IntToWideString(WaveFormat.BitsPerSample)
-              + ' bit '
-      );
-      if (WaveFormat.BitsPerSample shr 3) * WaveFormat.Channels <> WaveFormat.BlockAlign then
-        LogGameMessage(gllWarning, 'audio', 'Unexpected block alignment: ' + IntToStr(WaveFormat.BlockAlign));
-      if WaveFormat.SamplesPerSecond * WaveFormat.BlockAlign <> WaveFormat.AverageBytesPerSecond then
-        LogGameMessage(gllWarning, 'audio', 'Unexpected bytes per second: ' + IntToStr(WaveFormat.AverageBytesPerSecond));
+      DirectSound := CreateGameSound;
     except
       LogCurrentGameException('audio', 'Initialization failed; continuing without sound or music', gllWarning);
-      PrimaryBuffer := nil;
-      DirectSound := nil;
       SoundEnabled := False;
       MusicEnabled := False;
     end;
-  end;
 end;
 
 destructor TSoundControl.Destroy;
 begin
   Clear;
-  PrimaryBuffer := nil;
   DirectSound := nil;
   Lock.Free;
   inherited Destroy;

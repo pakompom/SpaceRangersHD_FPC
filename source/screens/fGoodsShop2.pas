@@ -508,7 +508,7 @@ begin
   with GetByName('BGBuf') as TGraphBufGI do
     if GetPlayer.InNormalSpace then
     begin
-      if AuxRenderBuffer.GetPixels = nil then
+      if not AuxRenderBuffer.HasPixels then
         CaptureScreenBackground(True);
       BindExternalGraphBuf(AuxRenderBuffer);
       SetActive(True);
@@ -1707,7 +1707,6 @@ end;
 
 function RunGoodsShop(ParentLoop: TMessageLoopGI): Boolean;
 begin
-  ParentLoop.RootUiObject.OnModalSuspend;
   GoodsShopScreen.ParentLoop := ParentLoop;
   ParentLoop.ChildLoop := GoodsShopScreen;
   if GoodsShopScreen.Run = 1 then
@@ -1716,7 +1715,6 @@ begin
     Result := False;
   GoodsShopScreen.ParentLoop := nil;
   ParentLoop.ChildLoop := nil;
-  ParentLoop.RootUiObject.OnModalResume;
 end;
 
 end.

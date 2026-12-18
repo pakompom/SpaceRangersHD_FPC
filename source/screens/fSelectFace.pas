@@ -333,7 +333,6 @@ var
   State: TCursorStateGI;
 begin
   Result := False;
-  Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
@@ -346,7 +345,6 @@ begin
   Parent.InvalidateViewport;
   Parent.RestoreCursorState(@State);
   Parent.UpdateCursorPosition;
-  Parent.RootUiObject.OnModalResume;
   Parent.Present;
   PostMouseMoveMessage;
 end;

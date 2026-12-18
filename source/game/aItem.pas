@@ -648,6 +648,10 @@ procedure RemoveSpecialMicroModule(Item: TEquipment);
 
 function CanInstallMicroModule(ModuleIndex: Integer; Item: TEquipment): Boolean;
 
+function IsBonusCompatibleWithItem(ModuleIndex: Integer; Item: TEquipment): Boolean;
+
+function DrawShopMicroModule(Count, MaxPriority: Integer; var Seed: Cardinal): Integer;
+
 function IsBonusCompatibleWithEquipment(ModuleIndex: Integer; Item: TEquipment): Boolean;
 
 function IsBonusCompatibleWithHull(ModuleIndex: Integer; Hull: THull): Boolean;
@@ -5842,12 +5846,7 @@ begin
     Exit;
   if (MicroModuleTemplates[MicroModuleIndex - 1].StatBonuses[bonExtraAkrinPenalty] <> 0) and (Item.SpecialModuleIndex = 0) then
     Exit;
-  if Item is TWeapon then
-    Result := IsBonusCompatibleWithWeapon(MicroModuleIndex - 1, TWeapon(Item))
-  else if Item is THull then
-    Result := IsBonusCompatibleWithHull(MicroModuleIndex - 1, THull(Item))
-  else
-    Result := IsBonusCompatibleWithEquipment(MicroModuleIndex - 1, Item);
+  Result := IsBonusCompatibleWithItem(MicroModuleIndex - 1, Item);
 end;
 
 function CanInstallMicroModule(ModuleIndex: Integer; Item: TEquipment): Boolean;
@@ -5863,6 +5862,28 @@ begin
     Exit;
   if MicroModuleTemplates[ModuleIndex].SpecialOnly then
     Exit;
+  Result := IsBonusCompatibleWithItem(ModuleIndex, Item);
+end;
+
+function DrawShopMicroModule(Count, MaxPriority: Integer; var Seed: Cardinal): Integer;
+var
+  Attempt, Candidate, MinPriority: Integer;
+begin
+  Result := -1;
+  if Count = 0 then
+    Exit;
+  MinPriority := Max(0, MaxPriority - 40);
+  // Draw with replacement. Low-priority candidates still consume a shop roll.
+  for Attempt := 1 to 11 do
+  begin
+    Candidate := MicroModuleCandidateIndices[NextRandomIntRange(0, Count - 1, Seed)];
+    if MicroModuleTemplates[Candidate].Priority >= MinPriority then
+      Exit(Candidate);
+  end;
+end;
+
+function IsBonusCompatibleWithItem(ModuleIndex: Integer; Item: TEquipment): Boolean;
+begin
   if Item is TWeapon then
     Result := IsBonusCompatibleWithWeapon(ModuleIndex, TWeapon(Item))
   else if Item is THull then

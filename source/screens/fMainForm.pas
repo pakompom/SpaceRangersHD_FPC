@@ -462,11 +462,6 @@ begin
     else
       SetText(IntToWideString(CountDelimitedPartsW(SelectedMods, ',')));
   end;
-  if ShowXonarWarning then
-  begin
-    ShowXonarWarning := False;
-    ShowMessageBoxGI(Self, LocalizedColorText('Warning.XonarDetected'), mbgCancel or mbgUnused04);
-  end;
 end;
 
 procedure TfMainForm.OnClose;

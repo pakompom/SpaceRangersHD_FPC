@@ -122,9 +122,7 @@ type
     procedure OnMouseEnter; virtual;
     procedure OnMouseLeave; virtual;
     procedure OnActivate; virtual;
-    procedure OnModalResume; virtual;
     procedure OnDeactivate; virtual;
-    procedure OnModalSuspend; virtual;
     procedure CancelPointerInput; virtual;
     function GetTouchInteraction: TTouchInteractionGI; virtual;
     function AllowsTouchActivation: Boolean;
@@ -907,19 +905,6 @@ begin
   end;
 end;
 
-procedure TObjectGI.OnModalResume;
-var
-  Child: TObjectGI;
-begin
-  Child := FirstChild;
-  while Child <> nil do
-  begin
-    if Child.Active = True then
-      Child.OnModalResume;
-    Child := Child.NextSibling;
-  end;
-end;
-
 procedure TObjectGI.OnDeactivate;
 var
   Child: TObjectGI;
@@ -930,19 +915,6 @@ begin
   while Child <> nil do
   begin
     Child.OnDeactivate;
-    Child := Child.NextSibling;
-  end;
-end;
-
-procedure TObjectGI.OnModalSuspend;
-var
-  Child: TObjectGI;
-begin
-  Child := FirstChild;
-  while Child <> nil do
-  begin
-    if Child.Active = True then
-      Child.OnModalSuspend;
     Child := Child.NextSibling;
   end;
 end;

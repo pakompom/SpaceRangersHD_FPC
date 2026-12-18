@@ -432,7 +432,6 @@ function RunRewards(ParentLoop: TMessageLoopGI; ReadOnly: Boolean): Boolean;
 var
   State: TCursorStateGI;
 begin
-  ParentLoop.RootUiObject.OnModalSuspend;
   ParentLoop.CaptureCursorState(@State);
   ParentLoop.SetCursorActive(False);
   ParentLoop.DrawQueuedUpdateRects;
@@ -448,7 +447,6 @@ begin
   ParentLoop.InvalidateViewport;
   ParentLoop.RestoreCursorState(@State);
   ParentLoop.UpdateCursorPosition;
-  ParentLoop.RootUiObject.OnModalResume;
   ParentLoop.Present;
 end;
 

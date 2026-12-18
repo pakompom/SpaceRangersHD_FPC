@@ -253,7 +253,7 @@ var
   CustomFaction, OtherFaction: WideString;
 begin
   inherited OnOpen;
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if (GetPlayer <> nil) and not CapturePreviewOnOpen then
@@ -2380,7 +2380,6 @@ function RunGalaxyMap(ParentLoop: TMessageLoopGI): Boolean;
 var
   State: TCursorStateGI;
 begin
-  ParentLoop.RootUiObject.OnModalSuspend;
   ParentLoop.CaptureCursorState(@State);
   ParentLoop.SetCursorActive(False);
   ParentLoop.DrawQueuedUpdateRects;
@@ -2395,7 +2394,6 @@ begin
   ParentLoop.InvalidateViewport;
   ParentLoop.RestoreCursorState(@State);
   ParentLoop.UpdateCursorPosition;
-  ParentLoop.RootUiObject.OnModalResume;
   PostMouseMoveMessage;
 end;
 

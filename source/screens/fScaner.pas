@@ -214,7 +214,7 @@ begin
     for I := 0 to DefaultHullSlotCounts[sskArtefact] - 1 do
       ArtefactZones[I] := GetByName('Art' + IntToStr(I) + 'z') as TZoneGI;
     Stage := 1;
-    if AuxRenderBuffer.GetPixels = nil then
+    if not AuxRenderBuffer.HasPixels then
       CaptureScreenBackground(True);
     BackgroundBuffer.BindExternalGraphBuf(AuxRenderBuffer);
     Stage := 2;

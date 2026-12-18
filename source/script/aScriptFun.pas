@@ -6027,6 +6027,8 @@ begin
     av[0].AsInteger := GameScreenWidth
   else if av[1].AsString = 'ResolutionY' then
     av[0].AsInteger := GameScreenHeight
+  else if av[1].AsString = 'MultiThread' then
+    av[0].AsString := 'False'
   else
     try
       av[0].AsString := UserSettingsConfig.GetParam(av[1].AsString);
@@ -17301,7 +17303,6 @@ begin
         ChildBackground.SetActive(True);
       end;
     end;
-    Parent.RootUiObject.OnModalSuspend;
     Parent.CaptureCursorState(@State);
     Parent.SetCursorActive(False);
     Parent.DrawQueuedUpdateRects;
@@ -17329,7 +17330,6 @@ begin
     Parent.InvalidateViewport;
     Parent.RestoreCursorState(@State);
     Parent.UpdateCursorPosition;
-    Parent.RootUiObject.OnModalResume;
     Parent.Present;
     PostMouseMoveMessage;
     Exit;

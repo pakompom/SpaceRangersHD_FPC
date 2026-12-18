@@ -345,7 +345,6 @@ var
   Dialog: TfChameleon;
   CursorState: TCursorStateGI;
 begin
-  Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@CursorState);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
@@ -368,7 +367,6 @@ begin
   end;
   Parent.RestoreCursorState(@CursorState);
   Parent.UpdateCursorPosition;
-  Parent.RootUiObject.OnModalResume;
   if Result = 254 then
     BreakUiMessage;
 end;

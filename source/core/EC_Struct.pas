@@ -42,10 +42,6 @@ type
   TRegisteredGameObject = TObjectEx;
 {$ENDIF}
 
-var
-
-  StartupCleanupObject: TObject;
-
 function SquaredDistanceToPoint(const Point: TPoint; X: Integer; Y: Integer): Integer; inline;
 
 function MakePointF(X: Single; Y: Single): TPointF;

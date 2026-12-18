@@ -10,15 +10,9 @@ uses
 
 type
 
-  THashEC = class;
-
   THsFolderEC = class;
 
-  TPackCollectionEC = class;
-
-  TPackFileEC = class;
-
-  PointerToTPackEntryEC = ^TPackEntryEC;
+  PPackEntryEC = ^TPackEntryEC;
 
   TPackEntryEC = packed record
     StoredSize: Cardinal;
@@ -32,8 +26,6 @@ type
     TargetOffset: Cardinal;
     ChildFolder: THsFolderEC;
   end;
-
-  PPackEntryEC = PointerToTPackEntryEC;
 
   THsFolderEC = class(TObject)
     UpperName: AnsiString;
@@ -57,17 +49,6 @@ type
     procedure UpdateParentEntry;
   end;
 
-  THashSlotEC = packed record
-    FullHash: Cardinal;
-    MappedValue: Integer;
-    HitCount: Cardinal;
-    Unknown0C: Integer;
-    KeySuffix: array[0..31] of AnsiChar;
-    Gap30: array[0..3] of Byte;
-  end;
-
-  THashSlotArray = array[0..1023] of THashSlotEC;
-
   TPackOpenSlotEC = packed record
     FileHandle: THandle;
     IsAvailable: Boolean;
@@ -85,23 +66,17 @@ type
   TPackOpenSlotArray = array[0..15] of TPackOpenSlotEC;
 
   TPackFileEC = class(TObject)
-    NextPack: TPackFileEC;
-    PrevPack: TPackFileEC;
     UseLooseFiles: Boolean;
     PackageHandle: THandle;
     PackagePath: AnsiString;
     RootFolder: THsFolderEC;
     OpenSlots: TPackOpenSlotArray;
     RootSubtreeOffset: Cardinal;
-    Gap200: array[0..11] of Byte;
-    CollectionIndex: Integer;
     constructor Create;
     destructor Destroy; override;
-    procedure SetPackagePath(NewPackagePath: AnsiString);
     procedure CloseAllOpenEntrySlots;
-    function Open: Boolean;
-    function Close: Boolean;
-    function CloseForDestroy: Boolean;
+    procedure Open;
+    procedure Close;
     function FindFreeOpenSlotIndex: Integer;
     function OpenEntryByPath(EntryPath: AnsiString; DesiredAccess: Cardinal): Integer;
     function CreateLooseFile(FilePath: WideString): Integer;
@@ -114,43 +89,16 @@ type
     function GetEntrySlotSize(SlotIndex: Cardinal): Cardinal;
   end;
 
-  TPackFileArray = array[0..127] of TPackFileEC;
-
-  THashEC = class(TObject)
-    OperationCount: Cardinal;
-    HitCount: Cardinal;
-    HitCountCopy: Cardinal;
-    StaleValueCount: Cardinal;
-    MissCount: Cardinal;
-    ReservedText: AnsiString;
-    Slots: THashSlotArray;
-    constructor Create;
-    destructor Destroy; override;
-    function ComputeLookupBucketAndFullHash(var Key: AnsiString; out FullHash: Cardinal): Integer;
-    function FindOrInsertKeySlot(Key: AnsiString): Integer;
-    procedure SetSlotMappedValue(SlotIndex: Integer; Value: Integer);
-    function InitializeEmptyTable(BucketCount: Integer): Boolean;
-    function ReleaseTable: Boolean;
-    function GetSlotMappedValue(SlotIndex: Integer): Integer;
-    procedure MaybeResetStatistics;
-    procedure NoteStaleMappedValue;
-  end;
-
   TPackCollectionEC = class(TObject)
-    FirstPack: TPackFileEC;
-    LastPack: TPackFileEC;
-    NameToPackIndexHash: THashEC;
-    UseFastNameIndex: Boolean;
-    PackByIndex: TPackFileArray;
-    constructor Create;
+  private
+    // Mount order is lookup priority. Indices stay fixed while handles are open.
+    Packs: array of TPackFileEC;
+    function PackForHandle(Handle: Integer; out Slot: Cardinal): TPackFileEC;
+  public
     destructor Destroy; override;
-    procedure Clear(FreePacks: Boolean);
-    procedure AddPackToFront(Pack: TPackFileEC);
-    procedure AddPackToBack(Pack: TPackFileEC);
-    procedure RemovePack(Pack: TPackFileEC; FreePack: Boolean);
-    function OpenAllPackages: Boolean;
-    function CloseAllPackages: Boolean;
-    function GetPackByIndex(PackIndex: Integer): TPackFileEC;
+    function AddPack: TPackFileEC;
+    procedure OpenAllPackages;
+    procedure CloseAllPackages;
     function OpenEntryByPathAcrossPackages(EntryPath: AnsiString; DesiredAccess: Cardinal; FirstPackageOnly: Boolean): Integer;
     function CreateLooseFile(FilePath: WideString): Integer;
     function CloseEntryHandle(Handle: Integer): Boolean;
@@ -174,10 +122,6 @@ function OffsetPackPointer(Data: Pointer; ByteOffset: Cardinal): Pointer;
 function AnsiBeforeFirstDelimiter(Text: AnsiString; Delimiters: AnsiString): AnsiString;
 
 function AnsiAfterFirstDelimiter(Text: AnsiString; Delimiters: AnsiString): AnsiString;
-
-function MatchLookupKeySuffix(var Key: AnsiString; SuffixBytes: PAnsiChar; SuffixLength: Integer): Boolean;
-
-procedure CopyLookupKeySuffix(DestSuffixBytes: PAnsiChar; SuffixLength: Integer; var Key: AnsiString);
 
 implementation
 
@@ -298,27 +242,16 @@ constructor TPackFileEC.Create;
 var
   i: Integer;
 begin
+  inherited Create;
   PackageHandle := THandle(-1);
-  UseLooseFiles := False;
-  PackagePath := '';
-  RootFolder := nil;
-  RootSubtreeOffset := 0;
-  NextPack := nil;
-  PrevPack := nil;
-  CollectionIndex := -1;
   for i := Low(OpenSlots) to High(OpenSlots) do
     OpenSlots[i].IsAvailable := True;
 end;
 
 destructor TPackFileEC.Destroy;
 begin
-  CloseAllOpenEntrySlots;
-  CloseForDestroy;
-end;
-
-procedure TPackFileEC.SetPackagePath(NewPackagePath: AnsiString);
-begin
-  PackagePath := NewPackagePath;
+  Close;
+  inherited Destroy;
 end;
 
 procedure TPackFileEC.CloseAllOpenEntrySlots;
@@ -327,13 +260,10 @@ var
 begin
   for i := Low(OpenSlots) to High(OpenSlots) do
     if not OpenSlots[i].IsAvailable then
-    begin
       CloseEntrySlot(i);
-      OpenSlots[i].IsAvailable := True;
-    end;
 end;
 
-function TPackFileEC.Open: Boolean;
+procedure TPackFileEC.Open;
 var
   BytesRead: Cardinal;
 begin
@@ -344,7 +274,6 @@ begin
     RootSubtreeOffset := 0;
     RootFolder := THsFolderEC.Create('');
     RootFolder.InitializeEmpty;
-    Result := True;
     Exit;
   end;
 
@@ -353,75 +282,29 @@ begin
   if PackageHandle = THandle(-1) then
     PackageHandle := FileOpen(NativeGamePath(PackagePath), fmOpenRead or fmShareDenyNone);
   if PackageHandle = THandle(-1) then
-  begin
     raise Exception.Create('Error openning package file [READ]:' + PackagePath);
-    PackageHandle := THandle(-1);
-    Exit;
+  try
+    if not ReadPackageFile(PackageHandle, RootSubtreeOffset, SizeOf(RootSubtreeOffset), BytesRead)
+        or (BytesRead <> SizeOf(RootSubtreeOffset)) then
+      raise Exception.Create('Error reading package file:' + PackagePath);
+    RootFolder := THsFolderEC.Create('');
+    if not RootFolder.Load(PackageHandle, RootSubtreeOffset) then
+      raise Exception.Create('Error reading file system of the package file:' + PackagePath);
+  except
+    Close;
+    raise;
   end;
+end;
 
-  if not ReadPackageFile(PackageHandle, RootSubtreeOffset, SizeOf(RootSubtreeOffset), BytesRead) then
+procedure TPackFileEC.Close;
+begin
+  CloseAllOpenEntrySlots;
+  FreeAndNil(RootFolder);
+  if PackageHandle <> THandle(-1) then
   begin
     ClosePackageFile(PackageHandle);
-    raise Exception.Create('Error reading package file:' + PackagePath);
     PackageHandle := THandle(-1);
-    Exit;
   end;
-
-  RootFolder := THsFolderEC.Create('');
-  if not RootFolder.Load(PackageHandle, RootSubtreeOffset) then
-  begin
-    RootFolder.Free;
-    RootFolder := nil;
-    Close;
-    raise Exception.Create('Error reading file system of the package file:' + PackagePath);
-    Exit;
-  end;
-
-  Result := True;
-end;
-
-function TPackFileEC.Close: Boolean;
-var
-  Success: Boolean;
-begin
-  Result := False;
-  if (PackageHandle = THandle(-1)) and (RootFolder = nil) then
-    Exit;
-  CloseAllOpenEntrySlots;
-  if RootFolder <> nil then
-  begin
-    RootFolder.Free;
-    RootFolder := nil;
-  end;
-  if PackageHandle <> THandle(-1) then
-    Success := ClosePackageFile(PackageHandle)
-  else
-    Success := True;
-  PackageHandle := THandle(-1);
-  if Success then
-    Result := True;
-end;
-
-function TPackFileEC.CloseForDestroy: Boolean;
-var
-  Success: Boolean;
-begin
-  Result := False;
-  if (PackageHandle = THandle(-1)) and (RootFolder = nil) then
-    Exit;
-  CloseAllOpenEntrySlots;
-  if RootFolder <> nil then
-  begin
-    RootFolder.Free;
-    RootFolder := nil;
-  end;
-  if PackageHandle <> THandle(-1) then
-    Success := ClosePackageFile(PackageHandle)
-  else
-    Success := True;
-  PackageHandle := THandle(-1);
-  if Success then
-    Result := True;
 end;
 
 function TPackFileEC.FindFreeOpenSlotIndex: Integer;
@@ -539,31 +422,18 @@ begin
     raise Exception.Create(PackSlotRangeError + SysUtils.IntToStr(High(OpenSlots)) + ': ' + SysUtils.IntToStr(SlotIndex));
   if OpenSlots[SlotIndex].IsAvailable then
     Exit;
-  Result := True;
-  if OpenSlots[SlotIndex].FileHandle = PackageHandle then
-  begin
-    if OpenSlots[SlotIndex].UsesChainedBlocks then
-    begin
-      FreeMem(OpenSlots[SlotIndex].CompressedBlockBuffer);
-      OpenSlots[SlotIndex].CompressedBlockBuffer := nil;
-      FreeMem(OpenSlots[SlotIndex].DecompressedBlockBuffer);
-      OpenSlots[SlotIndex].DecompressedBlockBuffer := nil;
-    end;
-    OpenSlots[SlotIndex].IsAvailable := True;
-  end
-  else
-  begin
-    if not Boolean(ClosePackageFile(OpenSlots[SlotIndex].FileHandle)) then
+  if OpenSlots[SlotIndex].FileHandle <> PackageHandle then
+    if not ClosePackageFile(OpenSlots[SlotIndex].FileHandle) then
       raise Exception.Create('Ошибка закрытия файла : ' + SysUtils.IntToStr(SlotIndex));
-    if OpenSlots[SlotIndex].UsesChainedBlocks then
-    begin
-      FreeMem(OpenSlots[SlotIndex].CompressedBlockBuffer);
-      OpenSlots[SlotIndex].CompressedBlockBuffer := nil;
-      FreeMem(OpenSlots[SlotIndex].DecompressedBlockBuffer);
-      OpenSlots[SlotIndex].DecompressedBlockBuffer := nil;
-    end;
-    OpenSlots[SlotIndex].IsAvailable := True;
+  if OpenSlots[SlotIndex].UsesChainedBlocks then
+  begin
+    FreeMem(OpenSlots[SlotIndex].CompressedBlockBuffer);
+    OpenSlots[SlotIndex].CompressedBlockBuffer := nil;
+    FreeMem(OpenSlots[SlotIndex].DecompressedBlockBuffer);
+    OpenSlots[SlotIndex].DecompressedBlockBuffer := nil;
   end;
+  OpenSlots[SlotIndex].IsAvailable := True;
+  Result := True;
 end;
 
 function TPackFileEC.TryGetChainedBlockStoredSizeAtIndex(FirstBlockOffset, BlockIndex: Cardinal; out StoredSize: Cardinal): Boolean;
@@ -947,211 +817,47 @@ begin
   end;
 end;
 
-constructor TPackCollectionEC.Create;
-var
-  i: Integer;
-begin
-  NameToPackIndexHash := nil;
-  UseFastNameIndex := False;
-  LastPack := nil;
-  FirstPack := nil;
-  for i := Low(PackByIndex) to High(PackByIndex) do
-    PackByIndex[i] := nil;
-end;
-
 destructor TPackCollectionEC.Destroy;
+var
+  Index: Integer;
 begin
-  Clear(False);
+  for Index := 0 to High(Packs) do
+    Packs[Index].Free;
+  inherited Destroy;
 end;
 
-procedure TPackCollectionEC.Clear(FreePacks: Boolean);
-var
-  i: Integer;
+function TPackCollectionEC.AddPack: TPackFileEC;
 begin
-  for i := Low(PackByIndex) to High(PackByIndex) do
-    PackByIndex[i] := nil;
-  if NameToPackIndexHash <> nil then
-  begin
-    NameToPackIndexHash.Free;
-    NameToPackIndexHash := nil;
-  end;
-  while FirstPack <> nil do
-    RemovePack(FirstPack, FreePacks);
+  SetLength(Packs, Length(Packs) + 1);
+  Result := TPackFileEC.Create;
+  Packs[High(Packs)] := Result;
 end;
 
-procedure TPackCollectionEC.AddPackToFront(Pack: TPackFileEC);
+procedure TPackCollectionEC.OpenAllPackages;
 var
-  Item: TPackFileEC;
-  Count, i: Integer;
+  Index: Integer;
 begin
-  for i := Low(PackByIndex) to High(PackByIndex) do
-    PackByIndex[i] := nil;
-  if FirstPack = nil then
-  begin
-    FirstPack := Pack;
-    LastPack := Pack;
-    Pack.NextPack := nil;
-    Pack.PrevPack := nil;
-    Item := FirstPack;
-    Count := 0;
-    while Item <> nil do
-    begin
-      Item.CollectionIndex := Count;
-      PackByIndex[Count] := Item;
-      Inc(Count);
-      Item := Item.NextPack;
-    end;
-  end
-  else
-  begin
-    Pack.PrevPack := nil;
-    Pack.NextPack := FirstPack;
-    FirstPack.PrevPack := Pack;
-    FirstPack := Pack;
-    Item := FirstPack;
-    Count := 0;
-    while Item <> nil do
-    begin
-      Item.CollectionIndex := Count;
-      PackByIndex[Count] := Item;
-      Inc(Count);
-      Item := Item.NextPack;
-    end;
-  end;
+  for Index := 0 to High(Packs) do
+    Packs[Index].Open;
 end;
 
-procedure TPackCollectionEC.AddPackToBack(Pack: TPackFileEC);
+procedure TPackCollectionEC.CloseAllPackages;
 var
-  Item: TPackFileEC;
-  Count, i: Integer;
+  Index: Integer;
 begin
-  for i := Low(PackByIndex) to High(PackByIndex) do
-    PackByIndex[i] := nil;
-  if FirstPack = nil then
-  begin
-    FirstPack := Pack;
-    LastPack := Pack;
-    Pack.NextPack := nil;
-    Pack.PrevPack := nil;
-    Item := FirstPack;
-    Count := 0;
-    while Item <> nil do
-    begin
-      Item.CollectionIndex := Count;
-      PackByIndex[Count] := Item;
-      Inc(Count);
-      Item := Item.NextPack;
-    end;
-  end
-  else
-  begin
-    Pack.PrevPack := LastPack;
-    Pack.NextPack := nil;
-    LastPack.NextPack := Pack;
-    LastPack := Pack;
-    Item := FirstPack;
-    Count := 0;
-    while Item <> nil do
-    begin
-      Item.CollectionIndex := Count;
-      PackByIndex[Count] := Item;
-      Inc(Count);
-      Item := Item.NextPack;
-    end;
-  end;
+  for Index := 0 to High(Packs) do
+    Packs[Index].Close;
 end;
 
-procedure TPackCollectionEC.RemovePack(Pack: TPackFileEC; FreePack: Boolean);
+function TPackCollectionEC.PackForHandle(Handle: Integer; out Slot: Cardinal): TPackFileEC;
 var
-  Item: TPackFileEC;
-  Count, i: Integer;
+  Index: Integer;
 begin
-  for i := Low(PackByIndex) to High(PackByIndex) do
-    PackByIndex[i] := nil;
-  if Pack.PrevPack <> nil then
-    Pack.PrevPack.NextPack := Pack.NextPack;
-  if Pack.NextPack <> nil then
-    Pack.NextPack.PrevPack := Pack.PrevPack;
-  if FirstPack = Pack then
-    FirstPack := Pack.NextPack;
-  if LastPack = Pack then
-    LastPack := Pack.PrevPack;
-  if FreePack then
-    Pack.Free;
-  Item := FirstPack;
-  Count := 0;
-  while Item <> nil do
-  begin
-    Item.CollectionIndex := Count;
-    PackByIndex[Count] := Item;
-    Inc(Count);
-    Item := Item.NextPack;
-  end;
-end;
-
-function TPackCollectionEC.OpenAllPackages: Boolean;
-var
-  Pack: TPackFileEC;
-begin
-  Result := False;
-  if UseFastNameIndex then
-  begin
-    if NameToPackIndexHash <> nil then
-      NameToPackIndexHash.Free;
-    NameToPackIndexHash := THashEC.Create;
-    NameToPackIndexHash.InitializeEmptyTable(Length(NameToPackIndexHash.Slots));
-  end;
-  Pack := FirstPack;
-  while Pack <> nil do
-  begin
-    if not Pack.Open then
-      Break;
-    Pack := Pack.NextPack;
-  end;
-  if Pack <> nil then
-  begin
-    Pack := Pack.PrevPack;
-    while Pack <> nil do
-    begin
-      Pack.Close;
-      Pack := Pack.PrevPack;
-    end;
-    Exit;
-  end;
-  Result := True;
-end;
-
-function TPackCollectionEC.CloseAllPackages: Boolean;
-var
-  Pack: TPackFileEC;
-begin
-  Pack := FirstPack;
-  while Pack <> nil do
-  begin
-    Pack.Close;
-    Pack := Pack.NextPack;
-  end;
-  if NameToPackIndexHash <> nil then
-  begin
-    NameToPackIndexHash.Free;
-    NameToPackIndexHash := nil;
-  end;
-  Result := True;
-end;
-
-function TPackCollectionEC.GetPackByIndex(PackIndex: Integer): TPackFileEC;
-var
-  Pack: TPackFileEC;
-begin
-  Pack := FirstPack;
-  while Pack <> nil do
-  begin
-    if PackIndex = 0 then
-      Break;
-    Pack := Pack.NextPack;
-    Dec(PackIndex);
-  end;
-  Result := Pack;
+  Index := Handle shr PackOpenSlotShift;
+  if (Handle < 0) or (Index >= Length(Packs)) then
+    Exit(nil);
+  Slot := Handle and (PackOpenSlotCount - 1);
+  Result := Packs[Index];
 end;
 
 function TPackCollectionEC.OpenEntryByPathAcrossPackages(
@@ -1160,311 +866,90 @@ function TPackCollectionEC.OpenEntryByPathAcrossPackages(
     FirstPackageOnly: Boolean
 ): Integer;
 var
-  Pack: TPackFileEC;
-  Slot, Index, HashSlot, MappedIndex: Integer;
+  Index, Slot: Integer;
 begin
-  Result := -1;
-  Index := 0;
-  Slot := -1;
-  if UseFastNameIndex and not FirstPackageOnly then
+  for Index := 0 to High(Packs) do
   begin
-    HashSlot := NameToPackIndexHash.FindOrInsertKeySlot(EntryPath);
-    if HashSlot <> -1 then
-    begin
-      MappedIndex := NameToPackIndexHash.GetSlotMappedValue(HashSlot);
-      if MappedIndex = -1 then
-      begin
-        Pack := FirstPack;
-        while Pack <> nil do
-        begin
-          Slot := Pack.OpenEntryByPath(EntryPath, DesiredAccess);
-          if Slot <> -1 then
-            Break;
-          Pack := Pack.NextPack;
-        end;
-        if Slot = -1 then
-          Exit;
-        MappedIndex := Pack.CollectionIndex;
-        NameToPackIndexHash.SetSlotMappedValue(HashSlot, MappedIndex);
-      end
-      else
-      begin
-        Pack := PackByIndex[MappedIndex];
-        Slot := Pack.OpenEntryByPath(EntryPath, DesiredAccess);
-        if Slot = -1 then
-          NameToPackIndexHash.NoteStaleMappedValue;
-      end;
-      if Slot <> -1 then
-      begin
-        Result := MappedIndex * PackOpenSlotCount + Slot;
-        Exit;
-      end;
-    end;
-  end;
-  Pack := FirstPack;
-  while Pack <> nil do
-  begin
-    Slot := Pack.OpenEntryByPath(EntryPath, DesiredAccess);
+    Slot := Packs[Index].OpenEntryByPath(EntryPath, DesiredAccess);
     if Slot <> -1 then
-      Break;
+      Exit(Index * PackOpenSlotCount + Slot);
     if FirstPackageOnly then
-      Exit;
-    Pack := Pack.NextPack;
-    Inc(Index);
+      Break;
   end;
-  if Slot <> -1 then
-    Result := Index * PackOpenSlotCount + Slot;
+  Result := -1;
 end;
 
 function TPackCollectionEC.CreateLooseFile(FilePath: WideString): Integer;
-var
-  Slot: Integer;
 begin
-  Result := -1;
-  if FirstPack <> nil then
-  begin
-    Slot := FirstPack.CreateLooseFile(FilePath);
-    if Slot <> -1 then
-      Result := Slot;
-  end;
+  if Length(Packs) = 0 then
+    Exit(-1);
+  Result := Packs[0].CreateLooseFile(FilePath);
 end;
 
 function TPackCollectionEC.CloseEntryHandle(Handle: Integer): Boolean;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := False;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.CloseEntrySlot(Handle - Index * PackOpenSlotCount);
+    Result := Pack.CloseEntrySlot(Slot);
 end;
 
 function TPackCollectionEC.ReadEntryHandle(Handle: Integer; var Buffer; ByteCount: Cardinal): Boolean;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := False;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.ReadEntrySlot(Handle - Index * PackOpenSlotCount, @Buffer, ByteCount);
+    Result := Pack.ReadEntrySlot(Slot, @Buffer, ByteCount);
 end;
 
 function TPackCollectionEC.WriteEntryHandle(Handle: Integer; var Buffer; ByteCount: Cardinal): Boolean;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := False;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.WriteEntrySlot(Handle - Index * PackOpenSlotCount, @Buffer, ByteCount);
+    Result := Pack.WriteEntrySlot(Slot, @Buffer, ByteCount);
 end;
 
 function TPackCollectionEC.SeekEntryHandle(Handle: Integer; Offset: Cardinal; Origin: Integer): Boolean;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := False;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.SeekEntrySlot(Handle - Index * PackOpenSlotCount, Offset, Origin);
+    Result := Pack.SeekEntrySlot(Slot, Offset, Origin);
 end;
 
 function TPackCollectionEC.GetEntryHandlePosition(Handle: Integer): Cardinal;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := $FFFFFFFF;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.GetEntrySlotPosition(Handle - Index * PackOpenSlotCount);
+    Result := Pack.GetEntrySlotPosition(Slot);
 end;
 
 function TPackCollectionEC.GetEntryHandleSize(Handle: Integer): Cardinal;
 var
   Pack: TPackFileEC;
-  Index: Integer;
+  Slot: Cardinal;
 begin
   Result := $FFFFFFFF;
-  Index := Handle shr PackOpenSlotShift;
-  Pack := GetPackByIndex(Index);
+  Pack := PackForHandle(Handle, Slot);
   if Pack <> nil then
-    Result := Pack.GetEntrySlotSize(Handle - Index * PackOpenSlotCount);
-end;
-
-function MatchLookupKeySuffix(var Key: AnsiString; SuffixBytes: PAnsiChar; SuffixLength: Integer): Boolean;
-var
-  i, j, First, KeyLength: Integer;
-begin
-  KeyLength := Length(Key);
-  if KeyLength > 32 then
-    First := KeyLength - 31
-  else
-    First := 1;
-  j := 0;
-  Result := True;
-  for i := First to KeyLength do
-  begin
-    if Key[i] <> SuffixBytes[j] then
-    begin
-      Result := False;
-      Break
-    end;
-    Inc(j);
-  end;
-end;
-
-procedure CopyLookupKeySuffix(DestSuffixBytes: PAnsiChar; SuffixLength: Integer; var Key: AnsiString);
-var
-  i, j, First, KeyLength: Integer;
-begin
-  KeyLength := Length(Key);
-  if KeyLength > 32 then
-    First := KeyLength - 31
-  else
-    First := 1;
-  j := 0;
-  for i := First to KeyLength do
-  begin
-    DestSuffixBytes[j] := Key[i];
-    Inc(j);
-  end;
-end;
-
-constructor THashEC.Create;
-begin
-  InitializeEmptyTable(Length(Slots));
-end;
-
-destructor THashEC.Destroy;
-begin
-  ReleaseTable;
-end;
-
-function THashEC.ComputeLookupBucketAndFullHash(var Key: AnsiString; out FullHash: Cardinal): Integer;
-var
-  Hash: Cardinal;
-  i, First, KeyLength: Integer;
-begin
-  KeyLength := Length(Key);
-  if KeyLength > 32 then
-    First := KeyLength - 31
-  else
-    First := 1;
-  Hash := 0;
-  for i := First to KeyLength do
-    Hash := Ord(Key[i]) + Hash * 2;
-  FullHash := Hash;
-  Result := Hash and High(Slots);
-end;
-
-function THashEC.FindOrInsertKeySlot(Key: AnsiString): Integer;
-var
-  Bucket, Hash, i: Cardinal;
-  Found: Integer;
-  Temp: THashSlotEC;
-begin
-  Bucket := ComputeLookupBucketAndFullHash(Key, Hash);
-  Found := -1;
-  for i := Bucket to Bucket + 5 do
-  begin
-    if Slots[i].MappedValue <> -1 then
-    begin
-      if (Slots[i].FullHash = Hash) and MatchLookupKeySuffix(Key, @Slots[i].KeySuffix, 32) then
-      begin
-        Found := i;
-        Inc(Slots[i].HitCount);
-        Inc(OperationCount);
-        Inc(HitCount);
-        Inc(HitCountCopy);
-        MaybeResetStatistics;
-        if (i > Bucket) and (i < Cardinal(Length(Slots))) then
-          if Slots[i].HitCount > Slots[i - 1].HitCount then
-          begin
-            Temp := Slots[i];
-            Slots[i] := Slots[i - 1];
-            Slots[i - 1] := Temp;
-          end;
-        Break;
-      end;
-    end
-    else
-    begin
-      Slots[i].FullHash := Hash;
-      Slots[i].HitCount := 1;
-      Slots[i].Unknown0C := 1;
-      CopyLookupKeySuffix(@Slots[i].KeySuffix, 32, Key);
-      Found := i;
-      Inc(OperationCount);
-      Inc(MissCount);
-      MaybeResetStatistics;
-      Break;
-    end;
-    if i > High(Slots) then
-      Break;
-  end;
-  if Found = -1 then
-  begin
-    Inc(OperationCount);
-    Inc(MissCount);
-    MaybeResetStatistics;
-  end;
-  Result := Found;
-end;
-
-procedure THashEC.SetSlotMappedValue(SlotIndex, Value: Integer);
-begin
-  Slots[SlotIndex].MappedValue := Value;
-end;
-
-function THashEC.InitializeEmptyTable(BucketCount: Integer): Boolean;
-var
-  i: Integer;
-begin
-  OperationCount := 0;
-  HitCount := 0;
-  HitCountCopy := 0;
-  StaleValueCount := 0;
-  MissCount := 0;
-  for i := Low(Slots) to High(Slots) do
-    Slots[i].MappedValue := -1;
-  Result := True;
-end;
-
-function THashEC.ReleaseTable: Boolean;
-begin
-  Result := True;
-end;
-
-function THashEC.GetSlotMappedValue(SlotIndex: Integer): Integer;
-begin
-  Result := Slots[SlotIndex].MappedValue;
-end;
-
-procedure THashEC.MaybeResetStatistics;
-begin
-  if (OperationCount mod 100 = 0) and (OperationCount <> 0) then
-  begin
-    OperationCount := 0;
-    HitCount := 0;
-    HitCountCopy := 0;
-    StaleValueCount := 0;
-    MissCount := 0;
-  end;
-end;
-
-procedure THashEC.NoteStaleMappedValue;
-begin
-  Inc(StaleValueCount);
+    Result := Pack.GetEntrySlotSize(Slot);
 end;
 
 end.

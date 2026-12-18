@@ -501,10 +501,7 @@ begin
   DecimalSeparator := '.';
   MainRuntimeThreadId := System.GetCurrentThreadID;
   GR_Main.CCInterface := TCCInterface.Create;
-  RuntimeExitCheckCallback1 := HandleRuntimeExitCheck1;
-  RuntimeExitCheckCallback2 := HandleRuntimeExitCheck2;
   DebugKeyCallback := HandleDebugKey;
-  RuntimeStartupTick := GameTickCount;
   OnMessageIdle := @HandleMessageIdle;
   OnMessageResume := @HandleMessageResume;
   ApplicationEvents := TAD.Create;
@@ -572,8 +569,7 @@ begin
           if ReloadModsRequested then
           begin
             LoadSelectedModInstallBlocks;
-            if not LoadConfiguredPackages then
-              raise Exception.Create('Cannot open the configured game packages');
+            LoadConfiguredPackages;
             ReloadModsRequested := False;
           end;
           InitializeRuntimeAndSettings;
@@ -637,11 +633,6 @@ begin
         FreeAllRandomSounds;
         FinalizeScriptHostRuntime;
         FinalizePlatformRuntime;
-        if StartupCleanupObject <> nil then
-        begin
-          StartupCleanupObject.Free;
-          StartupCleanupObject := nil;
-        end;
         PurgeCacheDirectoryFiles;
       except
         // Own the original report before cleanup can raise another exception.
@@ -724,11 +715,6 @@ begin
             FreeAllRandomSounds;
             FinalizeScriptHostRuntime;
             FinalizePlatformRuntime;
-            if StartupCleanupObject <> nil then
-            begin
-              StartupCleanupObject.Free;
-              StartupCleanupObject := nil;
-            end;
           except
             // Damaged/partially initialized state may also fail destruction.
             // Keep the original failure; all galaxy workers are already idle.

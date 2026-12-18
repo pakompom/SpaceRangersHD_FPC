@@ -166,7 +166,7 @@ begin
   Directory := GetGameUserDirectory + 'Save';
   if not DirectoryExists(NativeGamePath(Directory)) then
     CreateDir(NativeGamePath(Directory));
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('Anim') as TgaiGI do

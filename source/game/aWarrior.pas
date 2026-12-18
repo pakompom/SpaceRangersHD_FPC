@@ -987,8 +987,7 @@ begin
     EnemyShip := TShip(Ranger);
   if GetPlayer = Ranger then
   begin
-    if RandomIntRange(0, 100) = 0 then
-      SysUtils.Sleep(1);
+    RandomIntRange(0, 100); // Preserve the original delay roll.
     if (Byte(HomePlanet.RangerRelations[Index]) <> Relation) and not GR_Main.CCInterface.GetTamperDetected then
       GR_Main.CCInterface.SetTamperDetected(True);
   end;

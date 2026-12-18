@@ -73,7 +73,6 @@ var
   BeforeCode, AfterCode: WideString;
   State: TCursorStateGI;
 begin
-  Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
@@ -113,7 +112,6 @@ begin
   end;
   Parent.RestoreCursorState(@State);
   Parent.UpdateCursorPosition;
-  Parent.RootUiObject.OnModalResume;
 end;
 
 end.

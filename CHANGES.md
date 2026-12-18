@@ -117,7 +117,9 @@ original behavior that the port preserves for compatibility.
   packages are supported; WASI uses its descriptor-close API. Per-entry next-block
   offsets avoid rescanning compressed chains during sequential reads; random/interleaved
   access still seeks correctly. Failed seeks and incomplete block headers return a read
-  failure. This cache does not alter package or save formats.
+  failure. A single mount list preserves loose-file and package priority. Open handles
+  still encode the mount index and a four-bit slot. A truncated root offset now fails
+  at open. Package and save formats are unchanged.
 - **Compression.** Pascal zlib preserves compatibility with original saves and
   packages. Level 4 compression makes saving faster with slightly larger files.
 - **Language settings.** `source/screens/fCfgSettings.pas` falls back to a language code
@@ -178,6 +180,10 @@ original behavior that the port preserves for compatibility.
   `SharedScriptVariables` while those scripts still use it.
 - **Common worker contract.** `source/core/EC_Thread.pas` uses FPC threads and
   `platform/GameEvents.pas` uses SDL conditions for multi-event waits.
+  Windows now inherits the host's CPU affinity. The former `MultiThread` option
+  controlled process affinity. `GetGameOptions('MultiThread')` always returns
+  the string `'False'`, even with an older config. `BeginCalcNextTurn` still controls
+  overlap between turn calculation and movement playback.
   `TThreadEC.CheckFailure` transfers failures with worker backtraces before completion
   is accepted. Cache completion events and entries remain alive while callers wait.
 - **Calculation and saves.** `source/game/ThreadCalc.pas` reports generation/simulation
@@ -186,8 +192,10 @@ original behavior that the port preserves for compatibility.
   `source/game/aSaveLoad.pas` drains queued saves, releases locks and reports pending
   failures; fatal cleanup logs secondary save errors without replacing the original
   failure.
-- **Audio and resources.** `platform/GameAudio.pas` reports mixer failures on the main
-  thread and joins the mixer before closing its device. `source/audio/GR_Music.pas`
+- **Audio and resources.** `platform/GameAudio.pas` opens an SDL stereo float32
+  stream at 44.1 kHz and validates each source format before allocating its buffer.
+  It reports mixer failures on the main thread and joins the mixer before closing
+  its device. `source/audio/GR_Music.pas`
   retains playback events across tracks and signals completion on decoder failure.
   Ether, music and file locks are released on exceptions; failed GAI loaders are joined
   before freeing images.
@@ -280,6 +288,10 @@ The HUD and radar scale independently of the camera zoom.
 - The port omits decompiler padding, unreachable code, unused Win32 helpers
   and compiler-specific scaffolding. It preserves RNG call order, floating-point
   rounding, observable getter calls, callback signatures and save layouts.
+- Player state checks run without the artificial one-millisecond delays. Checks
+  that rolled for a delay still consume the same random draw on the same branch.
+  Planet and station shops retain their own offer filters and draw with replacement
+  up to eleven times from the candidates in template order.
 - Original process-module/DLL inspection, Toolhelp/whitelist code, the disabled
   FGInt/RSA integrity snapshot and Steam leaderboard hooks were removed.
   `TGalaxy.ComputeIntegrityChecksum` in `source/game/aGalaxy.pas` still returns zero.

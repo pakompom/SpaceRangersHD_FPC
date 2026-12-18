@@ -356,9 +356,6 @@ begin
   AddOptionLabel('FasterLoading', OptionCaption('FasterLoading', 'Faster loading', 'Ускоренная загрузка'), False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), FasterLoading, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not FasterLoading, False);
-  AddOptionLabel('MultiThread', LocalizedText('FormCfgSettings.MultiThread'), True);
-  AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), MultiThreadEnabled, False);
-  AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not MultiThreadEnabled, False);
   AddOptionLabel('DefaultOrder', LocalizedText('FormCfgSettings.DefaultOrder'), False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.DefaultOrderAuto'), DefaultOrder = 0, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.DefaultOrderNear'), DefaultOrder = 2, False);
@@ -1921,8 +1918,6 @@ begin
   end;
   FasterLoading := Boolean(GetOptionValue('FasterLoading'));
   UserSettingsConfig.SetOrAddParam('FasterLoading', BoolToWideString(FasterLoading));
-  MultiThreadEnabled := Boolean(GetOptionValue('MultiThread'));
-  UserSettingsConfig.SetOrAddParam('MultiThread', BoolToWideString(MultiThreadEnabled));
   DefaultOrder := GetOptionValue('DefaultOrder');
   UserSettingsConfig.SetOrAddParam('DefaultOrder', WideString(IntToStr(DefaultOrder)));
   RightClickOnShip := GetOptionValue('RightClickOnShip');

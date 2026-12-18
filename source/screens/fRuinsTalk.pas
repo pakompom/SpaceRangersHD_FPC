@@ -3055,7 +3055,6 @@ begin
   Event.AddData(Item.Id);
   Event.AddData(ModuleIndex);
   Event.AddData(Cost);
-  SysUtils.Sleep(1);
   if (GetPlayer.BaseNodes <> BaseNodes) and not GR_Main.CCInterface.GetTamperDetected then
     GR_Main.CCInterface.SetTamperDetected(True);
   M_Main(True);

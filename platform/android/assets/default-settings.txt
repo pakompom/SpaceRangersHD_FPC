@@ -6,7 +6,6 @@ Window=False
 VSync=True
 DisableTextureManager=False
 SimpleCalc=False
-MultiThread=False
 Debug=No
 Brightness=0.00
 Contrast=0.00

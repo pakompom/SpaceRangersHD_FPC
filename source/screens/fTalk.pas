@@ -327,7 +327,7 @@ var
   Choices: TPanelScrollBarGI;
 begin
   TalkDialogActive := True;
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(False);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if SlideTimer <> nil then
@@ -556,7 +556,6 @@ begin
     begin
       Dec(Count);
       GetPlayer.ProgramCounts[prgIntercom] := Count;
-      SysUtils.Sleep(1);
       if (GetPlayer.ProgramCounts[prgIntercom] <> Count) and not GR_Main.CCInterface.GetTamperDetected then
         GR_Main.CCInterface.SetTamperDetected(True);
     end;
@@ -1165,7 +1164,6 @@ var
   OtherShip: TShip;
   State: TCursorStateGI;
 begin
-  ParentLoop.RootUiObject.OnModalSuspend;
   ParentLoop.CaptureCursorState(@State);
   ParentLoop.SetCursorActive(False);
   ParentLoop.DrawQueuedUpdateRects;
@@ -1191,7 +1189,6 @@ begin
   ParentLoop.InvalidateViewport;
   ParentLoop.RestoreCursorState(@State);
   ParentLoop.UpdateCursorPosition;
-  ParentLoop.RootUiObject.OnModalResume;
 end;
 
 procedure TfTalk.BuildStandardChoices(KeepGreeting: Boolean);
@@ -3375,7 +3372,6 @@ begin
   ProgramIndex := TProgramIndex(Action);
   Remaining := GetPlayer.ProgramCounts[ProgramIndex] - 1;
   GetPlayer.ProgramCounts[ProgramIndex] := Remaining;
-  SysUtils.Sleep(1);
   if (GetPlayer.ProgramCounts[ProgramIndex] <> Remaining) and not GR_Main.CCInterface.GetTamperDetected then
     GR_Main.CCInterface.SetTamperDetected(True);
   if (TalkShip as TKling).KlingType in [ktBoss, ktBertor] then

@@ -166,7 +166,7 @@ begin
   LoadPanel.OnOpen;
   KeyHistory := '';
   if PreviousScreenId <> screenPlanetQuest then
-    if AuxRenderBuffer.GetPixels = nil then
+    if not AuxRenderBuffer.HasPixels then
       CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('ButGroup0') as TGraphButtonGI do

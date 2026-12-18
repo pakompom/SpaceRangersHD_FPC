@@ -525,7 +525,7 @@ var
   I, Tab: Integer;
   Info: TModInfo;
 begin
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   for I := 0 to TabCount - 1 do
@@ -1663,7 +1663,6 @@ begin
     Result := 0;
     Exit;
   end;
-  Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
@@ -1685,7 +1684,6 @@ begin
   end;
   Parent.RestoreCursorState(@State);
   Parent.UpdateCursorPosition;
-  Parent.RootUiObject.OnModalResume;
 end;
 
 end.

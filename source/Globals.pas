@@ -696,10 +696,6 @@ function SelectSpaceImageTemplateFromSeed(Kind: Integer; Seed: Cardinal): Intege
 
 function SelectSpaceImageTemplate(Kind: Integer): Integer;
 
-procedure HandleRuntimeExitCheck1;
-
-procedure HandleRuntimeExitCheck2;
-
 function ParseRobotMapRaceMask(Text: WideString): TOwnerMask;
 
 procedure InitializeRobotMapDefinitions;
@@ -2465,14 +2461,6 @@ end;
 function SelectSpaceImageTemplate(Kind: Integer): Integer;
 begin
   Result := SelectSpaceImageTemplateFromSeed(Kind, RandomIntRange(0, 2000000000));
-end;
-
-procedure HandleRuntimeExitCheck1;
-begin
-end;
-
-procedure HandleRuntimeExitCheck2;
-begin
 end;
 
 function ParseRobotMapRaceMask(Text: WideString): TOwnerMask;

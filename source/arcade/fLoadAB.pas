@@ -124,7 +124,7 @@ procedure TfLoadAB.OnOpen;
 begin
   inherited OnOpen;
   KeyHistory := '';
-  if (PreviousScreenId <> screenArcadeBattle) and (AuxRenderBuffer.GetPixels = nil) then
+  if (PreviousScreenId <> screenArcadeBattle) and not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   with GetByName('ButGroup0') as TGraphButtonGI do

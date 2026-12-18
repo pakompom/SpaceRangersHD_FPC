@@ -149,7 +149,7 @@ end;
 procedure TfRating2.OnOpen;
 begin
   inherited OnOpen;
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   (GetByName('BGBuf') as TGraphBufGI).BindExternalGraphBuf(AuxRenderBuffer);
   if GetPlayer <> nil then
@@ -1488,7 +1488,6 @@ function ShowRangerRating(Parent: TMessageLoopGI): Boolean;
 var
   State: TCursorStateGI;
 begin
-  Parent.RootUiObject.OnModalSuspend;
   Parent.CaptureCursorState(@State);
   Parent.SetCursorActive(False);
   Parent.DrawQueuedUpdateRects;
@@ -1503,7 +1502,6 @@ begin
   Parent.InvalidateViewport;
   Parent.RestoreCursorState(@State);
   Parent.UpdateCursorPosition;
-  Parent.RootUiObject.OnModalResume;
   Parent.Present;
   PostMouseMoveMessage;
 end;

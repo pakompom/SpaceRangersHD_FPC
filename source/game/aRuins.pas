@@ -110,9 +110,6 @@ type
     function CountEquipmentShopItems(ItemType: TItemType): Integer;
     function FindMostExpensiveShopItem(MinCost: Integer; MaxCost: Integer): TItem;
     function RemoveSimilarShopItem(Item: TEquipment): Boolean;
-    function SelectEquipmentOfferSpecialMicroModule(Item: TEquipment; Planet: TPlanet): Integer;
-    function SelectHullOfferSpecialMicroModule(Hull: THull; Planet: TPlanet): Integer;
-    function SelectWeaponOfferSpecialMicroModule(Weapon: TWeapon; Planet: TPlanet): Integer;
     function TryStartAbductionCycle: Boolean;
     procedure TryAbductDepartingShip(Ship: TShip);
     procedure ReportAbductionOutcome;
@@ -137,6 +134,8 @@ type
     function GetNodeSaleBatchSize: Integer;
     function FindPirateBaseWithNodes: TRuins;
     function SelectServiceMicroModule(Kind: Integer; Index: Integer; InvertRarity: Boolean): Integer;
+  private
+    function SelectOfferSpecialMicroModule(Item: TEquipment; Planet: TPlanet): Integer;
   end;
 
 const
@@ -1221,184 +1220,36 @@ begin
   end;
 end;
 
-function TRuins.SelectEquipmentOfferSpecialMicroModule(Item: TEquipment; Planet: TPlanet): Integer;
+function TRuins.SelectOfferSpecialMicroModule(Item: TEquipment; Planet: TPlanet): Integer;
 var
-  I, Candidate, Count: Integer;
+  I, Count, Ceiling, MaxPriority: Integer;
   Template: PMicroModuleTemplate;
-  Ceiling, Minimum, Maximum: Integer;
 begin
   Result := -1;
   if NextRandomIntRange(1, 100, RandomState) > Galaxy.GetMicroModuleOfferRollThresholdPercent then
     Exit;
   Ceiling := Round(Planet.InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
+  MaxPriority := 0;
   Count := 0;
-  Template := @MicroModuleTemplates[0];
   for I := 0 to MicroModuleTemplateCount - 1 do
   begin
-    repeat
-      if not Template.SpecialOnly then
-        Break;
-      if TypeNameOverrideKey <> '' then
-      begin
-        if (Template.OfferStationNames <> '<Any>') and (Pos('<' + TypeNameOverrideKey + '>', Template.OfferStationNames) <= 0) then
-          Break;
-      end
-      else if not (TypeId in Template.OfferStationTypes) then
-        Break;
-      if not IsBonusCompatibleWithEquipment(I, Item) then
-        Break;
-      if Template.Priority > Ceiling then
-        Break;
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      MicroModuleCandidateIndices[Count] := I;
-      Inc(Count);
-    until True;
-    Inc(Template);
-  end;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for I := 0 to 10 do
+    Template := @MicroModuleTemplates[I];
+    if not Template.SpecialOnly then
+      Continue;
+    if TypeNameOverrideKey <> '' then
     begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if MicroModuleTemplates[MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Result := MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
+      if (Template.OfferStationNames <> '<Any>') and (Pos('<' + TypeNameOverrideKey + '>', Template.OfferStationNames) <= 0) then
+        Continue;
+    end
+    else if not (TypeId in Template.OfferStationTypes) then
+      Continue;
+    if not IsBonusCompatibleWithItem(I, Item) or (Template.Priority > Ceiling) then
+      Continue;
+    MaxPriority := Max(MaxPriority, Template.Priority);
+    MicroModuleCandidateIndices[Count] := I;
+    Inc(Count);
   end;
-end;
-
-function TRuins.SelectHullOfferSpecialMicroModule(Hull: THull; Planet: TPlanet): Integer;
-var
-  I, Candidate, Count: Integer;
-  Template: PMicroModuleTemplate;
-  Ceiling, Minimum, Maximum: Integer;
-begin
-  Result := -1;
-  if NextRandomIntRange(1, 100, RandomState) > Galaxy.GetMicroModuleOfferRollThresholdPercent then
-    Exit;
-  Ceiling := Round(Planet.InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
-  Count := 0;
-  Template := @MicroModuleTemplates[0];
-  for I := 0 to MicroModuleTemplateCount - 1 do
-  begin
-    repeat
-      if not Template.SpecialOnly then
-        Break;
-      if TypeNameOverrideKey <> '' then
-      begin
-        if (Template.OfferStationNames <> '<Any>') and (Pos('<' + TypeNameOverrideKey + '>', Template.OfferStationNames) <= 0) then
-          Break;
-      end
-      else if not (TypeId in Template.OfferStationTypes) then
-        Break;
-      if not IsBonusCompatibleWithHull(I, Hull) then
-        Break;
-      if Template.Priority > Ceiling then
-        Break;
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      MicroModuleCandidateIndices[Count] := I;
-      Inc(Count);
-    until True;
-    Inc(Template);
-  end;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for I := 0 to 10 do
-    begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if MicroModuleTemplates[MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Result := MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
-  end;
-end;
-
-function TRuins.SelectWeaponOfferSpecialMicroModule(Weapon: TWeapon; Planet: TPlanet): Integer;
-var
-  I, Candidate, Count: Integer;
-  Template: PMicroModuleTemplate;
-  Ceiling, Minimum, Maximum: Integer;
-begin
-  Result := -1;
-  if NextRandomIntRange(1, 100, RandomState) > Galaxy.GetMicroModuleOfferRollThresholdPercent then
-    Exit;
-  Ceiling := Round(Planet.InventionLevels[piMainTech] * 100 / 8);
-  Minimum := 0;
-  Maximum := 0;
-  Count := 0;
-  Template := @MicroModuleTemplates[0];
-  for I := 0 to MicroModuleTemplateCount - 1 do
-  begin
-    repeat
-      if not Template.SpecialOnly then
-        Break;
-      if TypeNameOverrideKey <> '' then
-      begin
-        if (Template.OfferStationNames <> '<Any>') and (Pos('<' + TypeNameOverrideKey + '>', Template.OfferStationNames) <= 0) then
-          Break;
-      end
-      else if not (TypeId in Template.OfferStationTypes) then
-        Break;
-      if not IsBonusCompatibleWithWeapon(I, Weapon) then
-        Break;
-      if Template.Priority > Ceiling then
-        Break;
-      if Count = 0 then
-      begin
-        Minimum := Template.Priority;
-        Maximum := Template.Priority;
-      end
-      else
-      begin
-        Minimum := Min(Minimum, Template.Priority);
-        Maximum := Max(Maximum, Template.Priority);
-      end;
-      MicroModuleCandidateIndices[Count] := I;
-      Inc(Count);
-    until True;
-    Inc(Template);
-  end;
-  if Count > 0 then
-  begin
-    Minimum := Max(0, Maximum - 40);
-    for I := 0 to 10 do
-    begin
-      Candidate := NextRandomIntRange(0, Count - 1, RandomState);
-      if MicroModuleTemplates[MicroModuleCandidateIndices[Candidate]].Priority >= Minimum then
-      begin
-        Result := MicroModuleCandidateIndices[Candidate];
-        Break;
-      end;
-    end;
-  end;
+  Result := DrawShopMicroModule(Count, MaxPriority, RandomState);
 end;
 
 procedure TRuins.BuildReachablePlanetQueue;
@@ -1896,8 +1747,7 @@ begin
     EnemyShip := TShip(Ranger);
   if GetPlayer = Ranger then
   begin
-    if RandomIntRange(0, 100) = 0 then
-      SysUtils.Sleep(1);
+    RandomIntRange(0, 100); // Preserve the original delay roll.
     if (Byte(RangerRelations[Index]) <> Relation) and not GR_Main.CCInterface.GetTamperDetected then
       GR_Main.CCInterface.SetTamperDetected(True);
   end;
@@ -2252,7 +2102,7 @@ begin
       if ModuleIndex < 0 then
       begin
         if Buyer.CanGenerateSpecialHullModule then
-          ModuleIndex := SelectHullOfferSpecialMicroModule(Result, Planet);
+          ModuleIndex := SelectOfferSpecialMicroModule(Result, Planet);
         if (Buyer.GetHull.SpecialModuleIndex > 0) and (GetPlayer <> Buyer) and (ModuleIndex < 0) then
           ModuleIndex := Buyer.GetHull.SpecialModuleIndex - 1;
         if ModuleIndex >= 0 then
@@ -2355,11 +2205,11 @@ begin
         Result.OwnerId := Owner;
         Result.PirateBuilt := (CurrentStar.ControlFaction = sfPirates) and (CurrentStar.Status.HostileFaction = '');
         if Buyer.CanGenerateSpecialHullModule then
-          ModuleIndex := SelectHullOfferSpecialMicroModule(Result, Planet);
+          ModuleIndex := SelectOfferSpecialMicroModule(Result, Planet);
         if ModuleIndex < 0 then
         begin
           if Buyer.CanGenerateSpecialHullModule then
-            ModuleIndex := SelectHullOfferSpecialMicroModule(Result, Planet);
+            ModuleIndex := SelectOfferSpecialMicroModule(Result, Planet);
           if HullType in StationOfferRareHullTypes[TypeId] then
             Series := Galaxy.SelectHullSeries(Owner, HullType, 1, 100)
           else
@@ -2418,11 +2268,6 @@ begin
       Availability := Availability + [waCoalitionOnly, waMalocOnly..waGaalOnly];
     Info := Galaxy.SelectWeaponInfo(RandomState, Availability, Planet.InventionLevels[piMainTech], 1);
     AdvanceRandomSeed(RandomState);
-    if not (Buyer.TypeId in [stRanger, stPirate]) and (Info.ShotType in [wstTorpedo..wstRocket]) then
-    begin
-      if Buyer.CountDirectFireWeapons > Buyer.CountMissileWeapons then
-        ;
-    end;
     MinSize := Round(Info.AverageSize * EquipmentSizeFactors[5]);
     MaxSize := Round(Info.AverageSize * EquipmentSizeFactors[1]);
     if (Buyer is TWarrior) and ((Buyer as TWarrior).WarriorType = wtFlagship) then
@@ -2459,7 +2304,7 @@ begin
     end
     else if Buyer.CanGenerateMicroModuleForLoadout then
     begin
-      ModuleIndex := SelectWeaponOfferSpecialMicroModule(Result, Planet);
+      ModuleIndex := SelectOfferSpecialMicroModule(Result, Planet);
       if ModuleIndex >= 0 then
         ApplySpecialMicroModule(ModuleIndex, Result);
     end;
@@ -2505,7 +2350,7 @@ begin
         );
     if Buyer.CanGenerateMicroModuleForLoadout then
     begin
-      SpecialModule := SelectEquipmentOfferSpecialMicroModule(Result, Planet);
+      SpecialModule := SelectOfferSpecialMicroModule(Result, Planet);
       if SpecialModule >= 0 then
         ApplySpecialMicroModule(SpecialModule, Result);
     end;

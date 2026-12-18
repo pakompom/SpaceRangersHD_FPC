@@ -377,7 +377,6 @@ type
     function ApplyStarHeatDamage: Integer;
     function CountEquippedWeapons: TWeaponCount;
     function CountMissileWeapons: TWeaponCount;
-    function CountDirectFireWeapons: Byte;
     procedure ClearUnequippedWeaponTargets;
     function CountWeaponsByDamageFlags(Flags: TDamageFlagSet): TWeaponCount;
     function GetWeaponDamageSummary: WideString;
@@ -2137,7 +2136,6 @@ begin
   if GetPlayer = Self then
   begin
     GetPlayer.AchievementStats.CheckMoneyAchievement;
-    SysUtils.Sleep(1);
     if (Money <> Value) and not GR_Main.CCInterface.GetTamperDetected then
       GR_Main.CCInterface.SetTamperDetected(True);
   end;
@@ -4446,8 +4444,8 @@ begin
     end;
     Attacker.GetHull.HullPoints := Min(Attacker.GetHull.Weight, AdjustedDamage + Attacker.GetHull.HullPoints);
   end;
-  if (GetPlayer = Self) and (RandomIntRange(0, 100) = 0) then
-    SysUtils.Sleep(1);
+  if GetPlayer = Self then
+    RandomIntRange(0, 100); // Preserve the original delay roll.
   if (GetHull.HullPoints <> ExpectedHullPoints) and not GR_Main.CCInterface.GetTamperDetected then
     GR_Main.CCInterface.SetTamperDetected(True);
   if IsHullDestroyed then
@@ -5618,16 +5616,6 @@ begin
   Result := 0;
   for I := 1 to WeaponCount do
     if (Weapons[I].GetWeaponInfo.ShotType in [wstTorpedo..wstRocket]) then
-      Inc(Result);
-end;
-
-function TShip.CountDirectFireWeapons: Byte;
-var
-  I: Integer;
-begin
-  Result := 0;
-  for I := 1 to WeaponCount do
-    if not (Weapons[I].GetWeaponInfo.ShotType in [wstTorpedo..wstRocket]) then
       Inc(Result);
 end;
 
@@ -10205,8 +10193,7 @@ begin
   end;
   if GetPlayer = Self then
   begin
-    if RandomIntRange(0, 100) = 0 then
-      SysUtils.Sleep(1);
+    RandomIntRange(0, 100); // Preserve the original delay roll.
     if (Abs(Item.ConditionPercent - NewCondition) > 0.00001) and not GR_Main.CCInterface.GetTamperDetected then
       GR_Main.CCInterface.SetTamperDetected(True);
   end;
@@ -12426,7 +12413,6 @@ begin
           GetFuelTanks.Fuel := Fuel;
           if GetPlayer = Self then
           begin
-            SysUtils.Sleep(1);
             if (GetFuelTanks.Fuel <> Fuel) and not GR_Main.CCInterface.GetTamperDetected then
               GR_Main.CCInterface.SetTamperDetected(True);
           end;
@@ -15357,7 +15343,6 @@ begin
     Result := True;
     if GetInnermostScreenLoop = ShipScreen then
     begin
-      SysUtils.Sleep(1);
       if (Expected <> FreeExperience) and not GR_Main.CCInterface.GetTamperDetected then
         GR_Main.CCInterface.SetTamperDetected(True);
     end;

@@ -267,12 +267,6 @@ var
 
   AwardDialogsEnabled: Boolean = False;
 
-  MultiThreadEnabled: Boolean = False;
-
-  XonarSoundDevice: Boolean = False;
-
-  ShowXonarWarning: Boolean = False;
-
   PlanetDepth: Single = 0;
 
   ShipPathDepth: Single = 15.0;

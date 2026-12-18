@@ -1184,7 +1184,7 @@ begin
   GetPlayer.RepairDuplicateStorageSlots(GetLocalStorageOwner);
   RefreshEquipmentSlotControls;
   Galaxy.PrimeIntegrityChecksum1(420);
-  if AuxRenderBuffer.GetPixels = nil then
+  if not AuxRenderBuffer.HasPixels then
     CaptureScreenBackground(True);
   BackgroundBuffer.BindExternalGraphBuf(AuxRenderBuffer);
   PreserveSpaceMusic := ArcadeBattleScreen = ParentLoop;
@@ -4441,7 +4441,6 @@ begin
         PlayerHoldShip.ChameleonCharges[Series] := ExpectedCharges;
         PlayerHoldShip.ChameleonSeries := Series;
         PlayerHoldShip.ChameleonActive := True;
-        SysUtils.Sleep(1);
         if (PlayerHoldShip.ChameleonCharges[Series] <> ExpectedCharges) and not GR_Main.CCInterface.GetTamperDetected then
           GR_Main.CCInterface.SetTamperDetected(True);
       end;
@@ -9052,7 +9051,6 @@ function RunShipEquipment(ParentLoop: TMessageLoopGI): Boolean;
 var
   State: TCursorStateGI;
 begin
-  ParentLoop.RootUiObject.OnModalSuspend;
   ParentLoop.CaptureCursorState(@State);
   ParentLoop.SetCursorActive(False);
   ParentLoop.DrawQueuedUpdateRects;
@@ -9064,7 +9062,6 @@ begin
   ParentLoop.InvalidateViewport;
   ParentLoop.RestoreCursorState(@State);
   ParentLoop.UpdateCursorPosition;
-  ParentLoop.RootUiObject.OnModalResume;
   PostMouseMoveMessage;
 end;
 

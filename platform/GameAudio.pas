@@ -8,8 +8,7 @@ interface
 uses
   DirectSound;
 
-function CreateGameSound(Guid: Pointer; out Sound: IDirectSound; Outer: IInterface): LongInt; stdcall;
-function EnumerateGameSound(Callback: TDSEnumCallback; Context: Pointer): LongInt; stdcall;
+function CreateGameSound: IDirectSound;
 procedure CheckGameSoundFailure(const Sound: IDirectSound);
 
 implementation
@@ -19,6 +18,7 @@ uses
   SysUtils,
   Math,
   SDL2,
+  GameDiagnostics,
   GameSDLDiagnostics,
   GameEvents,
   EC_Thread;
@@ -27,11 +27,6 @@ const
   MixerFrames = 1024;
 
 type
-  IGameSoundDiagnostics = interface(IInterface)
-    ['{6D04174B-C3F8-4212-BA71-6EDE1563A460}']
-    procedure CheckFailure;
-  end;
-
   TGameSound = class;
   TGameAudioMixer = class;
   TGameSoundBuffer = class(TInterfacedObject, IDirectSoundBuffer, IDirectSoundNotify)
@@ -40,7 +35,7 @@ type
     OwnerReference: IDirectSound;
     Data: array of Byte;
     Wave: TSoundWaveFormat;
-    Playing, Looping, Primary: Boolean;
+    Playing, Looping: Boolean;
     Cursor: Double;
     VolumeDb, PanDb: Integer;
     LeftGain, RightGain: Single;
@@ -49,16 +44,10 @@ type
     function Sample(Frame, Channel: Integer): Single;
     procedure Mix(Output: PSingle; Frames: Integer);
   public
-    constructor Create(AOwner: TGameSound; const Desc: TDSBufferDesc);
+    constructor Create(AOwner: TGameSound; const Format: TSoundWaveFormat; ByteCount: Cardinal);
     destructor Destroy; override;
-    function GetCaps(Caps: Pointer): LongInt; stdcall;
     function GetCurrentPosition(PlayCursor: PCardinal; WriteCursor: PCardinal): LongInt; stdcall;
-    function GetFormat(Format: Pointer; Size: Cardinal; Written: PCardinal): LongInt; stdcall;
-    function GetVolume(out Volume: Integer): LongInt; stdcall;
-    function GetPan(out Pan: Integer): LongInt; stdcall;
-    function GetFrequency(out Frequency: Cardinal): LongInt; stdcall;
     function GetStatus(out Status: Cardinal): LongInt; stdcall;
-    function Initialize(DirectSound: Pointer; const Desc: TDSBufferDesc): LongInt; stdcall;
     function Lock(
         Offset: Cardinal;
         Bytes: Cardinal;
@@ -70,16 +59,13 @@ type
     ): LongInt; stdcall;
     function Play(Reserved1: Cardinal; Reserved2: Cardinal; Flags: Cardinal): LongInt; stdcall;
     function SetCurrentPosition(Position: Cardinal): LongInt; stdcall;
-    function SetFormat(Format: Pointer): LongInt; stdcall;
     function SetVolume(Volume: Integer): LongInt; stdcall;
     function SetPan(Pan: Integer): LongInt; stdcall;
-    function SetFrequency(Frequency: Cardinal): LongInt; stdcall;
     function Stop: LongInt; stdcall;
     function Unlock(Audio1: Pointer; Bytes1: Cardinal; Audio2: Pointer; Bytes2: Cardinal): LongInt; stdcall;
-    function Restore: LongInt; stdcall;
     function SetNotificationPositions(Count: Cardinal; Positions: PDSPositionNotify): LongInt; stdcall;
   end;
-  TGameSound = class(TInterfacedObject, IDirectSound, IGameSoundDiagnostics)
+  TGameSound = class(TInterfacedObject, IDirectSound)
     Device: Cardinal;
     Buffers: TFPList;
     MixerLock: TRTLCriticalSection;
@@ -91,14 +77,7 @@ type
     procedure Mix(Samples: PSingle; Frames: Integer);
     constructor Create;
     destructor Destroy; override;
-    function CreateSoundBuffer(const Desc: TDSBufferDesc; out Buffer: IDirectSoundBuffer; Outer: IInterface): LongInt; stdcall;
-    function GetCaps(Caps: Pointer): LongInt; stdcall;
-    function DuplicateSoundBuffer(Original: IDirectSoundBuffer; out Duplicate: IDirectSoundBuffer): LongInt; stdcall;
-    function SetCooperativeLevel(Window: Cardinal; Level: Cardinal): LongInt; stdcall;
-    function Compact: LongInt; stdcall;
-    function GetSpeakerConfig(out Configuration: Cardinal): LongInt; stdcall;
-    function SetSpeakerConfig(Configuration: Cardinal): LongInt; stdcall;
-    function Initialize(Guid: Pointer): LongInt; stdcall;
+    function CreateSoundBuffer(const Format: TSoundWaveFormat; ByteCount: Cardinal; out Buffer: IDirectSoundBuffer): LongInt; stdcall;
   end;
 
   TGameAudioMixer = class(TThreadEC)
@@ -155,11 +134,9 @@ begin
 end;
 
 procedure CheckGameSoundFailure(const Sound: IDirectSound);
-var
-  Diagnostics: IGameSoundDiagnostics;
 begin
-  if Supports(Sound, IGameSoundDiagnostics, Diagnostics) then
-    Diagnostics.CheckFailure;
+  if Sound <> nil then
+    Sound.CheckFailure;
 end;
 
 procedure TGameSound.Lock;
@@ -195,6 +172,7 @@ begin
   Mixer := TGameAudioMixer.Create(Self);
   Mixer.Start;
   SDL_PauseAudioDevice(Device, 0);
+  LogGameMessage(gllInfo, 'audio', 'SDL output: stereo float32 at ' + IntToStr(Desired.Frequency) + ' Hz');
 end;
 
 destructor TGameSound.Destroy;
@@ -210,15 +188,13 @@ begin
   inherited Destroy;
 end;
 
-constructor TGameSoundBuffer.Create(AOwner: TGameSound; const Desc: TDSBufferDesc);
+constructor TGameSoundBuffer.Create(AOwner: TGameSound; const Format: TSoundWaveFormat; ByteCount: Cardinal);
 begin
   inherited Create;
   Owner := AOwner;
   OwnerReference := AOwner;
-  Primary := Desc.Flags and DSBCAPS_PRIMARYBUFFER <> 0;
-  if Desc.WaveFormat <> nil then
-    Move(Desc.WaveFormat^, Wave, SizeOf(Wave));
-  SetLength(Data, Desc.BufferBytes);
+  Wave := Format;
+  SetLength(Data, ByteCount);
   if Wave.BitsPerSample = 8 then
     if Length(Data) > 0 then
       FillChar(Data[0], Length(Data), $80);
@@ -304,7 +280,7 @@ var
   Fraction, Step, Value: Double;
   Wrapped: Boolean;
 begin
-  if not Playing or Primary or (Wave.BlockAlign = 0) then
+  if not Playing then
     Exit;
   FrameCount := Length(Data) div Wave.BlockAlign;
   if FrameCount = 0 then
@@ -354,10 +330,6 @@ begin
   end;
 end;
 
-function TGameSoundBuffer.GetCaps(Caps: Pointer): LongInt;
-begin
-  Result := DSERR_UNSUPPORTED;
-end;
 function TGameSoundBuffer.GetCurrentPosition(PlayCursor: PCardinal; WriteCursor: PCardinal): LongInt;
 var
   Position: Cardinal;
@@ -376,33 +348,6 @@ begin
   end;
   Result := DS_OK;
 end;
-function TGameSoundBuffer.GetFormat(Format: Pointer; Size: Cardinal; Written: PCardinal): LongInt;
-begin
-  if Written <> nil then
-    Written^ := SizeOf(Wave);
-  if Format <> nil then
-  begin
-    if Size < SizeOf(Wave) then
-      Exit(DSERR_INVALIDPARAM);
-    Move(Wave, Format^, SizeOf(Wave));
-  end;
-  Result := DS_OK;
-end;
-function TGameSoundBuffer.GetVolume(out Volume: Integer): LongInt;
-begin
-  Volume := VolumeDb;
-  Result := DS_OK;
-end;
-function TGameSoundBuffer.GetPan(out Pan: Integer): LongInt;
-begin
-  Pan := PanDb;
-  Result := DS_OK;
-end;
-function TGameSoundBuffer.GetFrequency(out Frequency: Cardinal): LongInt;
-begin
-  Frequency := Wave.SamplesPerSecond;
-  Result := DS_OK;
-end;
 function TGameSoundBuffer.GetStatus(out Status: Cardinal): LongInt;
 begin
   Owner.Lock;
@@ -412,10 +357,6 @@ begin
     Owner.Unlock;
   end;
   Result := DS_OK;
-end;
-function TGameSoundBuffer.Initialize(DirectSound: Pointer; const Desc: TDSBufferDesc): LongInt;
-begin
-  Result := DSERR_ALREADYINITIALIZED;
 end;
 function TGameSoundBuffer.Lock(
     Offset, Bytes: Cardinal;
@@ -478,28 +419,6 @@ begin
   end;
   Result := DS_OK;
 end;
-function TGameSoundBuffer.SetFormat(Format: Pointer): LongInt;
-var
-  Value: TSoundWaveFormat;
-begin
-  if Format = nil then
-    Exit(DSERR_INVALIDPARAM);
-  Move(Format^, Value, SizeOf(Value));
-  if not (((Value.FormatTag = WAVE_FORMAT_PCM) and (Value.BitsPerSample in [8, 16, 24]))
-      or ((Value.FormatTag = WAVE_FORMAT_IEEE_FLOAT) and (Value.BitsPerSample = 32))) then
-    Exit(DSERR_BADFORMAT);
-  if not (Value.Channels in [1, 2])
-      or (Value.SamplesPerSecond = 0)
-      or (Value.BlockAlign <> Value.Channels * (Value.BitsPerSample div 8)) then
-    Exit(DSERR_BADFORMAT);
-  Owner.Lock;
-  try
-    Wave := Value;
-  finally
-    Owner.Unlock;
-  end;
-  Result := DS_OK;
-end;
 function TGameSoundBuffer.SetVolume(Volume: Integer): LongInt;
 begin
   Owner.Lock;
@@ -522,18 +441,6 @@ begin
   end;
   Result := DS_OK;
 end;
-function TGameSoundBuffer.SetFrequency(Frequency: Cardinal): LongInt;
-begin
-  if Frequency = 0 then
-    Exit(DSERR_INVALIDPARAM);
-  Owner.Lock;
-  try
-    Wave.SamplesPerSecond := Frequency;
-  finally
-    Owner.Unlock;
-  end;
-  Result := DS_OK;
-end;
 function TGameSoundBuffer.Stop: LongInt;
 begin
   Owner.Lock;
@@ -542,10 +449,6 @@ begin
   finally
     Owner.Unlock;
   end;
-  Result := DS_OK;
-end;
-function TGameSoundBuffer.Restore: LongInt;
-begin
   Result := DS_OK;
 end;
 function TGameSoundBuffer.SetNotificationPositions(Count: Cardinal; Positions: PDSPositionNotify): LongInt;
@@ -562,70 +465,28 @@ begin
   end;
   Result := DS_OK;
 end;
-function TGameSound.CreateSoundBuffer(const Desc: TDSBufferDesc; out Buffer: IDirectSoundBuffer; Outer: IInterface): LongInt;
+
+function TGameSound.CreateSoundBuffer(
+    const Format: TSoundWaveFormat;
+    ByteCount: Cardinal;
+    out Buffer: IDirectSoundBuffer
+): LongInt;
 begin
   Buffer := nil;
-  if Outer <> nil then
-    Exit(DSERR_NOAGGREGATION);
-  if (Desc.Flags and DSBCAPS_PRIMARYBUFFER = 0) and (Desc.WaveFormat = nil) then
+  if not (((Format.FormatTag = WAVE_FORMAT_PCM) and (Format.BitsPerSample in [8, 16, 24]))
+      or ((Format.FormatTag = WAVE_FORMAT_IEEE_FLOAT) and (Format.BitsPerSample = 32))) then
     Exit(DSERR_BADFORMAT);
-  Buffer := TGameSoundBuffer.Create(Self, Desc);
-  if Desc.WaveFormat <> nil then
-  begin
-    Result := Buffer.SetFormat(Desc.WaveFormat);
-    if Result <> DS_OK then
-      Buffer := nil;
-  end
-  else
-    Result := DS_OK;
-end;
-function TGameSound.GetCaps(Caps: Pointer): LongInt;
-begin
-  Result := DSERR_UNSUPPORTED;
-end;
-function TGameSound.DuplicateSoundBuffer(Original: IDirectSoundBuffer; out Duplicate: IDirectSoundBuffer): LongInt;
-begin
-  Duplicate := nil;
-  Result := DSERR_UNSUPPORTED;
-end;
-function TGameSound.SetCooperativeLevel(Window, Level: Cardinal): LongInt;
-begin
+  if not (Format.Channels in [1, 2])
+      or (Format.SamplesPerSecond = 0)
+      or (Format.BlockAlign <> Format.Channels * (Format.BitsPerSample div 8)) then
+    Exit(DSERR_BADFORMAT);
+  Buffer := TGameSoundBuffer.Create(Self, Format, ByteCount);
   Result := DS_OK;
 end;
-function TGameSound.Compact: LongInt;
+
+function CreateGameSound: IDirectSound;
 begin
-  Result := DS_OK;
-end;
-function TGameSound.GetSpeakerConfig(out Configuration: Cardinal): LongInt;
-begin
-  Configuration := 4;
-  Result := DS_OK;
-end;
-function TGameSound.SetSpeakerConfig(Configuration: Cardinal): LongInt;
-begin
-  if Configuration = 4 then
-    Result := DS_OK
-  else
-    Result := DSERR_UNSUPPORTED;
-end;
-function TGameSound.Initialize(Guid: Pointer): LongInt;
-begin
-  Result := DSERR_ALREADYINITIALIZED;
-end;
-function CreateGameSound(Guid: Pointer; out Sound: IDirectSound; Outer: IInterface): LongInt; stdcall;
-begin
-  Sound := nil;
-  if Outer <> nil then
-    Exit(DSERR_NOAGGREGATION);
-  // Pascal callers handle exceptions despite the HRESULT compatibility signature.
-  Sound := TGameSound.Create;
-  Result := DS_OK;
-end;
-function EnumerateGameSound(Callback: TDSEnumCallback; Context: Pointer): LongInt; stdcall;
-begin
-  if Assigned(Callback) then
-    Callback(nil, 'SDL default audio device', 'SDL2', Context);
-  Result := DS_OK;
+  Result := TGameSound.Create;
 end;
 
 end.

@@ -14476,7 +14476,6 @@ begin
                   TWeapon(CombatEvent^.Weapon).Ammo := RemainingAmmo;
                   if GetPlayer = CombatEvent^.Attacker then
                   begin
-                    SysUtils.Sleep(1);
                     if (TWeapon(CombatEvent^.Weapon).Ammo <> RemainingAmmo) and not GR_Main.CCInterface.GetTamperDetected then
                       GR_Main.CCInterface.SetTamperDetected(True);
                   end;

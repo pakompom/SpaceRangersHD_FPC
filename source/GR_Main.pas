@@ -11,8 +11,6 @@ uses
 {$ENDIF}
   GameSystem,
   GR_Music,
-  DirectSound,
-  EC_Thread,
   GR_Sound,
   EC_Data,
   EC_Buf,
@@ -145,8 +143,6 @@ var
 
   ScrollInteriorRect: TRect;
 
-  MainWindowHandle: Cardinal;
-
   WideCaseTable: array of TWideCasePair;
 
   InstallConfig: TBlockParEC;
@@ -229,8 +225,6 @@ var
 
   LastMouseMessageTick: Cardinal = 0;
 
-  ProcessorCoreCount: Integer = 1;
-
   GameRenderer: TGameRenderer = nil;
 
   OffscreenTexture: IGameImage = nil;
@@ -249,8 +243,6 @@ var
 
   PresentationFrameRate: Cardinal = 0;
 
-  RuntimeWatchdog: TThreadEC = nil;
-
   EditableSaveBlock: TBlockParEC;
 
   GameDataConfig: TBlockParEC;
@@ -267,21 +259,11 @@ var
 
   SecondarySavePreviewGraph: TGraphBufGR;
 
-  PerformanceCounterFrequency: Int64;
-
-  DebugCommandMessage: Cardinal;
-
-  RuntimeExitCheckCallback1: procedure;
-
-  RuntimeExitCheckCallback2: procedure;
-
   OnMessageIdle: TRuntimeCallbackGR;
 
   OnMessageResume: TRuntimeCallbackGR;
 
   CCInterface: TCCInterface;
-
-  RuntimeStartupTick: Cardinal;
 
   MainRuntimeThreadId: TThreadID;
 
@@ -299,10 +281,6 @@ var
 
 procedure LogMemoryUsage;
 
-procedure ApplyProcessAffinity;
-
-procedure CheckRuntimeWatchdog;
-
 procedure InitializePlatformRuntimeAndMainWindow;
 
 procedure LoadLanguageAndPackages;
@@ -312,8 +290,6 @@ procedure LoadSelectedModInstallBlocks;
 procedure ResetInstalledPackageState;
 
 procedure FinalizePlatformRuntime;
-
-function HasWow64Support: Boolean;
 
 procedure ShowAndFocusMainWindow;
 
@@ -343,7 +319,7 @@ function GR_WinMessage(Callback: TWindowMessageCallbackGR): Integer;
 
 function ApplyPendingDisplayChange: Boolean;
 
-function MainWindowProc(Window: Cardinal; Message: Cardinal; WParam: Cardinal; LParam: Integer): Integer; stdcall;
+procedure MainWindowProc(Message, WParam: Cardinal);
 
 function BeginFramePresentation(Tick: Cardinal): Boolean;
 
@@ -453,9 +429,6 @@ uses
   GlobalsV,
   Math,
   GameWindow,
-{$IFDEF MSWINDOWS}
-  Registry,
-{$ENDIF}
   SysUtils;
 
 var
@@ -882,47 +855,12 @@ begin
   Lock.Leave;
 end;
 
-procedure ApplyProcessAffinity;
-{$IFDEF MSWINDOWS}
-var
-  Mask: PtrUInt;
-begin
-  Mask := 1;
-  if MultiThreadEnabled then
-  begin
-    while SetProcessAffinityMask(GetCurrentProcess, Mask) do
-      Mask := (Mask shl 1) or 1;
-    Exit;
-  end;
-  SetProcessAffinityMask(GetCurrentProcess, Mask);
-end;
-{$ELSE}
-begin
-  // FPC workers are scheduled by the host OS; no process-wide CPU pinning.
-end;
-{$ENDIF}
-
-procedure CheckRuntimeWatchdog;
-begin
-  // The original jumped into generated x86 bytes to crash on watchdog failure.
-  // Report the same fatal condition without executing data as machine code.
-  if (RuntimeWatchdog <> nil) and not RuntimeWatchdog.IsRunning then
-    raise EWorkerFailure.Create('Runtime watchdog stopped');
-end;
-
 procedure InitializePlatformRuntimeAndMainWindow;
 begin
   InitializeGameVideo;
-  DirectSoundCreate := CreateGameSound;
-  DirectSoundEnumerate := EnumerateGameSound;
-  DebugCommandMessage := $C000;
   CopyGameFile('#ship_c.dbf', '#ship.dbf');
   LogGameMessage(gllInfo, 'startup', 'Game data compatibility version=' + GameVersionText);
-  PerformanceCounterFrequency := SDL_GetPerformanceFrequency;
-  if not InitializePackageCollection then
-    raise Exception.Create('Error while initializing package files');
-  // The UI uses this as an identity token. SDL owns the actual native window.
-  MainWindowHandle := 1;
+  InitializePackageCollection;
   InstallConfig := TBlockParEC.Create;
   InstallConfig.LoadFromTextFileWithEncodingProbe('install.txt', False);
   QuestMessages := TQuestMessages.Create;
@@ -959,8 +897,7 @@ begin
   ModInstallConfigs := TList.Create;
   ModLanguageInstallConfigs := TList.Create;
   LoadSelectedModInstallBlocks;
-  if not LoadConfiguredPackages then
-    raise Exception.Create('Error while openning package files');
+  LoadConfiguredPackages;
 end;
 
 procedure LoadSelectedModInstallBlocks;
@@ -1047,46 +984,7 @@ begin
   OffscreenTexture := nil;
   FreeAndNil(GameRenderer);
   CloseGameWindow;
-  MainWindowHandle := 0;
 end;
-
-function HasWow64Support: Boolean;
-{$IFDEF MSWINDOWS}
-type
-  TGetNativeSystemInfo = procedure(var Info: TSystemInfo); stdcall;
-  TIsWow64Process = function(Process: THandle; var IsWow64: LongBool): LongBool; stdcall;
-var
-  Module: HModule;
-  NativeSystemInfo: TGetNativeSystemInfo;
-  IsWow64Process: TIsWow64Process;
-  Wow64: LongBool;
-  Supported: Boolean;
-  Info: TSystemInfo;
-begin
-  Supported := False;
-  Module := GetModuleHandle('kernel32.dll');
-  NativeSystemInfo := GetProcAddress(Module, 'GetNativeSystemInfo');
-  if Assigned(NativeSystemInfo) then
-  begin
-    NativeSystemInfo(Info);
-    IsWow64Process := GetProcAddress(Module, 'IsWow64Process');
-    if Assigned(IsWow64Process) then
-      if IsWow64Process(GetCurrentProcess, Wow64) then
-        if Wow64 then
-          if GetProcAddress(GetModuleHandle('kernel32.dll'), 'Wow64DisableWow64FsRedirection') <> nil then
-            if GetProcAddress(Module, 'GetSystemWow64DirectoryA') <> nil then
-              if GetProcAddress(GetModuleHandle('advapi32.dll'), 'RegDeleteKeyExA') <> nil then
-                Supported := True;
-  end
-  else
-    GetSystemInfo(Info);
-  Result := Supported;
-end;
-{$ELSE}
-begin
-  Result := False;
-end;
-{$ENDIF}
 
 procedure ApplyMainWindowGeometry;
 var
@@ -1272,9 +1170,6 @@ var
   Block: TBlockParEC;
   Index, Count: Integer;
   Cursor: TCursorUnit;
-{$IFDEF MSWINDOWS}
-  Reg: TRegistry;
-{$ENDIF}
   MemoryStatus: TMemoryStatusEx;
 
 begin
@@ -1289,51 +1184,18 @@ begin
     LogGameMessage(gllInfo, 'config', 'Wine compatibility mode is set to ''' + Text + ExtraText + DetailText + '''')
   else
     LogGameMessage(gllInfo, 'config', 'Operating System=' + Text + ExtraText + DetailText);
-  Index := 0;
-  Count := 0;
-  while True do
-  begin
-    Reg := TRegistry.Create;
-    try
-      Reg.RootKey := HKEY_LOCAL_MACHINE;
-      if Reg.KeyExists('HARDWARE\DESCRIPTION\System\CentralProcessor\' + IntToStr(Index)) then
-        Inc(Count)
-      else
-        Break;
-      Inc(Index);
-    finally
-      Reg.Free;
-    end;
-  end;
-  Index := 0;
-  Text :=
-      TrimWideString(
-          ReadRegistryText(
-              HKEY_LOCAL_MACHINE,
-              WideString('HARDWARE\DESCRIPTION\System\CentralProcessor\' + IntToStr(Index)),
-              'Identifier',
-              ''
-          )
-      );
-  ExtraText :=
-      TrimWideString(
-          ReadRegistryText(
-              HKEY_LOCAL_MACHINE,
-              WideString('HARDWARE\DESCRIPTION\System\CentralProcessor\' + IntToStr(Index)),
-              'ProcessorNameString',
-              ''
-          )
-      );
+  ExtraText := TrimWideString(
+      ReadRegistryText(HKEY_LOCAL_MACHINE, 'HARDWARE\DESCRIPTION\System\CentralProcessor\0', 'ProcessorNameString', '')
+  );
 {$ELSE}
   LogGameMessage(gllInfo, 'config', 'Operating system: ' + GameOperatingSystemDescription);
-  Count := SDL_GetCPUCount;
   ExtraText := {$I %FPCTARGETCPU%};
 {$ENDIF}
+  Count := SDL_GetCPUCount;
   if Count <= 1 then
     DetailText := ' (1 core)'
   else
     DetailText := WideString(' (' + IntToStr(Count) + ' cores)');
-  ProcessorCoreCount := Max(Count, 1);
   LogGameMessage(gllInfo, 'config', 'Processor=' + ExtraText + DetailText);
 {$IFDEF MSWINDOWS}
   LogGameMessage(gllInfo, 'config', 'CPU clock estimate=' + IntToStr(Round(MeasureCpuClockMHz)) + ' MHz');
@@ -1387,7 +1249,6 @@ begin
     begin
       LogGameMessage(gllInfo, 'config', 'Updating user configuration: ' + Text);
       UserSettingsConfig.AddParam('CurrentVersion', GameVersionText);
-      UserSettingsConfig.SetOrAddParam('MultiThread', 'False');
       UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
     end
     else if UserSettingsConfig.GetParamByPathOrMarker('CurrentVersion') <> GameVersionText then
@@ -1421,9 +1282,6 @@ begin
   Text := GetGameUserDirectory + 'newgame.txt';
   if FileExists(NativeGamePath(AnsiString(PWideChar(Text)))) then
     NewGameSettingsConfig.LoadFromTextFileWithEncodingProbe(PWideChar(Text), True);
-  if UserSettingsConfig.CountParamsByPath('MultiThread') > 0 then
-    MultiThreadEnabled := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('MultiThread'));
-  ApplyProcessAffinity;
   PathGrowEnabled := True;
   if UserSettingsConfig.CountParams('PathGrow') > 0 then
     PathGrowEnabled := ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('PathGrow')));
@@ -1539,29 +1397,16 @@ begin
   end;
   SoundManager := TSoundControl.Create;
   MusicManager := TMusicControl.Create;
-  if XonarSoundDevice then
-    if (UserSettingsConfig.CountParams('RunWithXonarWithoutWarning') = 0)
-        or not ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('RunWithXonarWithoutWarning'))) then
-    begin
-      if UserSettingsConfig.CountParams('RunWithXonarWithoutWarning') = 0 then
-        UserSettingsConfig.AddParam('RunWithXonarWithoutWarning', 'True')
-      else
-        UserSettingsConfig.SetOrAddParam('RunWithXonarWithoutWarning', 'True');
-      Text := GetGameUserDirectory + 'CFG.TXT';
-      UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
-      ShowXonarWarning := True;
-    end;
   InitializeGameRenderer;
   ShowAndFocusMainWindow;
   LogGameMessage(
       gllInfo,
       'config',
       UnicodeFormat(
-          'Settings: language=%s; mobile-ui=%s; multithread=%s; sound=%s; music=%s',
+          'Settings: language=%s; mobile-ui=%s; sound=%s; music=%s',
           [
               SelectedLanguage,
               BoolToWideString(GameMobileUiEnabled),
-              BoolToWideString(MultiThreadEnabled),
               BoolToWideString(SoundEnabled),
               BoolToWideString(MusicEnabled)
           ]
@@ -1994,11 +1839,9 @@ begin
           OnMessageResume;
         MessageIdle := False;
         LastWindowMessageTick := GameTickCount;
-        Stage := 6;
         Stage := 7;
-        if Msg.message <> DebugCommandMessage then
-          if Msg.message = WM_QUIT then
-            ContinueLoop := 0;
+        if Msg.message = WM_QUIT then
+          ContinueLoop := 0;
         Stage := 8;
         if Msg.message = WM_MOUSEMOVE then
         begin
@@ -2008,7 +1851,7 @@ begin
         PreviousInputSource := CurrentGameInputSource;
         CurrentGameInputSource := Msg.Source;
         try
-          MainWindowProc(MainWindowHandle, Msg.Message, Msg.WParam, Msg.LParam);
+          MainWindowProc(Msg.Message, Msg.WParam);
           Stage := 10;
           if Assigned(Callback) and GameWindowFocused then
             Callback(Msg.message, Msg.wParam, Msg.lParam);
@@ -2115,7 +1958,7 @@ begin
   Result := True;
 end;
 
-function MainWindowProc(Window, Message, WParam: Cardinal; LParam: Integer): Integer; stdcall;
+procedure MainWindowProc(Message, WParam: Cardinal);
 var
   Index: Integer;
 begin
@@ -2182,62 +2025,15 @@ begin
     if ExitScreenLoop then
       PostGameMessage(WM_QUIT, 0, 0);
   end
-  else if Message = WM_ERASEBKGND then
-  begin
-    Result := 1;
-    Exit;
-  end
   else if Message = WM_PAINT then
   begin
     if WindowedModeRequested and (GameRenderer <> nil) then
       PresentScreenBuffer;
   end
-  else if Message = WM_MOUSEMOVE then
-  begin
-  end
-  else if Message = WM_LBUTTONDOWN then
-  begin
-  end
-  else if Message = WM_LBUTTONUP then
-  begin
-  end
-  else if Message = WM_RBUTTONDOWN then
-  begin
-  end
-  else if Message = WM_RBUTTONUP then
-  begin
-  end
-  else if (Message = WM_SYSKEYDOWN) and (WParam in [VK_MENU, VK_LEFT..VK_DOWN]) then
-  begin
-    Result := 1;
-    Exit;
-  end
-  else if (Message = WM_SYSKEYUP) and (WParam in [VK_MENU, VK_LEFT..VK_DOWN]) then
-  begin
-    Result := 1;
-    Exit;
-  end
-  else if Message = WM_KEYDOWN then
-  begin
-    if (WParam = Ord('R'))
-        and IsVirtualKeyDown(VK_CONTROL)
-        and IsVirtualKeyDown(VK_SHIFT)
-        and IsVirtualKeyDown(VK_MENU)
-        and (CurrentScreenId <> screenNone) then
-    begin
-    end;
-  end
   else if Message = WM_CLOSE then
     ExitScreenLoop := True
   else if Message = WM_CANCELMODE then
-    RuntimeActive := False
-  else if Message = WM_TIMER then
-  begin
-    CheckRuntimeWatchdog;
-    Result := 1;
-    Exit;
-  end;
-  Result := 0;
+    RuntimeActive := False;
 end;
 
 function BeginFramePresentation(Tick: Cardinal): Boolean;
