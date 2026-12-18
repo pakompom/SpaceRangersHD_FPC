@@ -165,15 +165,7 @@ struct SVOVertex {
     static const DWORD FVF = VO_FVF;
 };
 
-struct SVOTriangle {
-    union {
-        struct {
-            int i0, i1, i2;
-        };
-        int i[3];
-    };
-    // D3DXVECTOR3 norm;
-};
+struct SVOTriangle { int i0, i1, i2; };
 
 struct SVOIndices16 {
     word i0, i1, i2;
@@ -298,14 +290,6 @@ struct SVOGeometry {
     // SVOVertex      *m_Vertices;
     // int             m_VerticesCnt;
 
-    SVOTriangle *m_Triangles;
-    int m_TrianglesCnt;
-    // union
-    //{
-    //    SVOIndices16 *m_Idx16;
-    //    SVOIndices32 *m_Idx32;
-    //};
-    // int             m_IdxCnt;
     SBigIBSource m_Idxs;
     int m_OpaqueOffset;  // Optional cache-ordered copy, in indices.
     // int             m_IdxStride;    // 2 or 4
@@ -338,6 +322,8 @@ class CVectorObject : public CCacheData {
     static CBigVB<SVOVertex> *m_VB;
     static CBigIB *m_IB;
 
+    struct PickMesh;
+    mutable std::vector<PickMesh> m_PickMeshes;
     SVOGeometry m_Geometry{};
     std::vector<SVOShadowFrame> m_ShadowFrames;
 #ifdef MATRIX_HOSTED
@@ -349,9 +335,6 @@ class CVectorObject : public CCacheData {
     CBlockPar m_Props;
 
     static SVOHeader *Header(const CBuf &buf) { return (SVOHeader *)buf.Get(); }
-
-    bool PickSimple(const D3DXMATRIX &ma, const D3DXMATRIX &ima, const D3DXVECTOR3 &origin, const D3DXVECTOR3 &dir,
-                    float *outt) const;
 
     SRemindCore m_RemindCore;
 

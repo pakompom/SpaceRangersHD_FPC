@@ -8,6 +8,7 @@
 
 #include "VectorObject.hpp"
 #include <array>
+#include <bit>
 #include <unordered_map>
 #include <climits>
 #include <vector>
@@ -28,6 +29,84 @@ extern Base::CHeap *g_MatrixHeap;
 
 CBigVB<SVOVertex> *CVectorObject::m_VB;
 CBigIB *CVectorObject::m_IB;
+
+// A model frame is immutable and shared across instances. Build its picker only
+// after a ray reaches the local box. Seams and hard normals duplicate positions
+// in the render stream, but each distinct position needs just one projection.
+struct CVectorObject::PickMesh {
+    std::vector<SVOTriangle> faces;
+    std::vector<float> positions;
+    std::vector<BYTE> flags;
+
+    template<class Vertex>
+    void prepare(Vertex vertex) {
+        if (faces.empty()) return;
+        // At most three new points per face. Keep the temporary lookup flat
+        // so the first shot at an animated model doesn't allocate per vertex.
+        std::vector<int> slots(std::bit_ceil(faces.size() * 4), -1);
+        std::vector<D3DXVECTOR3> points;
+        points.reserve(faces.size());
+        auto map = [&](int index) {
+            const auto &p = vertex(index);
+            auto bits = std::bit_cast<std::array<uint32_t, 3>>(p);
+            size_t hash = (bits[0] * 31 + bits[1]) * 31 + bits[2];
+            hash ^= hash >> 16;
+            for (;;) {
+                auto &slot = slots[hash++ & (slots.size() - 1)];
+                if (slot < 0) {
+                    slot = int(points.size());
+                    points.push_back(p);
+                    return slot;
+                }
+                if (!memcmp(&p, &points[slot], sizeof(p))) return slot;
+            }
+        };
+        for (auto &face : faces)
+            face = {map(face.i0), map(face.i1), map(face.i2)};
+        // Three contiguous columns for the projection loop on any axis.
+        flags.resize(points.size());
+        positions.reserve(points.size() * 3);
+        for (const auto &p : points) positions.push_back(p.x);
+        for (const auto &p : points) positions.push_back(p.y);
+        for (const auto &p : points) positions.push_back(p.z);
+    }
+
+    bool pick(const D3DXVECTOR3 &p, const D3DXVECTOR3 &d, float *outt) {
+        const auto n = flags.size();
+        if (!n) return false;
+        const auto *x = positions.data(), *y = x + n, *z = y + n;
+        struct Axis { const float *v; float origin, dir; };
+        Axis a{x, p.x, d.x}, b{y, p.y, d.y}, c{z, p.z, d.z};
+        // Project along the largest ray component, with the original tie order.
+        if (std::abs(a.dir) >= std::abs(b.dir)) {
+            if (std::abs(a.dir) >= std::abs(c.dir)) std::swap(a, c);
+        }
+        else if (std::abs(b.dir) >= std::abs(c.dir)) std::swap(b, c);
+        const float k = 1.f / c.dir, u = -a.dir * k, v = -b.dir * k;
+        const float cx = a.origin + c.origin * u, cy = b.origin + c.origin * v;
+        auto side = [](float f) {
+            // Preserve the original sign and zero test, including its 27-bit mask.
+            const auto bits = std::bit_cast<uint32_t>(f);
+            return bits & 0x07ffffff ? (bits >> 31) + 1 : 0;
+        };
+        auto *f = flags.data();
+        for (size_t i = 0; i < n; ++i)
+            f[i] = BYTE(side(a.v[i] + c.v[i] * u - cx) | (side(b.v[i] + c.v[i] * v - cy) << 2));
+
+        float nearest = 1e20f;
+        auto point = [&](int i) { return D3DXVECTOR3{x[i], y[i], z[i]}; };
+        for (const auto &face : faces) {
+            if (f[face.i0] & f[face.i1] & f[face.i2]) continue;
+            float t, tu, tv;
+            if (IntersectTriangle(p, d, point(face.i0), point(face.i1), point(face.i2), t, tu, tv)
+                && t >= 0 && t < nearest)
+                nearest = t;
+        }
+        if (nearest == 1e20f) return false;
+        if (outt) *outt = nearest;
+        return true;
+    }
+};
 
 static bool FreeObjectResources(uintptr_t user) {
     DTRACE();
@@ -63,6 +142,7 @@ void CVectorObject::Unload() {
 #ifdef MATRIX_HOSTED
     if (m_ShadowRays) DESTROY_VB(m_ShadowRays);
 #endif
+    m_PickMeshes.clear();
     m_ShadowFrames.clear();
     DTRACE();
 
@@ -98,9 +178,6 @@ void CVectorObject::Unload() {
                 HFree(m_Geometry.m_Vertices.verts, g_CacheHeap);
             }
             m_Geometry.m_Vertices.verts = NULL;
-        }
-        if (m_Geometry.m_Triangles != NULL) {
-            HFree(m_Geometry.m_Triangles, g_CacheHeap);
         }
         if (m_Geometry.m_Idxs.inds != NULL) {
             if (m_IB->DelSource(&m_Geometry.m_Idxs)) {
@@ -443,11 +520,6 @@ void CVectorObject::LoadSpecial(EObjectLoad olf, SKIN_GET sg, DWORD gsp) {
         if (c) {
             int sz = c->GetArrayLength(0);
 
-            // m_Geometry.m_IdxCnt = sz / sizeof(WORD);
-            m_Geometry.m_TrianglesCnt = sz / (3 * sizeof(WORD));
-            m_Geometry.m_Triangles =
-                    (SVOTriangle *)HAlloc(sizeof(SVOTriangle) * m_Geometry.m_TrianglesCnt, g_CacheHeap);
-
             m_Geometry.m_Idxs.size = sz;
             m_Geometry.m_Idxs.inds = (WORD *)HAlloc(sz, g_CacheHeap);
             memcpy(m_Geometry.m_Idxs.inds, c->GetFirst<BYTE>(0), sz);
@@ -455,15 +527,6 @@ void CVectorObject::LoadSpecial(EObjectLoad olf, SKIN_GET sg, DWORD gsp) {
             orderOpaqueIndices(m_Geometry);
 #endif
             m_IB->AddSource(&m_Geometry.m_Idxs);
-
-            // TODO : restore triangles
-
-            WORD *idx = m_Geometry.m_Idxs.inds;
-            for (int i = 0; i < m_Geometry.m_TrianglesCnt; ++i, idx += 3) {
-                m_Geometry.m_Triangles[i].i0 = *(idx + 0);
-                m_Geometry.m_Triangles[i].i1 = *(idx + 1);
-                m_Geometry.m_Triangles[i].i2 = *(idx + 2);
-            }
         }
     }
     {
@@ -589,272 +652,67 @@ void CVectorObject::EnumFrameVerts(int noframe, ENUM_VERTS_HANDLER evh, uintptr_
     }
 }
 
-bool CVectorObject::PickSimple(const D3DXMATRIX &ma, const D3DXMATRIX &ima, const D3DXVECTOR3 &origin,
-                               const D3DXVECTOR3 &dir, float *outt) const {
-    float kt, ku, kv, okt = 1e20f;
-    bool rv = false;
-
-    D3DXVECTOR3 _orig, _dir;
-
-    D3DXVec3TransformCoord(&_orig, &m_GeometrySimple->m_AsIs.m_Center, &ma);
-
-    if (!IsIntersectSphere(_orig, m_GeometrySimple->m_AsIs.m_Radius * ma._33, origin, dir, kt))
-        return false;
-
-    D3DXVec3TransformCoord(&_orig, &origin, &ima);
-    D3DXVec3TransformNormal(&_dir, &dir, &ima);
-
-    // if (!IsIntersectSphere(m_GeometrySimple->m_AsIs.m_Center, m_GeometrySimple->m_AsIs.m_Radius * ma._33, _orig,
-    // _dir, kt)) return false;
-
-    if (!D3DXBoxBoundProbe(&m_GeometrySimple->m_AsIs.m_Mins, &m_GeometrySimple->m_AsIs.m_Maxs, &_orig, &_dir))
-        return false;
-
-    static thread_local std::vector<BYTE> scratch;
-    scratch.resize(m_GeometrySimple->m_AsIs.m_VertsCnt);
-    BYTE* vflags = scratch.data();
-
-    // TAKT_BEGIN();
-
-    D3DXVECTOR3 *cv;
-
-    D3DXVECTOR3 adir;
-
-    *(((DWORD *)&adir) + 0) = *(((DWORD *)&_dir) + 0) & 0x7FFFFFFF;  // adir.x = abs(pd._dir.x);
-    *(((DWORD *)&adir) + 1) = *(((DWORD *)&_dir) + 1) & 0x7FFFFFFF;  // adir.y = abs(pd._dir.y);
-    *(((DWORD *)&adir) + 2) = *(((DWORD *)&_dir) + 2) & 0x7FFFFFFF;  // adir.z = abs(pd._dir.z);
-
-    if (adir.x >= adir.y) {
-        if (adir.x >= adir.z) {
-            // YZ
-
-            float kk = 1.0f / _dir.x;
-            float k[2] = {-_dir.y * kk, -_dir.z * kk};
-            float coordc[2] = {_orig.y + _orig.x * k[0], _orig.z + _orig.x * k[1]};
-            for (int i = 0; i < m_GeometrySimple->m_AsIs.m_VertsCnt; ++i) {
-                cv = m_GeometrySimple->m_Verts + i;
-
-                float coord[2] = {cv->y + cv->x * k[0] - coordc[0], cv->z + cv->x * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + i) = r0 | r1;
-            }
-        }
-        else {
-            // XY
-            goto calcxy;
-        }
-    }
-    else {
-        if (adir.y >= adir.z) {
-            // XZ
-            float kk = 1.0f / _dir.y;
-            float k[2] = {k[0] = -_dir.x * kk, k[1] = -_dir.z * kk};
-
-            float coordc[2] = {_orig.x + _orig.y * k[0], _orig.z + _orig.y * k[1]};
-            for (int i = 0; i < m_GeometrySimple->m_AsIs.m_VertsCnt; ++i) {
-                cv = m_GeometrySimple->m_Verts + i;
-
-                float coord[2] = {cv->x + cv->y * k[0] - coordc[0], cv->z + cv->y * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + i) = r0 | r1;
-            }
-        }
-        else {
-        calcxy:
-            // XY
-
-            float kk = 1.0f / _dir.z;
-            float k[2] = {k[0] = -_dir.x * kk, -_dir.y * kk};
-
-            float coordc[2] = {_orig.x + _orig.z * k[0], _orig.y + _orig.z * k[1]};
-
-            for (int i = 0; i < m_GeometrySimple->m_AsIs.m_VertsCnt; ++i) {
-                cv = m_GeometrySimple->m_Verts + i;
-
-                float coord[2] = {cv->x + cv->z * k[0] - coordc[0], cv->y + cv->z * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + i) = r0 | r1;
-            }
-        }
-    }
-
-    SVOTriangle *trb = m_GeometrySimple->m_Tris;
-    SVOTriangle *tre = trb + m_GeometrySimple->m_AsIs.m_TriCnt;
-
-    D3DXVECTOR3 *vs = m_GeometrySimple->m_Verts;
-
-    for (; trb < tre; ++trb) {
-        if ((*(vflags + trb->i0) & *(vflags + trb->i1) & *(vflags + trb->i2)) == 0) {
-            if (IntersectTriangle(_orig, _dir, *(vs + trb->i0), *(vs + trb->i1), *(vs + trb->i2), kt, ku, kv) &&
-                kt < okt && kt >= 0.0f) {
-                okt = kt;
-                rv = true;
-            }
-        }
-    }
-    if (rv && outt) {
-        *outt = okt;
-    }
-    return rv;
-}
-
 bool CVectorObject::Pick(int noframe, const D3DXMATRIX &ma, const D3DXMATRIX &ima, const D3DXVECTOR3 &origin,
                          const D3DXVECTOR3 &dir, float *outt) const {
-    if (m_GeometrySimple)
-        return PickSimple(ma, ima, origin, dir, outt);
-    return PickFull(noframe, ma, ima, origin, dir, outt);
+    if (!m_GeometrySimple)
+        return PickFull(noframe, ma, ima, origin, dir, outt);
+    const auto &g = *m_GeometrySimple;
+    const auto &k = g.m_AsIs;
+    D3DXVECTOR3 p, d;
+    float t;
+    D3DXVec3TransformCoord(&p, &k.m_Center, &ma);
+    if (!IsIntersectSphere(p, k.m_Radius * ma._33, origin, dir, t)) return false;
+    D3DXVec3TransformCoord(&p, &origin, &ima);
+    D3DXVec3TransformNormal(&d, &dir, &ima);
+    if (!D3DXBoxBoundProbe(&k.m_Mins, &k.m_Maxs, &p, &d)) return false;
+
+    // The optional simplified collision mesh is independent of animation.
+    if (m_PickMeshes.empty()) m_PickMeshes.resize(m_Geometry.m_FramesCnt + 1);
+    auto &mesh = m_PickMeshes.back();
+    if (mesh.faces.empty() && k.m_TriCnt > 0) {
+        mesh.faces.assign(g.m_Tris, g.m_Tris + k.m_TriCnt);
+        mesh.prepare([&](int i) -> const D3DXVECTOR3 & {
+            if (i < 0 || i >= k.m_VertsCnt) ERROR_E;
+            return g.m_Verts[i];
+        });
+    }
+    return mesh.pick(p, d, outt);
 }
 
 bool CVectorObject::PickFull(int noframe, const D3DXMATRIX &ma, const D3DXMATRIX &ima, const D3DXVECTOR3 &origin,
                              const D3DXVECTOR3 &dir, float *outt) const {
-    DTRACE();
+    const auto &g = m_Geometry;
+    const auto &k = g.m_Frames[noframe];
+    D3DXVECTOR3 p, d;
+    float t;
+    D3DXVec3TransformCoord(&p, &k.m_GeoCenter, &ma);
+    if (!IsIntersectSphere(p, k.m_Radius * ma._33, origin, dir, t)) return false;
+    D3DXVec3TransformCoord(&p, &origin, &ima);
+    D3DXVec3TransformNormal(&d, &dir, &ima);
+    if (!D3DXBoxBoundProbe(&k.m_Min, &k.m_Max, &p, &d)) return false;
 
-    SVOKadr *fr;
-
-    float kt, ku, kv, okt = 1e20f;
-    bool rv = false;
-
-    D3DXVECTOR3 _orig, _dir;
-
-    fr = m_Geometry.m_Frames + noframe;
-
-    D3DXVec3TransformCoord(&_orig, &fr->m_GeoCenter, &ma);
-
-    if (!IsIntersectSphere(_orig, fr->m_Radius * ma._33, origin, dir, kt))
-        return false;
-
-    D3DXVec3TransformCoord(&_orig, &origin, &ima);
-    D3DXVec3TransformNormal(&_dir, &dir, &ima);
-
-    if (!D3DXBoxBoundProbe(&fr->m_Min, &fr->m_Max, &_orig, &_dir))
-        return false;
-
-    int i;
-
-    static thread_local std::vector<BYTE> scratch;
-    scratch.resize(m_Geometry.m_Vertices.size / sizeof(SVOVertex));
-    BYTE* vflags = scratch.data();
-    BYTE *cvflags;
-
-    // TAKT_BEGIN();
-
-    SVOVertex *cv;
-
-    D3DXVECTOR3 adir;
-
-    *(((DWORD *)&adir) + 0) = *(((DWORD *)&_dir) + 0) & 0x7FFFFFFF;  // adir.x = abs(pd._dir.x);
-    *(((DWORD *)&adir) + 1) = *(((DWORD *)&_dir) + 1) & 0x7FFFFFFF;  // adir.y = abs(pd._dir.y);
-    *(((DWORD *)&adir) + 2) = *(((DWORD *)&_dir) + 2) & 0x7FFFFFFF;  // adir.z = abs(pd._dir.z);
-
-    int *verts = m_Geometry.m_VerticesIdx + fr->m_VerStart;
-    int *vertse = verts + fr->m_VerCnt;
-
-    if (adir.x >= adir.y) {
-        if (adir.x >= adir.z) {
-            // YZ
-
-            float kk = 1.0f / _dir.x;
-            float k[2] = {-_dir.y * kk, -_dir.z * kk};
-            float coordc[2] = {_orig.y + _orig.x * k[0], _orig.z + _orig.x * k[1]};
-            while (verts < vertse) {
-                int vi = *verts++;
-                cv = m_Geometry.m_Vertices.verts + vi;
-
-                float coord[2] = {cv->v.y + cv->v.x * k[0] - coordc[0], cv->v.z + cv->v.x * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + vi) = r0 | r1;
-            }
+    if (m_PickMeshes.empty()) m_PickMeshes.resize(g.m_FramesCnt + 1);
+    auto &mesh = m_PickMeshes[noframe];
+    if (mesh.faces.empty()) {
+        // Picking uses the original triangle ranges, even for models with
+        // separately optimized drawing indices.
+        const int indices = g.m_OpaqueOffset ? g.m_OpaqueOffset : int(g.m_Idxs.size / sizeof(WORD));
+        for (int i = 0; i < k.m_UnionCnt; ++i) {
+            const auto &group = g.m_Unions[g.m_UnionsIdx[k.m_UnionStart + i]];
+            if (group.m_TriStart < 0 || group.m_TriCnt < 0 || group.m_TriStart > indices / 3 - group.m_TriCnt)
+                ERROR_E;
+            auto idx = g.m_Idxs.inds + group.m_TriStart * 3;
+            const int base = group.m_Base;
+            if (base < 0 || base > int(g.m_Vertices.size / sizeof(SVOVertex))) ERROR_E;
+            for (int j = 0; j < group.m_TriCnt; ++j, idx += 3)
+                mesh.faces.push_back({base + idx[0], base + idx[1], base + idx[2]});
         }
-        else {
-            // XY
-            goto calcxy;
-        }
+        mesh.prepare([&](int i) -> const D3DXVECTOR3 & {
+            if (i >= int(g.m_Vertices.size / sizeof(SVOVertex))) ERROR_E;
+            return g.m_Vertices.verts[i].v;
+        });
     }
-    else {
-        if (adir.y >= adir.z) {
-            // XZ
-            float kk = 1.0f / _dir.y;
-            float k[2] = {k[0] = -_dir.x * kk, k[1] = -_dir.z * kk};
-
-            float coordc[2] = {_orig.x + _orig.y * k[0], _orig.z + _orig.y * k[1]};
-            while (verts < vertse) {
-                int vi = *verts++;
-                cv = m_Geometry.m_Vertices.verts + vi;
-
-                float coord[2] = {cv->v.x + cv->v.y * k[0] - coordc[0], cv->v.z + cv->v.y * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + vi) = r0 | r1;
-            }
-        }
-        else {
-        calcxy:
-            // XY
-
-            float kk = 1.0f / _dir.z;
-            float k[2] = {k[0] = -_dir.x * kk, -_dir.y * kk};
-
-            float coordc[2] = {_orig.x + _orig.z * k[0], _orig.y + _orig.z * k[1]};
-
-            while (verts < vertse) {
-                int vi = *verts++;
-                cv = m_Geometry.m_Vertices.verts + vi;
-
-                float coord[2] = {cv->v.x + cv->v.z * k[0] - coordc[0], cv->v.y + cv->v.z * k[1] - coordc[1]};
-                DWORD t0 = *((DWORD *)&coord[0]);
-                DWORD t1 = *((DWORD *)&coord[1]);
-                BYTE r0 = (BYTE((t0 >> 31) + 1) & BYTE(((t0 & 0x7FFFFFF) == 0) ? 0 : -1));
-                BYTE r1 = (BYTE(((t1 >> 31) + 1) << 2) & BYTE(((t1 & 0x7FFFFFF) == 0) ? 0 : -1));
-
-                *(vflags + vi) = r0 | r1;
-            }
-        }
-    }
-
-    for (i = 0; i < fr->m_UnionCnt; ++i) {
-        SVOUnion *gr = m_Geometry.m_Unions + m_Geometry.m_UnionsIdx[i + fr->m_UnionStart];
-
-        SVOVertex *vs = m_Geometry.m_Vertices.verts + gr->m_Base;
-        cvflags = vflags + gr->m_Base;
-
-        SVOTriangle *tbegin = m_Geometry.m_Triangles + gr->m_TriStart;
-        SVOTriangle *tend = tbegin + gr->m_TriCnt;
-
-        while (tbegin < tend) {
-            if ((*(cvflags + tbegin->i0) & *(cvflags + tbegin->i1) & *(cvflags + tbegin->i2)) == 0) {
-                if (IntersectTriangle(_orig, _dir, (vs + tbegin->i0)->v, (vs + tbegin->i1)->v, (vs + tbegin->i2)->v, kt,
-                                      ku, kv) &&
-                    kt < okt && kt >= 0.0f) {
-                    okt = kt;
-                    rv = true;
-                }
-            }
-            ++tbegin;
-        }
-    }
-    if (rv && outt) {
-        *outt = okt;
-    }
-    return rv;
+    return mesh.pick(p, d, outt);
 }
 
 /*
@@ -1113,37 +971,20 @@ void CVectorObject::SortIndexForAlpha(D3DXMATRIX & ma)
 void CVectorObject::GetBound(int noframe, const D3DXMATRIX &ma, D3DXVECTOR3 &bmin, D3DXVECTOR3 &bmax) const {
     DTRACE();
 
-    SVOKadr *k = m_Geometry.m_Frames + noframe;
-
-    bmin = D3DXVECTOR3(1e30f, 1e30f, 1e30f);
-    bmax = D3DXVECTOR3(-1e30f, -1e30f, -1e30f);
-    D3DXVECTOR3 v[8];
-
-    v[0] = D3DXVECTOR3(k->m_Min.x, k->m_Min.y, k->m_Min.z);
-    v[1] = D3DXVECTOR3(k->m_Max.x, k->m_Min.y, k->m_Min.z);
-    v[2] = D3DXVECTOR3(k->m_Max.x, k->m_Max.y, k->m_Min.z);
-    v[3] = D3DXVECTOR3(k->m_Min.x, k->m_Max.y, k->m_Min.z);
-    v[4] = D3DXVECTOR3(k->m_Min.x, k->m_Min.y, k->m_Max.z);
-    v[5] = D3DXVECTOR3(k->m_Max.x, k->m_Min.y, k->m_Max.z);
-    v[6] = D3DXVECTOR3(k->m_Max.x, k->m_Max.y, k->m_Max.z);
-    v[7] = D3DXVECTOR3(k->m_Min.x, k->m_Max.y, k->m_Max.z);
-
-    D3DXVec3TransformCoordArray(v, sizeof(D3DXVECTOR3), v, sizeof(D3DXVECTOR3), &ma, 8);
-
-    for (int u = 0; u < 8; u++) {
-        if (v[u].x < bmin.x)
-            bmin.x = v[u].x;
-        if (v[u].y < bmin.y)
-            bmin.y = v[u].y;
-        if (v[u].z < bmin.z)
-            bmin.z = v[u].z;
-        if (v[u].x > bmax.x)
-            bmax.x = v[u].x;
-        if (v[u].y > bmax.y)
-            bmax.y = v[u].y;
-        if (v[u].z > bmax.z)
-            bmax.z = v[u].z;
-    }
+    // Model and light views are affine. Each output coordinate is a sum
+    // of three independent terms, so take their extrema directly, retaining
+    // the same addition order as transforming all eight box corners.
+    const auto &k = m_Geometry.m_Frames[noframe];
+    auto bounds = [&](float x, float y, float z, float w, float &lo, float &hi) {
+        const float ax = k.m_Min.x * x, bx = k.m_Max.x * x;
+        const float ay = k.m_Min.y * y, by = k.m_Max.y * y;
+        const float az = k.m_Min.z * z, bz = k.m_Max.z * z;
+        lo = std::min(ax, bx) + std::min(ay, by) + std::min(az, bz) + w;
+        hi = std::max(ax, bx) + std::max(ay, by) + std::max(az, bz) + w;
+    };
+    bounds(ma._11, ma._21, ma._31, ma._41, bmin.x, bmax.x);
+    bounds(ma._12, ma._22, ma._32, ma._42, bmin.y, bmax.y);
+    bounds(ma._13, ma._23, ma._33, ma._43, bmin.z, bmax.z);
 }
 
 void CVectorObject::CalcShadowProjMatrix(int noframe, SProjData &pd, D3DXVECTOR3 &dir, float addsize) {
