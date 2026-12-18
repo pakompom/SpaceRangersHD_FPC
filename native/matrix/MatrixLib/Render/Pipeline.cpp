@@ -324,7 +324,9 @@ struct Renderer {
     sg_sampler whiteSampler{};
     std::map<std::pair<unsigned, unsigned>, Image> depths;
     Image white;
-    const bool hasBaseVertex = sg_query_features().draw_base_vertex;
+    // Keep mesh offsets in the vertex binding on GLES. Even 3.2 drivers
+    // can stall with GL_OUT_OF_MEMORY in batches with large vertex bases.
+    const bool useBaseVertex = sg_query_backend() != SG_BACKEND_GLES3 && sg_query_features().draw_base_vertex;
     Stream vertices, indices;
     std::vector<Command> commands;
     sg_pass_action action{};
@@ -728,9 +730,8 @@ void bindGeometry(Command& cmd, const DrawState& state, Batch draw, Renderer& re
         }
     }
     cmd.indexed = format != SG_INDEXTYPE_NONE;
-    // Keep shared pages bound. In GLES each vertex buffer offset change
-    // would otherwise reissue every vertex attribute pointer.
-    if (cmd.indexed && renderer.hasBaseVertex && !(draw.stride & 3)) {
+    // A base vertex lets successive meshes keep the same page binding.
+    if (cmd.indexed && renderer.useBaseVertex && !(draw.stride & 3)) {
         cmd.baseVertex = int(offset / draw.stride);
         offset %= draw.stride;
     }
