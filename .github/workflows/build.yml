@@ -166,32 +166,14 @@ jobs:
 
       - name: Identify cache inputs
         id: cache-inputs
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          # CMake and FPC caches contain absolute paths and host-specific tools.
-          {
-            printf '%s\n' "$ImageOS" "$ImageVersion" "$GITHUB_WORKSPACE" "$TARGET"
-            python -c 'import os; print(min(6, os.cpu_count() or 1))'
-            dpkg-query -W
-            clang --version
-            fpc -iV
-            cmake --version
-            if [[ "$TARGET" == android ]]; then
-              cat "$ANDROID_NDK_HOME/source.properties"
-            fi
-          } > "$RUNNER_TEMP/toolchain.txt"
-          {
-            echo "toolchain=$(sha256sum "$RUNNER_TEMP/toolchain.txt" | cut -d ' ' -f 1)"
-            echo "fpc=$(git -C vendor/fpc rev-parse HEAD)"
-          } >> "$GITHUB_OUTPUT"
+        run: python .github/scripts/cache_inputs.py ${{ matrix.target }}
 
       - name: Restore FPC compiler and runtime
         id: compiler-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ matrix.compiler_paths }}
-          key: fpc-v1-${{ matrix.platform }}-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.fpc }}-${{ hashFiles('tools/compiler.py', 'tools/build_support.py', 'tools/targets.py') }}
+          key: fpc-v2-${{ matrix.platform }}-${{ steps.cache-inputs.outputs.compiler }}
 
       - name: Prepare FPC compiler and runtime
         env:
@@ -233,7 +215,8 @@ jobs:
             .local/android-arm64/release/native
             .local/android-arm32/release/dependencies
             .local/android-arm32/release/native
-          key: android-native-v1-${{ steps.cache-inputs.outputs.toolchain }}-${{ hashFiles('tools/android.py', 'tools/build_support.py', 'tools/targets.py', 'native/**', 'vendor/sokol/**', 'platform/android/main.cpp') }}
+          key: android-native-v1-${{ steps.cache-inputs.outputs.native }}-${{ hashFiles('native/**', 'vendor/sokol/**', 'platform/android/main.cpp') }}
+          restore-keys: android-native-v1-${{ steps.cache-inputs.outputs.native }}-
 
       - name: Build release binaries
         run: python tools/build.py --target=${{ matrix.target }} --release ${{ matrix.options }}
@@ -328,27 +311,14 @@ jobs:
 
       - name: Identify cache inputs
         id: cache-inputs
-        run: |
-          # Keep host bootstrap tools and the pinned cross SDK in cache identity.
-          {
-            printf '%s\n' "$ImageOS" "$ImageVersion" "$GITHUB_WORKSPACE" "$LLVM_MINGW" "$LLVM_MINGW_SHA256"
-            python -c 'import os; print(min(6, os.cpu_count() or 1))'
-            dpkg-query -W
-            clang --version
-            fpc -iV
-            cmake --version
-          } > "$RUNNER_TEMP/toolchain.txt"
-          {
-            echo "toolchain=$(sha256sum "$RUNNER_TEMP/toolchain.txt" | cut -d ' ' -f 1)"
-            echo "fpc=$(git -C vendor/fpc rev-parse HEAD)"
-          } >> "$GITHUB_OUTPUT"
+        run: python .github/scripts/cache_inputs.py win64
 
       - name: Restore FPC compiler and runtime
         id: compiler-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .local/fpc/x86_64-win64
-          key: fpc-v1-x86_64-win64-${{ steps.cache-inputs.outputs.toolchain }}-${{ steps.cache-inputs.outputs.fpc }}-${{ hashFiles('tools/compiler.py', 'tools/build_support.py', 'tools/targets.py') }}
+          key: fpc-v2-x86_64-win64-${{ steps.cache-inputs.outputs.compiler }}
 
       - name: Prepare FPC compiler and runtime
         run: |
@@ -377,7 +347,8 @@ jobs:
             .local/android-sources
             .local/win64-x86_64/release/dependencies
             .local/win64-x86_64/release/native
-          key: windows-native-v1-x86_64-${{ steps.cache-inputs.outputs.toolchain }}-${{ hashFiles('tools/windows.py', 'tools/build_support.py', 'tools/targets.py', 'native/**', 'vendor/sokol/**') }}
+          key: windows-native-v1-x86_64-${{ steps.cache-inputs.outputs.native }}-${{ hashFiles('native/**', 'vendor/sokol/**') }}
+          restore-keys: windows-native-v1-x86_64-${{ steps.cache-inputs.outputs.native }}-
 
       - name: Build release binaries
         run: python tools/build.py --target=win64 --release
