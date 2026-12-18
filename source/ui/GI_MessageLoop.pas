@@ -236,7 +236,6 @@ type
     RegionDrawControl: TObjectGI;
     MouseViewUpdateControls: TList;
     RegionDrawPending: Boolean;
-    CursorImagePath: WideString;
     ViewportRect: TRect;
     UpdateRectsEnabled: Boolean;
     UpdateRects: TArrayRectGR;
@@ -2439,8 +2438,8 @@ begin
       LastMousePosition.X := Point.X;
       LastMousePosition.Y := Point.Y;
       Stage := 3;
-      if CursorControl.Active = True then
-        (CursorControl as TCursorGI).SetPosition(Point);
+      if CursorControl.Active then
+        CursorControl.SetPosition(Point);
       Stage := 4;
       if FocusedControl <> nil then
         FocusedControl.ProcessMouseMove(WParam, Point);
@@ -2901,10 +2900,7 @@ end;
 procedure TMessageLoopGI.SetCursorImage(const ImagePath: WideString; HotSpot: TPoint);
 begin
   if CustomCursorEnabled then
-  begin
     (CursorControl as TCursorGI).SetImage(ImagePath, HotSpot);
-    CursorImagePath := ImagePath;
-  end;
 end;
 
 procedure TMessageLoopGI.SetCursorByName(const Name: WideString);
@@ -2923,7 +2919,7 @@ var
   Cursor: TCursorUnit;
 begin
   Cursor := FindCursorByName(RegisteredName);
-  Result := Cursor.ImagePath = CursorImagePath;
+  Result := Cursor.ImagePath = (CursorControl as TCursorGI).ImagePath;
 end;
 
 function TMessageLoopGI.IsCursorActive: Boolean;
@@ -2933,13 +2929,12 @@ end;
 
 procedure TMessageLoopGI.SetCursorActive(Enabled: Boolean);
 begin
-  if CursorControl.Active <> Enabled then
-    CursorControl.SetActive(Enabled);
+  CursorControl.SetActive(Enabled);
 end;
 
 procedure TMessageLoopGI.CaptureCursorState(State: PCursorStateGI);
 begin
-  State^.ImagePath := CursorImagePath;
+  State^.ImagePath := (CursorControl as TCursorGI).ImagePath;
   State^.Active := IsCursorActive;
   State^.HotSpot := CursorControl.OriginPoint;
   State^.Position := CursorControl.LocalPosition;

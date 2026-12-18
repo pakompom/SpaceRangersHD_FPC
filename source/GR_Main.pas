@@ -1553,8 +1553,6 @@ begin
     end;
   InitializeGameRenderer;
   ShowAndFocusMainWindow;
-  if not ShowSystemMouse then
-    ShowGameCursor(False);
   LogGameMessage(
       gllInfo,
       'config',
@@ -2233,11 +2231,6 @@ begin
     ExitScreenLoop := True
   else if Message = WM_CANCELMODE then
     RuntimeActive := False
-  else if Message = WM_SETCURSOR then
-  begin
-    Result := 1;
-    Exit;
-  end
   else if Message = WM_TIMER then
   begin
     CheckRuntimeWatchdog;

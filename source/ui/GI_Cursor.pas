@@ -7,32 +7,37 @@ interface
 uses
   GI_Image,
   GI_MessageLoop,
-  GR_GraphBuf,
   Types;
 
 type
 
-  TCursorGI = class;
+  TNativeCursorFrames = class
+    Handles: array of Pointer;
+    Indices: array of Integer;
+    Delays: array of Integer;
+    constructor Create(Path: WideString; Origin: TPoint);
+    destructor Destroy; override;
+  end;
 
   TCursorGI = class(TObjectGI)
+  private
     ImageControl: TImageGI;
-    ImagePath: WideString;
-    CursorHandles: array of Pointer;
-    FrameIndices: array of Integer;
-    FrameDelays: array of Integer;
+    Frames: TNativeCursorFrames;
     FrameIndex: Integer;
     AnimationTimer: PCallbackTimerGI;
+    procedure StopAnimation;
+    procedure ApplyFrame(Index: Integer);
+    procedure AdvanceAnimation(Timer: PCallbackTimerGI; UserData: PtrInt);
+    function NativeVisible: Boolean;
+    procedure UpdateCursor(WasNativeVisible: Boolean);
+  public
+    ImagePath: WideString;
+    constructor Create(Owner: TObjectGI);
     procedure Clear; override;
+    procedure SetImage(Path: WideString; Origin: TPoint);
     procedure SetOrigin(Origin: TPoint); override;
     procedure SetActive(Enabled: Boolean); override;
     procedure RefreshVisibility;
-    procedure Draw(ClipRect: TRect); override;
-    constructor Create(Owner: TObjectGI);
-    destructor Destroy; override;
-    procedure SetImage(const Path: WideString; Origin: TPoint);
-    procedure RebuildSystemCursor;
-    function CreateNativeCursor(Buffer: TGraphBufGR; Hotspot: TPoint): Pointer;
-    procedure AdvanceAnimation(Timer: PCallbackTimerGI; UserData: PtrInt);
   end;
 
 implementation
@@ -44,6 +49,8 @@ uses
   EC_CacheGAI,
   EC_CacheGI,
   EC_Str,
+  GR_GraphBuf,
+  GR_gi,
   GR_Main,
   Math,
   SysUtils,
@@ -56,229 +63,119 @@ begin
   Active := False;
 end;
 
-destructor TCursorGI.Destroy;
-var
-  Index: Integer;
+procedure TCursorGI.StopAnimation;
 begin
   if AnimationTimer <> nil then
   begin
     MessageLoop.CancelCallbackTimer(AnimationTimer);
     AnimationTimer := nil;
   end;
-  for Index := 0 to High(CursorHandles) do
-    if CursorHandles[Index] <> nil then
-    begin
-      SDL_FreeCursor(CursorHandles[Index]);
-      CursorHandles[Index] := nil;
-    end;
-  ImagePath := '';
-  CursorHandles := nil;
-  FrameIndices := nil;
-  FrameDelays := nil;
-  inherited Destroy;
 end;
 
 procedure TCursorGI.Clear;
-var
-  Index: Integer;
 begin
-  if AnimationTimer <> nil then
-  begin
-    MessageLoop.CancelCallbackTimer(AnimationTimer);
-    AnimationTimer := nil;
-  end;
-  for Index := 0 to High(CursorHandles) do
-    if CursorHandles[Index] <> nil then
-    begin
-      SDL_FreeCursor(CursorHandles[Index]);
-      CursorHandles[Index] := nil;
-    end;
+  if NativeVisible then
+    SDL_ShowCursor(SDL_DISABLE);
+  StopAnimation;
+  FreeAndNil(Frames);
   ImagePath := '';
-  CursorHandles := nil;
-  FrameIndices := nil;
-  FrameDelays := nil;
-  ImageControl.Clear;
+  ImageControl.SetImagePath('');
 end;
 
-procedure TCursorGI.SetImage(const Path: WideString; Origin: TPoint);
+procedure TCursorGI.SetImage(Path: WideString; Origin: TPoint);
+var
+  Previous: TNativeCursorFrames;
+  UseNative, WasNativeVisible: Boolean;
 begin
-  Clear;
-  // Image and hotspot form one cursor. Rebuilding between these updates can
-  // put the previous hotspot outside the new image (especially cropped GAI frames).
-  inherited SetOrigin(Origin);
-  ImageControl.SetPosition(Classes.Point(-Origin.X, -Origin.Y));
-  if ShowSystemMouse then
-  begin
-    if ImagePath <> Path then
-      FrameIndex := 0;
-    ImagePath := Path;
-    RebuildSystemCursor;
-  end
+  // Drag handlers can request the same image on every mouse move.
+  UseNative := ShowSystemMouse and (Path <> '');
+  if (Path = ImagePath) and (Origin.X = OriginPoint.X) and (Origin.Y = OriginPoint.Y) and (UseNative = (Frames <> nil)) then
+    Exit;
+  WasNativeVisible := NativeVisible;
+  Previous := Frames;
+  if UseNative then
+    Frames := TNativeCursorFrames.Create(Path, Origin)
   else
   begin
+    ImageControl.Clear;
+    ImageControl.SetPosition(Classes.Point(-Origin.X, -Origin.Y));
     ImageControl.SetImagePath(Path);
     SetSize(ImageControl.GetContentSize);
     ImageControl.SetSize(ClientSize);
-    ImageControl.RestartPlayback;
+    Frames := nil;
   end;
-end;
-
-procedure TCursorGI.SetActive(Enabled: Boolean);
-begin
-  Invalidate;
-  inherited SetActive(Enabled);
-  if ShowSystemMouse then
-  begin
-    if Enabled then
-    begin
-      if High(CursorHandles) >= 0 then
-      begin
-        FrameIndex := 0;
-        SDL_SetCursor(CursorHandles[FrameIndex]);
-        while ShowGameCursor(True) < 0 do
-          ;
-        if High(FrameIndices) > 0 then
-        begin
-          if AnimationTimer <> nil then
-          begin
-            MessageLoop.CancelCallbackTimer(AnimationTimer);
-            AnimationTimer := nil;
-          end;
-          AnimationTimer := MessageLoop.ScheduleCallbackTimer(FrameDelays[FrameIndex], FrameDelays[FrameIndex], AdvanceAnimation);
-        end;
-      end;
-    end
-    else
-    begin
-      if AnimationTimer <> nil then
-      begin
-        MessageLoop.CancelCallbackTimer(AnimationTimer);
-        AnimationTimer := nil;
-      end;
-      while ShowGameCursor(False) >= 0 do
-        ;
-    end;
-  end
-  else
-  begin
-    RefreshVisibility;
-    ImageControl.RestartPlayback;
+  try
+    StopAnimation;
+    if UseNative then
+      ImageControl.SetImagePath('');
+    inherited SetOrigin(Origin);
+    ImagePath := Path;
+    UpdateCursor(WasNativeVisible);
+  finally
+    // Freeing the selected cursor makes SDL select the default arrow.
+    Previous.Free;
   end;
-end;
-
-procedure TCursorGI.RefreshVisibility;
-begin
-  if not ShowSystemMouse then
-    ImageControl.SetActive(Active and GamePointerCursorVisible);
 end;
 
 procedure TCursorGI.SetOrigin(Origin: TPoint);
 begin
-  inherited SetOrigin(Origin);
-  ImageControl.SetPosition(Classes.Point(-Origin.X, -Origin.Y));
-  if ShowSystemMouse then
-    RebuildSystemCursor;
+  SetImage(ImagePath, Origin);
 end;
 
-procedure TCursorGI.Draw(ClipRect: TRect);
-begin
-  inherited Draw(ClipRect);
-end;
-
-procedure TCursorGI.RebuildSystemCursor;
+procedure TCursorGI.SetActive(Enabled: Boolean);
 var
-  GaiControl: TCGaiControlEC;
-  GiControl: TCGiControlEC;
-  Gai: TCGaiEC;
-  Gi: TCGiEC;
-  Index: Integer;
-  Kind, Path: WideString;
-  Buffer: TGraphBufGR;
-  Hotspot: TPoint;
+  WasNativeVisible: Boolean;
 begin
-  if AnimationTimer <> nil then
-  begin
-    MessageLoop.CancelCallbackTimer(AnimationTimer);
-    AnimationTimer := nil;
-  end;
-  for Index := 0 to High(CursorHandles) do
-    if CursorHandles[Index] <> nil then
-    begin
-      SDL_FreeCursor(CursorHandles[Index]);
-      CursorHandles[Index] := nil;
-    end;
-  CursorHandles := nil;
-  FrameIndices := nil;
-  FrameDelays := nil;
-  Path := ImagePath;
-  Kind := ExtractNextDelimitedPartW(Path, ',');
-  if Kind = 'GAI' then
-  begin
-    GaiControl := TCGaiControlEC.Create;
-    GaiControl.SetCacheKey(Path);
-    Buffer := TGraphBufGR.Create(False);
-    Gai := AcquireCachedGai(GaiControl);
-    try
-      SetLength(CursorHandles, Gai.GetFrameCount);
-      SetLength(FrameIndices, Gai.GetSequenceFrameCount(0));
-      SetLength(FrameDelays, Gai.GetSequenceFrameCount(0));
-      Gai.FillSequenceFrameIndexTable(0, Pointer(FrameIndices), 4);
-      Gai.FillSequenceFrameDelayTable(0, Pointer(FrameDelays), 4);
-      for Index := 0 to High(CursorHandles) do
-      begin
-        Gai.LoadFrameGi(Index).DecodeToGraphBuf(Buffer, False);
-        Hotspot.X := OriginPoint.X - (Gai.LoadFrameGi(Index).GetBoundsRect.Left - Gai.GetBoundsRect.Left);
-        Hotspot.Y := OriginPoint.Y - (Gai.LoadFrameGi(Index).GetBoundsRect.Top - Gai.GetBoundsRect.Top);
-        CursorHandles[Index] := CreateNativeCursor(Buffer, Hotspot);
-      end;
-    finally
-      GaiControl.Release;
-    end;
-    Buffer.Free;
-    GaiControl.Free;
-  end
-  else if Kind = 'GI' then
-  begin
-    GiControl := TCGiControlEC.Create;
-    GiControl.SetCacheKey(Path);
-    Buffer := TGraphBufGR.Create(False);
-    Gi := AcquireCachedGi(GiControl);
-    try
-      SetLength(CursorHandles, 1);
-      SetLength(FrameIndices, 1);
-      SetLength(FrameDelays, 1);
-      FrameIndices[0] := 0;
-      FrameDelays[0] := 0;
-      Gi.DecodeToGraphBuf(Buffer);
-      Hotspot.X := OriginPoint.X;
-      Hotspot.Y := OriginPoint.Y;
-      CursorHandles[0] := CreateNativeCursor(Buffer, Hotspot);
-    finally
-      GiControl.Release;
-    end;
-    Buffer.Free;
-    GiControl.Free;
-  end;
-  if (FrameIndex < 0) or (High(FrameIndices) < FrameIndex) then
-    FrameIndex := 0;
-  if Active and (Length(FrameIndices) > 0) then
-  begin
-    SDL_SetCursor(CursorHandles[FrameIndices[FrameIndex]]);
-    while ShowGameCursor(True) < 0 do
-      ;
-    if High(FrameIndices) > 0 then
-    begin
-      if AnimationTimer <> nil then
-      begin
-        MessageLoop.CancelCallbackTimer(AnimationTimer);
-        AnimationTimer := nil;
-      end;
-      AnimationTimer := MessageLoop.ScheduleCallbackTimer(FrameDelays[FrameIndex], FrameDelays[FrameIndex], AdvanceAnimation);
-    end;
-  end;
+  if Active = Enabled then
+    Exit;
+  WasNativeVisible := NativeVisible;
+  inherited SetActive(Enabled);
+  UpdateCursor(WasNativeVisible);
 end;
 
-function TCursorGI.CreateNativeCursor(Buffer: TGraphBufGR; Hotspot: TPoint): Pointer;
+function TCursorGI.NativeVisible: Boolean;
+begin
+  // Settings can change while the old screen still owns its cursor.
+  Result := Active and (Frames <> nil) and (Length(Frames.Indices) > 0);
+end;
+
+procedure TCursorGI.UpdateCursor(WasNativeVisible: Boolean);
+begin
+  if NativeVisible then
+    ApplyFrame(0)
+  else
+    StopAnimation;
+  if NativeVisible <> WasNativeVisible then
+    SDL_ShowCursor(Ord(NativeVisible));
+  RefreshVisibility;
+end;
+
+procedure TCursorGI.RefreshVisibility;
+begin
+  ImageControl.SetActive(Active and not NativeVisible and GamePointerCursorVisible);
+end;
+
+procedure TCursorGI.ApplyFrame(Index: Integer);
+var
+  Delay: Integer;
+begin
+  FrameIndex := Index;
+  SDL_SetCursor(Frames.Handles[Frames.Indices[Index]]);
+  if Length(Frames.Indices) < 2 then
+    Exit;
+  Delay := Frames.Delays[Index];
+  if AnimationTimer = nil then
+    AnimationTimer := MessageLoop.ScheduleCallbackTimer(Delay, Delay, AdvanceAnimation)
+  else
+    MessageLoop.UpdateCallbackTimer(AnimationTimer, Delay, Delay);
+end;
+
+procedure TCursorGI.AdvanceAnimation(Timer: PCallbackTimerGI; UserData: PtrInt);
+begin
+  ApplyFrame((FrameIndex + 1) mod Length(Frames.Indices));
+end;
+
+function CreateNativeCursor(Buffer: TGraphBufGR; Hotspot: TPoint): Pointer;
 var
   Surface: Pointer;
   Padded: TGraphBufGR;
@@ -319,18 +216,67 @@ begin
   end;
 end;
 
-procedure TCursorGI.AdvanceAnimation(Timer: PCallbackTimerGI; UserData: PtrInt);
+constructor TNativeCursorFrames.Create(Path: WideString; Origin: TPoint);
+var
+  Control: TCacheControlEC;
+  Gai: TCGaiEC;
+  Frame: TgiGR;
+  Index: Integer;
+  Kind: WideString;
+  Buffer: TGraphBufGR;
+  Hotspot: TPoint;
 begin
-  Inc(FrameIndex);
-  if High(FrameIndices) < FrameIndex then
-    FrameIndex := 0;
-  SDL_SetCursor(CursorHandles[FrameIndices[FrameIndex]]);
-  if AnimationTimer <> nil then
-  begin
-    MessageLoop.CancelCallbackTimer(AnimationTimer);
-    AnimationTimer := nil;
+  inherited Create;
+  Kind := ExtractNextDelimitedPartW(Path, ',');
+  if Kind = 'GAI' then
+    Control := TCGaiControlEC.Create
+  else if Kind = 'GI' then
+    Control := TCGiControlEC.Create
+  else
+    Exit;
+  Buffer := nil;
+  try
+    Control.SetCacheKey(Path);
+    Buffer := TGraphBufGR.Create(False);
+    if Kind = 'GAI' then
+    begin
+      Gai := AcquireCachedGai(Control);
+      SetLength(Handles, Gai.GetFrameCount);
+      SetLength(Indices, Gai.GetSequenceFrameCount(0));
+      SetLength(Delays, Length(Indices));
+      Gai.FillSequenceFrameIndexTable(0, Pointer(Indices), SizeOf(Integer));
+      Gai.FillSequenceFrameDelayTable(0, Pointer(Delays), SizeOf(Integer));
+      for Index := 0 to High(Handles) do
+      begin
+        Frame := Gai.LoadFrameGi(Index);
+        Frame.DecodeToGraphBuf(Buffer, False);
+        Hotspot.X := Origin.X - (Frame.GetBoundsRect.Left - Gai.GetBoundsRect.Left);
+        Hotspot.Y := Origin.Y - (Frame.GetBoundsRect.Top - Gai.GetBoundsRect.Top);
+        Handles[Index] := CreateNativeCursor(Buffer, Hotspot);
+      end;
+    end
+    else
+    begin
+      SetLength(Handles, 1);
+      SetLength(Indices, 1);
+      AcquireCachedGi(Control).DecodeToGraphBuf(Buffer);
+      Handles[0] := CreateNativeCursor(Buffer, Origin);
+    end;
+  finally
+    Control.Release;
+    Control.Free;
+    Buffer.Free;
   end;
-  AnimationTimer := MessageLoop.ScheduleCallbackTimer(FrameDelays[FrameIndex], FrameDelays[FrameIndex], AdvanceAnimation);
+end;
+
+destructor TNativeCursorFrames.Destroy;
+var
+  Handle: Pointer;
+begin
+  for Handle in Handles do
+    if Handle <> nil then
+      SDL_FreeCursor(Handle);
+  inherited Destroy;
 end;
 
 end.

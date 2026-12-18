@@ -3487,8 +3487,7 @@ end;
 
 procedure TfAB.ScrollMapTimer(Timer: PCallbackTimerGI; UserData: PtrInt);
 var
-  Position, PreviousPosition: TPoint;
-  CursorX, CursorY: SmallInt;
+  Position, PreviousPosition, MousePoint: TPoint;
 begin
   if (Galaxy <> nil) and ((GetPlayer = nil) or (GetPlayer.GetHull.HullPoints <= 0)) then
   begin
@@ -3511,17 +3510,15 @@ begin
       Dec(Position.Y, ScrollStep);
     if ReverseKeyDown then
       Inc(Position.Y, ScrollStep);
-    if GamePointerAllowsEdgeScroll then
+    if GetScrollMousePoint(MousePoint) then
     begin
-      CursorX := GetCursorPoint.X;
-      CursorY := GetCursorPoint.Y;
-      if CursorX < ScrollSense then
+      if MousePoint.X < ScrollSense then
         Dec(Position.X, ScrollStep);
-      if GameScreenWidth - ScrollSense - 1 < CursorX then
+      if GameScreenWidth - ScrollSense - 1 < MousePoint.X then
         Inc(Position.X, ScrollStep);
-      if CursorY < ScrollSense then
+      if MousePoint.Y < ScrollSense then
         Dec(Position.Y, ScrollStep);
-      if GameScreenHeight - ScrollSense - 1 < CursorY then
+      if GameScreenHeight - ScrollSense - 1 < MousePoint.Y then
         Inc(Position.Y, ScrollStep);
     end;
     if (PreviousPosition.X <> Position.X) or (PreviousPosition.Y <> Position.Y) then

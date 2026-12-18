@@ -79,7 +79,6 @@ function GameKeyState(Key: Integer): SmallInt;
 function GameDoubleClickTime: Cardinal;
 procedure GetGameMouse(out Point: TPoint);
 procedure WarpGameMouse(X, Y: Integer);
-function ShowGameCursor(Show: Boolean): Integer;
 procedure SetGameWindowTitle(const Title: UnicodeString);
 procedure MinimizeGameWindow;
 function OpenGameURL(const URL: UnicodeString): Boolean;
@@ -159,7 +158,6 @@ var
   TextPosition: Integer;
   WheelRemainder: Double;
   WheelMessage: TGameMessage;
-  CursorCount: Integer;
   LastTimerTick: QWord;
   LogicalWidth, LogicalHeight: Integer;
 {$IFDEF MATRIX_HOSTED}
@@ -245,19 +243,12 @@ begin
   Result := 1;
 end;
 
-procedure RefreshGameCursor;
+procedure SyncSystemCursor(InGame: Boolean);
 begin
-  // Reapply visibility without changing the game's ShowCursor counter. SDL's
-  // show/hide call is a no-op when it already records the requested state.
-  SDL_ShowCursor(Ord(CursorCount >= 0));
-  SDL_SetCursor(nil);
 {$IF Defined(DARWIN) and not Defined(SRHD_IOS)}
-  // SDL's Cocoa backend only queues cursor-rectangle invalidation. After an
-  // application switch, AppKit's current cursor can still be the game's cursor
-  // while macOS displays the other application's arrow. Set it immediately so
-  // restoration does not depend on the mouse leaving and re-entering the view.
-  if GameWindowFocused and (SDL_GetMouseFocus = GameSDLWindow) then
-    ReapplyCocoaCursor;
+  // Both the campaign and Matrix select their own SDL cursor. Release the
+  // AppKit hide while a native dialog or another window owns the pointer.
+  SetCocoaCursorHidden(InGame and GameWindowFocused and (SDL_GetMouseFocus = GameSDLWindow) and (SDL_ShowCursor(SDL_QUERY) = SDL_DISABLE));
 {$ENDIF}
 end;
 
@@ -975,9 +966,10 @@ begin
     else
 {$ENDIF}
       ConfigureSDLRenderer(Width, Height, TargetGeneration, VSync);
-    SDL_ShowCursor(Ord(CursorCount >= 0));
     if Created then
     begin
+      // Only an active hardware cursor should make the system pointer visible.
+      SDL_ShowCursor(SDL_DISABLE);
       if not BrowserWindow and not FullscreenOnlyWindow then
         SDL_ShowWindow(GameSDLWindow);
       // Resolve Auto again once the real surface and desktop decorations exist.
@@ -1016,6 +1008,7 @@ begin
     LastVideoLog := Default(TGameVideoLogSnapshot);
     Renderer := GameSDLRenderer;
     Window := GameSDLWindow;
+    SyncSystemCursor(False);
     // Clear ownership before native teardown, which itself may raise.
     GameSDLRenderer := nil;
     GameSDLWindow := nil;
@@ -1335,6 +1328,10 @@ begin
       Message.LParam := Integer(PtrInt(Event.User.Data2));
       Exit;
     end;
+    // Redraw the current SDL cursor before routing input to the campaign or Matrix.
+    if (Event.Kind = SDL_APP_DIDENTERFOREGROUND)
+        or ((Event.Kind = SDL_WINDOWEVENT) and (Event.Window.Event in [SDL_WINDOWEVENT_ENTER, SDL_WINDOWEVENT_FOCUS_GAINED])) then
+      SDL_SetCursor(nil);
     if RawInput <> nil then
       case Event.Kind of
         SDL_KEYDOWN, SDL_KEYUP, SDL_MOUSEMOTION..SDL_MOUSEWHEEL, SDL_FINGERDOWN..SDL_FINGERMOTION:
@@ -1346,7 +1343,7 @@ begin
           Exit;
         end;
         SDL_WINDOWEVENT:
-          if Event.Window.Event in [10, 11] then
+          if Event.Window.Event in [SDL_WINDOWEVENT_ENTER, SDL_WINDOWEVENT_LEAVE] then
           begin
             RawInput^ := Event;
             Message.Message := WM_GAME_RAW_INPUT;
@@ -1367,8 +1364,6 @@ begin
       SDL_APP_DIDENTERFOREGROUND:
       begin
         AppInBackground := False;
-        if RawInput = nil then
-          RefreshGameCursor;
         Message.Message := WM_ACTIVATEAPP;
         Message.WParam := 1;
         Exit;
@@ -1405,31 +1400,28 @@ begin
             Message.Message := WM_PAINT;
             Exit;
           end;
-          12, 13:
+          SDL_WINDOWEVENT_FOCUS_LOST:
           begin
-            if Event.Window.Event = 13 then
-            begin
-              CancelInput;
-              HasPendingActivation := True;
-              PendingActivation := 0;
-              Exit;
-            end;
-            if (Event.Window.Event = 12) and (RawInput = nil) then
-              RefreshGameCursor;
-            Message.Message := WM_ACTIVATEAPP;
-            Message.WParam := Ord(Event.Window.Event = 12);
+            CancelInput;
+            HasPendingActivation := True;
+            PendingActivation := 0;
             Exit;
           end;
-          10: // SDL_WINDOWEVENT_ENTER: restore the cursor even before another motion event.
+          SDL_WINDOWEVENT_FOCUS_GAINED:
           begin
-            RefreshGameCursor;
+            Message.Message := WM_ACTIVATEAPP;
+            Message.WParam := 1;
+            Exit;
+          end;
+          SDL_WINDOWEVENT_ENTER:
+          begin
             GetGameMouse(Point);
             Message.Message := WM_MOUSEMOVE;
             Message.WParam := MouseKeys(GameMouseState(nil, nil));
             Message.LParam := PackGamePoint(Point.X, Point.Y);
             Exit;
           end;
-          11:
+          SDL_WINDOWEVENT_LEAVE:
           begin
             Message.Message := WM_MOUSELEAVE;
             Exit;
@@ -1575,6 +1567,7 @@ begin
       end;
     end;
   until False;
+  SyncSystemCursor(True);
   if GetTickCount64 - LastTimerTick >= 100 then
   begin
     LastTimerTick := GetTickCount64;
@@ -1722,16 +1715,6 @@ begin
   SDL_WarpMouseInWindow(GameSDLWindow, Round(X * Scale) + OffsetX, Round(Y * Scale) + OffsetY);
 end;
 
-function ShowGameCursor(Show: Boolean): Integer;
-begin
-  if Show then
-    Inc(CursorCount)
-  else
-    Dec(CursorCount);
-  SDL_ShowCursor(Ord(CursorCount >= 0));
-  Result := CursorCount;
-end;
-
 procedure SetGameWindowTitle(const Title: UnicodeString);
 begin
   SDL_SetWindowTitle(GameSDLWindow, PAnsiChar(UTF8Encode(Title)));
@@ -1848,6 +1831,7 @@ begin
     Buttons[1].Text := 'No';
   end;
   Data.Buttons := @Buttons;
+  SyncSystemCursor(False);
   CheckGameSDL(SDL_ShowMessageBox(Data, Result), 'SDL_ShowMessageBox');
   if Result < 0 then
     Result := Buttons[Data.ButtonCount - 1].ID;
@@ -1855,6 +1839,7 @@ end;
 
 procedure ShowGameDialog(const Text: UnicodeString);
 begin
+  SyncSystemCursor(False);
   CheckGameSDL(SDL_ShowSimpleMessageBox($10, 'Space Rangers', PAnsiChar(UTF8Encode(Text)), GameSDLWindow), 'SDL_ShowSimpleMessageBox');
 end;
 

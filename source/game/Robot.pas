@@ -187,7 +187,6 @@ var
   SavedSoundVolume, SavedMusicVolume, SavedScale: Single;
   Screen: TMessageLoopGI;
   CursorState: TCursorStateGI;
-  CursorHides: Integer;
   Mouse: TPoint;
   Memory: TMemoryStatusEx;
 begin
@@ -202,7 +201,6 @@ begin
   Screen := TMessageLoopGI(RegisteredScreens[CurrentScreenId]);
   Screen.CaptureCursorState(@CursorState);
   GetGameMouse(Mouse);
-  CursorHides := 0;
   SavedSoundVolume := SoundVolume;
   SavedMusicVolume := MusicVolume;
   SavedScale := MusicVolumeScale;
@@ -214,9 +212,6 @@ begin
     if MusicEnabled and (MusicManager <> nil) and MusicManager.HasSelectedMusic then
       MusicManager.RequestFadeOut;
     Screen.SetCursorActive(False);
-    repeat
-      Inc(CursorHides);
-    until ShowGameCursor(False) < 0;
     SoundVolume := RobotSoundVolume;
     MusicVolume := RobotMusicVolume;
     Memory.Length := SizeOf(Memory);
@@ -234,11 +229,6 @@ begin
     SoundVolume := SavedSoundVolume;
     MusicVolume := SavedMusicVolume;
     MusicVolumeScale := SavedScale;
-    while CursorHides > 0 do
-    begin
-      ShowGameCursor(True);
-      Dec(CursorHides);
-    end;
     try
       WarpGameMouse(Mouse.X, Mouse.Y);
       Screen.RestoreCursorState(@CursorState);

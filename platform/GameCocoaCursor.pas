@@ -6,7 +6,7 @@ unit GameCocoaCursor;
 
 interface
 
-procedure ReapplyCocoaCursor;
+procedure SetCocoaCursorHidden(Hidden: Boolean);
 
 implementation
 
@@ -14,15 +14,24 @@ implementation
 {pasfmt off}
 type
   TCocoaCursor = objcclass external name 'NSCursor'
-    class function currentCursor: TCocoaCursor; message 'currentCursor';
-    procedure set_; message 'set';
+    class procedure hide; message 'hide';
+    class procedure unhide; message 'unhide';
   end;
 
-procedure ReapplyCocoaCursor;
+var
+  HiddenByGame: Boolean;
+
+procedure SetCocoaCursorHidden(Hidden: Boolean);
 begin
-  // Use AppKit's application cursor, including SDL's invisible cursor, without
-  // changing the cursor stack or the process-wide hide count.
-  TCocoaCursor.currentCursor.set_;
+  // Cmd-Tab can replace SDL's transparent cursor image after focus returns.
+  // AppKit counts hide calls, so own exactly one while the game needs it.
+  if Hidden = HiddenByGame then
+    Exit;
+  if Hidden then
+    TCocoaCursor.hide
+  else
+    TCocoaCursor.unhide;
+  HiddenByGame := Hidden;
 end;
 
 end.

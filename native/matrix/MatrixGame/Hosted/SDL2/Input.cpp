@@ -115,17 +115,6 @@ Cursors::~Cursors() {
     SDL_SetCursor(original_ ? original_ : SDL_GetDefaultCursor());
 }
 
-bool Cursors::reapply() const noexcept {
-    if (frame_ < 0) {
-        const bool hidden = SDL_ShowCursor(SDL_DISABLE) >= 0;
-        // A hidden atlas can replace one whose frame is still selected.
-        if (!frames_.empty()) SDL_SetCursor(frames_.front().get());
-        return hidden;
-    }
-    SDL_SetCursor(frames_[frame_].get());
-    return SDL_ShowCursor(SDL_ENABLE) >= 0;
-}
-
 int Cursors::set(const Matrix::Input::CursorSheet* sheet, int frame) {
     if (frame < -1 || frame >= (sheet ? sheet->count : int(frames_.size()))) return 0;
     // Build the whole atlas before replacing the active cursor. The game
@@ -153,7 +142,13 @@ int Cursors::set(const Matrix::Input::CursorSheet* sheet, int frame) {
         if (frames_.empty()) original_ = SDL_GetCursor();
         frames_.swap(next);
     }
-    frame_ = frame;
-    return reapply();
+    if (frame < 0) {
+        const bool hidden = SDL_ShowCursor(SDL_DISABLE) >= 0;
+        // Deselect the old atlas before its frames are freed, even when hidden.
+        if (sheet) SDL_SetCursor(frames_.front().get());
+        return hidden;
+    }
+    SDL_SetCursor(frames_[frame].get());
+    return SDL_ShowCursor(SDL_ENABLE) >= 0;
 }
 } // namespace Matrix::SDL2

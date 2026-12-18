@@ -47,10 +47,7 @@ int run(MatrixSession* session, const MatrixPlatform& app, const MatrixBattleSet
     std::array<Event, 64> events{};
     int n = 0;
     const auto translate = [&](const SDL_Event& raw) {
-        if (raw.type == SDL_WINDOWEVENT) {
-            if (mobile || (!pointer && !nativeCursor)) return;
-            if (nativeCursor && raw.window.event == SDL_WINDOWEVENT_ENTER) output.cursors.reapply();
-        }
+        if (raw.type == SDL_WINDOWEVENT && (mobile || (!pointer && !nativeCursor))) return;
         if (!Matrix::SDL2::translate(raw, view, settings.m_ResolutionX, settings.m_ResolutionY, events[n])) return;
         const auto kind = events[n++].kind;
         if (kind == Event::Motion || kind == Event::ButtonDown) pointer = true;
@@ -81,7 +78,6 @@ int run(MatrixSession* session, const MatrixPlatform& app, const MatrixBattleSet
                 focused = status == PollResume;
                 refresh = true;
                 pointer = false;
-                if (focused && nativeCursor) output.cursors.reapply();
                 events[n++] = {Event::Focus, int(focused)};
                 break;
             case PollClose: return 0;

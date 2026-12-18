@@ -2158,11 +2158,6 @@ begin
   StarMapScreen.ConfigureMiddleButtonAction;
   if SoundManager <> nil then
     SoundManager.ApplyVolumes;
-  if ShowSystemMouse then
-    while ShowGameCursor(True) < 0 do
-  else
-    while ShowGameCursor(False) >= 0 do
-      ;
   if ResetNeeded and not RestartNeeded then
     ResetGameRenderer;
   if not RestartNeeded then

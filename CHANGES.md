@@ -158,11 +158,14 @@ original behavior that the port preserves for compatibility.
   workers; unchanged captures avoid writable pixel locks. See
   `source/graphics/GI_GraphBuf.pas` and `source/graphics/GR_GraphBuf.pas`.
 - **Cursor and scrolling.** `source/ui/GI_Cursor.pas` updates artwork and hotspot
-  together, padding images for outlying hotspots. Cursors refresh on re-entry/focus
-  return, with `platform/GameCocoaCursor.pas` handling macOS visibility.
-  `GamePointerAllowsEdgeScroll` gates edge scrolling by focus and pointer location,
-  preserving keyboard scrolling, sensitivity and letterbox edges while disabling
-  mouse-edge scrolling on Android.
+  together, padding images for outlying hotspots. Changing artwork preserves
+  visibility. Hidden cursors stop animating. The campaign and planetary battles
+  share SDL cursor refresh on pointer re-entry and focus return. On macOS, Cmd-Tab
+  can replace SDL's transparent cursor image. `platform/GameCocoaCursor.pas` keeps
+  the system pointer hidden while the focused game window draws its own cursor.
+  The star map, arcade map and film viewer use `GetScrollMousePoint` to limit
+  mouse-edge scrolling to the focused window, including its letterbox bars.
+  Keyboard scrolling remains independent. Android uses touch panning.
 - **Text wrapping.** `TCFontEC.WrapTaggedTextIntoLines` in
   `source/resources/EC_CacheFont.pas` explicitly advances the scan, including past
   oversized glyphs/tags, preventing stalled or unbounded wrapping.
