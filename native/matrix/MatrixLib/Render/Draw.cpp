@@ -218,7 +218,9 @@ HRESULT Device::SetTexture(DWORD stage, Texture* texture) {
     return S_OK;
 }
 HRESULT Device::SetTransform(D3DTRANSFORMSTATETYPE type, const D3DMATRIX* matrix) {
-    frame().state.matrix.at(type) = *matrix;
+    auto& state = frame().state;
+    state.matrix.at(type) = *matrix;
+    if (type == D3DTS_VIEW) state.updateLightDirection();
     return S_OK;
 }
 HRESULT Device::GetTransform(D3DTRANSFORMSTATETYPE type, D3DMATRIX* matrix) {
@@ -231,7 +233,9 @@ HRESULT Device::SetMaterial(const D3DMATERIAL9* material) {
 }
 HRESULT Device::SetLight(DWORD index, const D3DLIGHT9* light) {
     if (index != 0 || light->Type != D3DLIGHT_DIRECTIONAL) return E_FAIL;
-    frame().state.light = *light;
+    auto& state = frame().state;
+    state.light = *light;
+    state.updateLightDirection();
     return S_OK;
 }
 HRESULT Device::LightEnable(DWORD index, BOOL enabled) {

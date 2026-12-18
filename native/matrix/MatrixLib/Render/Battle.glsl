@@ -34,6 +34,16 @@ layout(binding=0) uniform model {
     gl_Position = clip;
 @end
 
+@block clip_position
+    vec4 clip = projection * eye;
+    if (attributes.x != 0.0) {
+        // Original XYZRHW coordinates are absolute framebuffer pixels.
+        vec2 st = (position.xy - viewport.xy) / viewport.zw;
+        float w = position.w > 0.0 ? 1.0 / position.w : 1.0;
+        clip = vec4(st * vec2(2,-2) + vec2(-1,1), position.z, 1) * w;
+    }
+@end
+
 @block vertex_common
 @include_block model_block
 in vec4 position;
@@ -63,13 +73,7 @@ vec2 uv(int stage, vec3 n, vec3 refl) {
 
 void transformVertex(out vec3 n, out vec3 refl) {
     vec4 eye = worldView * vec4(position.xyz, 1);
-    vec4 clip = projection * eye;
-    if (attributes.x != 0.0) {
-        // Original XYZRHW coordinates are absolute framebuffer pixels.
-        vec2 st = (position.xy - viewport.xy) / viewport.zw;
-        float w = position.w > 0.0 ? 1.0 / position.w : 1.0;
-        clip = vec4(st * vec2(2,-2) + vec2(-1,1), position.z, 1) * w;
-    }
+@include_block clip_position
     eyeDepth = clip.w;
 @include_block raster_position
     gl_PointSize = 1.0;
@@ -221,8 +225,7 @@ void main() {
 
 // Single-texture draws with optional color and tint modulation. Keep the
 // multiply-only path free of loops and indirect sampling on mobile GPUs.
-@block compact_material
-@include_block sample_channels
+@block compact_block
 layout(binding=1) uniform compact {
     vec4 tint;
     vec4 fog;
@@ -230,6 +233,11 @@ layout(binding=1) uniform compact {
     vec4 mask;
     vec4 channels;             // A8 sampler bitset, A8 target
 };
+@end
+
+@block compact_material
+@include_block sample_channels
+@include_block compact_block
 layout(binding=0) uniform texture2D texture0;
 layout(binding=0) uniform sampler sampler0;
 
@@ -264,6 +272,65 @@ void main() {
 @include_block simple_fragment
 @end
 @program simple simple_vs simple_fs
+
+// Terrain and billboards share an untransformed UV and no lighting.
+// Select the diffuse channels per vertex and keep clip/UV precision.
+@block unlit_vertex
+#define SHORT_MODEL
+@include_block model_block
+in vec4 position;
+in vec4 color;
+out mediump vec4 diffuse;
+#ifndef UNTEXTURED
+in vec2 uv0;
+out vec2 tex0;
+#endif
+void main() {
+    vec4 eye = worldView * vec4(position.xyz, 1);
+@include_block clip_position
+@include_block raster_position
+    gl_PointSize = 1.0;
+    diffuse = mix(vec4(1), color.bgra, attributes.yyyz) * lightColor;
+#ifndef UNTEXTURED
+    tex0 = uv0;
+#endif
+}
+@end
+
+@vs color_vs
+#define UNTEXTURED
+@include_block unlit_vertex
+@end
+
+@fs color_fs
+precision mediump float;
+in vec4 diffuse;
+out vec4 fragColor;
+void main() {
+    fragColor = diffuse;
+}
+@end
+@program color color_vs color_fs
+
+@vs unlit_vs
+@include_block unlit_vertex
+@end
+
+@fs unlit_fs
+precision highp float;
+precision highp int;
+@include_block compact_block
+layout(binding=0) uniform texture2D texture0;
+layout(binding=0) uniform sampler sampler0;
+in mediump vec4 diffuse;
+in vec2 tex0;
+out mediump vec4 fragColor;
+void main() {
+    mediump vec4 tex = texture(sampler2D(texture0,sampler0), tex0, params.x);
+    fragColor = vec4(tex.rgb, mix(1.0, tex.a, mask.y)) * diffuse;
+}
+@end
+@program unlit unlit_vs unlit_fs
 
 // Separate samplers on GLES3 and WebGL2 need statically named slots.
 // Share each slot's texture, bias and A8 mask across material families.
@@ -352,36 +419,6 @@ void main() {
 @end
 @program simple_no_test simple_vs simple_no_test_fs
 
-@vs props_vs
-#define SHORT_MODEL
-@include_block model_block
-in vec3 position;
-in vec3 normal;
-in vec2 uv0;
-in vec4 c0;
-in vec4 c1;
-in vec4 c2;
-in vec4 c3;
-in vec4 color;
-out vec4 diffuse;
-out vec2 tex0;
-out float eyeDepth;
-void main() {
-    mat4 transform = mat4(c0,c1,c2,c3);
-    vec4 clip = projection * (transform * vec4(position,1));
-    eyeDepth = clip.w;
-@include_block raster_position
-    vec3 n = mat3(transform) * normal;
-    if (attributes.z > 1.0) n = normalize(n);
-    else n /= dot(c0.xyz,c0.xyz);
-    vec3 lighting = ambient.rgb + lightColor.rgb * max(0.0, dot(n, -lightDir.xyz));
-    diffuse = vec4(clamp(lighting, 0.0, 1.0) * color.bgr, 1.0);
-    tex0 = uv0;
-}
-@end
-@program props props_vs simple_fs
-@program props_no_test props_vs simple_no_test_fs
-
 // The common XYZ/NORMAL/TEX1 layout needs neither missing-attribute
 // aliases nor a per-vertex inverse. Keep the two position multiplies and
 // half-pixel correction identical to the other passes for depth equality.
@@ -398,25 +435,48 @@ layout(binding=0) uniform mesh_model {
 in vec3 position;
 in vec3 normal;
 in vec2 uv0;
+#ifdef INSTANCED
+in vec4 c0;
+in vec4 c1;
+in vec4 c2;
+in vec4 c3;
+in vec4 color;
+#endif
 out vec4 diffuse;
 out vec2 tex0;
 out float eyeDepth;
 #ifdef MIRROR
 out vec2 tex1;
 #endif
+#ifdef COATED
+flat out vec3 terrainTint;
+#endif
 void main() {
-    vec4 eye = worldView * vec4(position, 1);
+#ifdef INSTANCED
+    mat4 transform = mat4(vec4(c0.xyz,0), vec4(c1.xyz,0), vec4(c2.xyz,0), c3);
+    vec3 n = mat3(transform) * (normal * vec3(c0.w,c1.w,c2.w));
+    vec3 terrain = color.bgr;
+#else
+    mat4 transform = worldView;
+    mat3 basis = mat3(normalBasis[0].xyz, normalBasis[1].xyz, normalBasis[2].xyz);
+    vec3 n = basis * normal;
+    vec3 terrain = vec3(1);
+#endif
+    vec4 eye = transform * vec4(position, 1);
     vec4 clip = projection * eye;
     eyeDepth = clip.w;
     clip.xy += vec2(1,-1) * clip.w / vec2(normalBasis[0].w, normalBasis[1].w);
     if (normalBasis[2].w != 0.0) clip.z = 2.0 * clip.z - clip.w;
     gl_Position = clip;
     gl_PointSize = 1.0;
-    mat3 basis = mat3(normalBasis[0].xyz, normalBasis[1].xyz, normalBasis[2].xyz);
-    vec3 n = basis * normal;
     if (lightDir.w != 0.0) n = normalize(n);
     vec3 lighting = ambient.rgb + lightColor.rgb * max(0.0, dot(n, -lightDir.xyz));
     diffuse = clamp(vec4(lighting, lightColor.a), 0.0, 1.0);
+#ifdef COATED
+    terrainTint = terrain;
+#else
+    diffuse.rgb *= terrain;
+#endif
     tex0 = uv0;
 #ifdef MIRROR
     vec4 refl = vec4(reflect(normalize(eye.xyz), n), 1);
@@ -427,10 +487,32 @@ void main() {
 @vs mesh_vs
 @include_block mesh_vertex
 @end
+@vs props_vs
+#define INSTANCED
+@include_block mesh_vertex
+@end
+@vs paint_vs
+#define COATED
+@include_block mesh_vertex
+@end
+@vs props_paint_vs
+#define COATED
+#define INSTANCED
+@include_block mesh_vertex
+@end
 @vs mirror_vs
+#define COATED
 #define MIRROR
 @include_block mesh_vertex
 @end
+@vs props_mirror_vs
+#define COATED
+#define INSTANCED
+#define MIRROR
+@include_block mesh_vertex
+@end
+@program props props_vs simple_fs
+@program props_no_test props_vs simple_no_test_fs
 @program mesh mesh_vs simple_fs
 @program mesh_no_test mesh_vs simple_no_test_fs
 
@@ -439,17 +521,19 @@ void main() {
 @fs paint_fs
 #define NO_ALPHA_TEST
 @include_block layered_inputs
+flat in vec3 terrainTint;
 void main() {
     vec4 base = sampleBase(mask.x);
     vec4 team = SAMPLE_LAYER_1(tex0);
-    vec3 paint = mix(team.rgb, base.rgb * tint.rgb, base.a);
+    vec3 paint = mix(team.rgb, base.rgb * (tint.rgb * terrainTint), base.a);
     float alpha = channels.w == 1.0 ? base.a : channels.w == 2.0 ? team.a : 1.0;
     if (channels.w == 3.0)
         alpha = SAMPLE_LAYER_2(tex0).a;
     outputColor(vec4(paint * diffuse.rgb, alpha));
 }
 @end
-@program paint mesh_vs paint_fs
+@program paint paint_vs paint_fs
+@program props_paint props_paint_vs paint_fs
 
 @block mirror_fragment
 @include_block layered_inputs
@@ -457,15 +541,16 @@ void main() {
 @include_block layer_3
 #endif
 in vec2 tex1;
+flat in vec3 terrainTint;
 void main() {
     vec4 gloss = sampleBase(mask.x);
     vec4 env = SAMPLE_LAYER_1(tex1);
     vec4 base = SAMPLE_LAYER_2(tex0);
-    vec3 lit = base.rgb * diffuse.rgb * tint.rgb;
+    vec3 lit = base.rgb * diffuse.rgb * (tint.rgb * terrainTint);
     float alpha = base.a;
 #ifdef NO_ALPHA_TEST
     if (channels.z != 0.0) {
-        vec3 paint = base.rgb * tint.rgb;
+        vec3 paint = base.rgb * (tint.rgb * terrainTint);
         alpha = channels.w == 0.0 ? diffuse.a : channels.w == 1.0 ? gloss.a :
                 channels.w == 3.0 ? base.a : 1.0;
         if (channels.z == 3.0 || channels.w == 4.0) {
@@ -483,11 +568,13 @@ void main() {
 @include_block mirror_fragment
 @end
 @program mirror mirror_vs mirror_fs
+@program props_mirror props_mirror_vs mirror_fs
 @fs mirror_no_test_fs
 #define NO_ALPHA_TEST
 @include_block mirror_fragment
 @end
 @program mirror_no_test mirror_vs mirror_no_test_fs
+@program props_mirror_no_test props_mirror_vs mirror_no_test_fs
 
 @block skin_inputs
 #define NO_ALPHA_TEST
@@ -506,6 +593,7 @@ in vec2 tex1;
 // except for the reflection and a translation of the glow texture.
 @fs backlit_fs
 @include_block skin_inputs
+flat in vec3 terrainTint;
 void main() {
     vec4 gloss = sampleBase(mask.x);
     vec4 env = SAMPLE_LAYER_1(tex1);
@@ -516,19 +604,20 @@ void main() {
     if (tint.a != 0.0) {
         // A separate SRCALPHA/INVSRCALPHA mask pass blends alpha too.
         // Both passes have the same depth and linear fog, so fog once.
-        vec3 lit = min(base.rgb * diffuse.rgb * tint.rgb + shine, vec3(1));
+        vec3 lit = min(base.rgb * diffuse.rgb * (tint.rgb * terrainTint) + shine, vec3(1));
         vec4 back = SAMPLE_LAYER_4(animated);
         outputColor(mix(vec4(lit, base.a), vec4(back.rgb, layer.a), layer.a));
     } else {
         vec4 glow = SAMPLE_LAYER_4(tex0);
         vec4 back = SAMPLE_LAYER_5(animated);
-        vec3 paint = mix(layer.rgb, base.rgb * tint.rgb, base.a);
+        vec3 paint = mix(layer.rgb, base.rgb * (tint.rgb * terrainTint), base.a);
         vec3 lit = mix(paint * diffuse.rgb, back.rgb, glow.a);
         outputColor(vec4(min(lit + shine, vec3(1)), glow.a));
     }
 }
 @end
 @program backlit mirror_vs backlit_fs
+@program props_backlit props_mirror_vs backlit_fs
 
 // Other recognized skin chains can have independent UV transforms.
 @fs skin_fs
@@ -588,3 +677,42 @@ void main() {
 }
 @end
 @program volume volume_vs volume_fs
+
+// Projected receivers extend beyond their caster. Clamp after interpolation,
+// at the first and last texel centers of the individual mask.
+@vs projected_vs
+#define SHORT_MODEL
+@include_block model_block
+in vec3 position;
+in vec3 coords;
+in vec2 corner;
+out vec2 localUV;
+flat out vec3 tile;
+void main() {
+    vec4 clip = projection * (worldView * vec4(position,1));
+@include_block raster_position
+    localUV = coords.xy;
+    tile = vec3(corner, coords.z);
+    if (attributes.w != 0.0) {
+        localUV.y = 1.0 - localUV.y;
+        tile.y = 1.0 - tile.y - tile.z;
+    }
+}
+@end
+
+@fs projected_fs
+@include_block compact_block
+layout(binding=0) uniform texture2D texture0;
+layout(binding=0) uniform sampler sampler0;
+in vec2 localUV;
+flat in vec3 tile;
+out vec4 fragColor;
+void main() {
+    vec2 inset = params.zw;
+    vec2 uv = tile.xy + clamp(localUV * tile.z, inset, tile.zz - inset);
+    float a = texture(sampler2D(texture0,sampler0), uv).r;
+    if (a < params.y) discard;
+    fragColor = vec4(1,1,1,a);
+}
+@end
+@program projected projected_vs projected_fs

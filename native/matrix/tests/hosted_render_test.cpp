@@ -303,6 +303,30 @@ void materials() {
     frame().state = saved;
 }
 
+void shaderVariants() {
+    DrawState state{};
+    state.fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+    const MaterialPlan sprite{Program::Modulate, TextureSample | Diffuse, TextureSample | Diffuse};
+    CHECK(selectShader(state, sprite, false, {}).program == Program::Unlit);
+    // An opaque texture alone says nothing about the vertex alpha.
+    CHECK(selectShader(state, sprite, true, {.opaque = 1}).cutout);
+    CHECK(selectShader(state, sprite, false, {.maskTarget = true}).program == Program::Modulate);
+    state.stages[0][D3DTSS_TEXTURETRANSFORMFLAGS] = D3DTTFF_COUNT2;
+    CHECK(selectShader(state, sprite, false, {}).program == Program::Modulate);
+
+    state.stages[0][D3DTSS_TEXTURETRANSFORMFLAGS] = D3DTTFF_DISABLE;
+    state.fvf = ProjectedVertex::FVF;
+    state.render[D3DRS_STENCILENABLE] = TRUE;
+    state.textures[0] = std::make_shared<Image>();
+    const MaterialPlan mask{Program::Modulate, TextureSample, TextureSample};
+    auto receiver = [&] { return selectShader(state, mask, true, {.masks = 1}).program; };
+    CHECK(receiver() == Program::Modulate);
+    state.textures[0]->usage = D3DUSAGE_RENDERTARGET;
+    CHECK(receiver() == Program::Projected);
+    state.render[D3DRS_COLORWRITEENABLE] = 15;
+    CHECK(receiver() == Program::Modulate);
+}
+
 void meshes(Device& device, Texture* image) {
     const auto saved = frame().state;
     struct Capture { mesh_model_t mesh; int instances; } capture{};
@@ -360,7 +384,7 @@ void meshes(Device& device, Texture* image) {
     ib->Release();
     device.SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
     device.SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-    auto pair = [&](bool cutout) {
+    auto pair = [&](bool cutout, bool canMerge) {
         device.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR);
         CRenderPipeline::SetReflectionStages(true);
         device.SetRenderState(D3DRS_ALPHATESTENABLE, cutout);
@@ -377,12 +401,27 @@ void meshes(Device& device, Texture* image) {
         frame().state.viewport.Width = 0;
         CHECK(!device.MergeMaskPass());
         frame().state.viewport = viewport;
-        CHECK(device.MergeMaskPass() == !cutout);
+        CHECK(device.MergeMaskPass() == canMerge);
         flush();
         CHECK(!device.MergeMaskPass());
     };
-    pair(true);
-    pair(false);
+    // A fully opaque chain cannot fail its alpha test. Changing just
+    // one texel must restore the actual cutout and the separate pass.
+    pair(true, true);
+    D3DLOCKED_RECT lock{};
+    CHECK(image->LockRect(0, &lock, nullptr, 0) == S_OK);
+    static_cast<uint8_t*>(lock.pBits)[3] = 0;
+    CHECK(image->UnlockRect(0) == S_OK);
+    pair(true, false);
+    pair(false, true);
+    {
+        PropInstance props[3]{};
+        PropBatch batch(props);
+        pair(true, false);
+        CHECK(capture.instances == 3);
+        pair(false, true);
+        CHECK(capture.instances == 3);
+    }
 
     // Empty water passes can leave a layered material active. It must not
     // intercept a stencil silhouette or turn off vertex extrusion.
@@ -578,6 +617,61 @@ void borrowedScreen() {
     sg_destroy_image(source);
 }
 
+// Emulate a host that consumes the completed scene after the next frame
+// has changed its viewport and dropped the last public geometry handles.
+void queuedScene(Device& device, const MatrixRenderTarget& target) {
+    static MatrixRenderQueue queue{
+        [](MatrixRenderTask fn, void* data) {
+            if (queue.draw) {
+                queue.draw(queue.data);
+                queue.draw = nullptr;
+            }
+            if (fn) fn(data);
+        },
+        [] { queue.invoke(nullptr, nullptr); }, nullptr, nullptr
+    };
+    host.queue = &queue;
+    struct Capture { int draws{}; std::array<int, 4> viewport{}; } capture;
+    sg_trace_hooks hooks{};
+    hooks.user_data = &capture;
+    hooks.draw = [](int, int, int, void* data) { ++static_cast<Capture*>(data)->draws; };
+    hooks.apply_viewport = [](int x, int y, int w, int h, bool, void* data) {
+        static_cast<Capture*>(data)->viewport = {x, y, w, h};
+    };
+    auto previous = sg_install_trace_hooks(&hooks);
+    const auto buffer = frame().state.vertices->gpu->handle;
+    const auto texture = frame().state.textures[0]->gpu->image;
+    resize(48, 48);
+    D3DVIEWPORT9 rect{1, 2, 4, 5, 0, 1};
+    device.SetViewport(&rect);
+    CHECK(device.BeginScene() == S_OK);
+    CHECK(device.DrawPrimitive(D3DPT_TRIANGLEFAN, 0, 2) == S_OK);
+    CHECK(device.EndScene() == S_OK);
+    endFrame();
+    CHECK(queue.draw && !capture.draws);
+    beginFrame(target);
+    resize(64, 64);
+    frame().state.vertices.reset();
+    frame().state.textures[0].reset();
+    CHECK(sg_query_buffer_state(buffer) == SG_RESOURCESTATE_VALID);
+    CHECK(sg_query_image_state(texture) == SG_RESOURCESTATE_VALID);
+    // Device operations drain the pass and return errors to the caller.
+    rejects<std::runtime_error>([] { onDevice([] { throw std::runtime_error("upload failed"); }); });
+    CHECK((capture.draws == 1 && capture.viewport == std::array{1, 3, 6, 6}));
+    host.commit();
+
+    // Shutdown must also consume a pending pass with transient vertices.
+    const float triangle[3][3]{};
+    CHECK(device.BeginScene() == S_OK);
+    CHECK(device.DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, triangle, sizeof(triangle[0])) == S_OK);
+    CHECK(device.EndScene() == S_OK);
+    CHECK(queue.draw && capture.draws == 1);
+    shutdown();
+    CHECK(!queue.draw && capture.draws == 2);
+    sg_install_trace_hooks(&previous);
+    host.queue = nullptr;
+}
+
 void render() {
     setup();
     MatrixRenderTarget target{};
@@ -592,6 +686,7 @@ void render() {
     borrowedScreen();
     Device device;
     materials();
+    shaderVariants();
     geometry(device);
     terrainAlpha(device);
     fileTexture(device);
@@ -684,7 +779,7 @@ void render() {
         CHECK(frame().state.textures[0]->gpu->generation == target.generation);
         host.commit();
     }
-    shutdown();
+    queuedScene(device, target);
     const auto stats = sg_query_stats().total;
     CHECK(stats.images.allocated == stats.images.deallocated);
     CHECK(stats.views.allocated == stats.views.deallocated);

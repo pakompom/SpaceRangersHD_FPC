@@ -164,7 +164,7 @@ MaterialPlan specialize(const DrawState& state, unsigned count, bool alphaTest) 
     // Object meshes share one UV pair for all maps except the environment.
     // Require that exact layout and keep transformed decals, animated layers
     // and render-target flips on the general vertex path.
-    if (!state.props.empty() || state.fvf != (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX1)) return plan;
+    if (state.fvf != (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX1)) return plan;
     Program program;
     if (plan.program == Program::Modulate) program = Program::Mesh;
     else if (plan.surface == SurfaceMode::Reflection) program = Program::Mirror;
@@ -188,5 +188,41 @@ MaterialPlan specialize(const DrawState& state, unsigned count, bool alphaTest) 
     }
     plan.program = program;
     return plan;
+}
+
+ShaderVariant selectShader(const DrawState& state, const MaterialPlan& plan, bool alphaTest, TextureChannels textures) {
+    // The full combiner performs its own alpha test. A specialized shader
+    // may omit it only if the entire alpha product is a known opaque sample.
+    bool cutout = alphaTest && plan.program != Program::Combiner;
+    if ((plan.program == Program::Mesh || plan.program == Program::Modulate) &&
+        plan.alpha == TextureSample && (textures.opaque & 1)) cutout = false;
+    if (plan.program == Program::Mirror && !plan.layers && (textures.opaque & (1u << 2))) cutout = false;
+
+    if (meshProgram(plan.program)) {
+        // Instance color replaces the RGB factor. Plain meshes apply it
+        // through diffuse, layered skins apply it before the team blend.
+        const bool instance = !state.props.empty() && (plan.rgb & Factor) && !(plan.alpha & Factor) &&
+                              (plan.program != Program::Mesh || (plan.rgb & Diffuse));
+        return {plan.program, cutout, instance};
+    }
+    if (plan.program != Program::Modulate) return {plan.program, cutout};
+
+    const auto& r = state.render;
+    // The projected shader applies the render target's Y orientation to
+    // both the receiver UVs and the atlas tile, unlike an uploaded A8 mask.
+    if (state.fvf == ProjectedVertex::FVF && cutout && textures.masks == 1 &&
+        state.textures[0]->target() && plan.alpha == TextureSample &&
+        r[D3DRS_STENCILENABLE] && !r[D3DRS_COLORWRITEENABLE])
+        return {Program::Projected}; // Always tests the receiver mask.
+
+    if (!cutout && !textures.masks && !textures.maskTarget && !r[D3DRS_FOGENABLE] &&
+        (!r[D3DRS_LIGHTING] || transformed(state.fvf)) && (state.fvf & D3DFVF_DIFFUSE)) {
+        if (!((plan.rgb | plan.alpha) & TextureSample)) return {Program::Color};
+        const auto& stage = state.stages[0];
+        if ((plan.rgb & TextureSample) && !stage[D3DTSS_TEXCOORDINDEX] &&
+            !stage[D3DTSS_TEXTURETRANSFORMFLAGS] && !(state.fvf & D3DFVF_TEXCOORDSIZE3(0)) &&
+            (!state.textures[0] || !state.textures[0]->target())) return {Program::Unlit};
+    }
+    return {plan.program, cutout};
 }
 } // namespace Matrix::Render

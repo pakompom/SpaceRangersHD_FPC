@@ -9,7 +9,7 @@ namespace Matrix::Render {
 constexpr unsigned MaxTextures = 6;
 constexpr int WhiteAlpha = 7; // Sentinel shared with surface_fs, mirror_fs and skin_fs.
 enum class Program {
-    Combiner, Modulate, Surface, Skin, Volume, Mesh, Paint, Mirror, Backlit, Props, Count
+    Combiner, Modulate, Surface, Skin, Volume, Mesh, Paint, Mirror, Backlit, Unlit, Color, Projected, Count
 };
 
 // Bit flags shared with skin_fs.
@@ -19,6 +19,21 @@ constexpr bool meshProgram(Program program) {
     return program == Program::Mesh || program == Program::Paint ||
            program == Program::Mirror || program == Program::Backlit;
 }
+
+constexpr bool transformed(DWORD fvf) { return (fvf & 14) == D3DFVF_XYZRHW; }
+
+// The stage plan determines what to sample. Only after binding those
+// textures do we know which shader can implement it without a discard.
+struct ShaderVariant {
+    Program program{};
+    bool cutout{}, instanced{};
+    auto operator<=>(const ShaderVariant&) const = default;
+};
+
+struct TextureChannels {
+    unsigned masks{}, opaque{}; // bit per sampled slot
+    bool maskTarget{};
+};
 
 struct MaterialPlan {
     Program program = Program::Combiner;
@@ -50,5 +65,6 @@ struct MaterialPlan {
 struct DrawState;
 MaterialPlan classify(const DrawState& state, unsigned count);
 MaterialPlan specialize(const DrawState& state, unsigned count, bool alphaTest);
+ShaderVariant selectShader(const DrawState& state, const MaterialPlan& plan, bool alphaTest, TextureChannels textures);
 bool translatedUV(const DrawState& state, unsigned stage);
 } // namespace Matrix::Render

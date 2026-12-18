@@ -113,6 +113,15 @@ enum class SurfaceMode {
     Macro = 6, MacroGloss = 7, TerrainGloss = 8, Glow = 9
 };
 struct Modulation;
+// Keep receiver UVs local until the fragment shader clamps them to their
+// atlas tile. A standalone shadow occupies the full unit square.
+struct ProjectedVertex {
+    D3DXVECTOR3 v;
+    float tu, tv;
+    float extent = 1, x = 0, y = 0;
+    static constexpr DWORD FVF = D3DFVF_XYZ | D3DFVF_TEX2 | D3DFVF_TEXCOORDSIZE3(0);
+};
+
 struct PropInstance {
     D3DMATRIX worldView;
     DWORD color;

@@ -14,6 +14,7 @@ using Sampler = std::array<DWORD, SamplerStateCount>;
 struct BufferStorage {
     sg_buffer handle{};
     uint32_t generation{};
+    uint64_t pinnedPass{};
     ~BufferStorage();
 };
 
@@ -24,7 +25,7 @@ struct Geometry {
     size_t written{};
     size_t lockEnd{};
     unsigned revision{};
-    unsigned streamPass{};
+    uint64_t streamPass{};
     unsigned streamRevision{};
     int streamStart{}, streamOffset{};
 };
@@ -38,7 +39,13 @@ struct DrawState {
     std::array<D3DMATRIX, TransformCount> matrix{};
     D3DMATERIAL9 material{};
     D3DLIGHT9 light{};
+    D3DXVECTOR3 viewLight{};
     bool lightEnabled{};
+
+    void updateLightDirection() {
+        D3DXVec3TransformNormal(&viewLight, &light.Direction, &matrix[D3DTS_VIEW]);
+        D3DXVec3Normalize(&viewLight, &viewLight);
+    }
     DWORD fvf{};
     D3DVIEWPORT9 viewport{};
     UINT vertexOffset{}, stride{};
