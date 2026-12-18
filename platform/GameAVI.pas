@@ -40,7 +40,7 @@ uses
 
 const
   MaxFrameSize = $180000;
-  BitstreamPadding = 8;
+  BitstreamPadding = 16;
 
 function VideoOpen(Width, Height: Integer): Pointer; cdecl; external GameGpuLibrary name 'sr_video_open';
 procedure VideoClose(Decoder: Pointer); cdecl; external GameGpuLibrary name 'sr_video_close';
@@ -126,6 +126,7 @@ end;
 constructor TGameAVI.Create(const FileName: UnicodeString);
 var
   Size: Cardinal;
+  SegmentEnd: Int64;
 begin
   inherited Create;
   VideoStream := -1;
@@ -135,21 +136,19 @@ begin
   Size := ReadWord32;
   if ReadWord32 <> $20495641 then
     raise EReadError.Create('Not an AVI file');
-  if Int64(Size) + 8 > Input.Size then
-    raise EReadError.Create('Truncated AVI file');
-  Scan(Int64(Size) + 8, False, -1, 0);
-  // Only RIFF AVIX can continue the movie. Some mods leave nonzero padding after the last RIFF.
-  while Input.Position + 12 <= Input.Size do
-  begin
+  repeat
+    SegmentEnd := Input.Position + Size - 4;
+    if (Size < 4) or (SegmentEnd > Input.Size) then
+      raise EReadError.Create('Truncated AVI segment');
+    Scan(SegmentEnd, False, -1, 0);
+    Input.Position := SegmentEnd + (Size and 1);
+    // Only RIFF AVIX can continue the movie. Some mods leave nonzero padding after the last RIFF.
+    if Input.Position + 12 > Input.Size then
+      Break;
     if ReadWord32 <> $46464952 then
       Break;
     Size := ReadWord32;
-    if ReadWord32 <> $58495641 then
-      Break;
-    if (Size < 4) or (Input.Position + Size - 4 > Input.Size) then
-      raise EReadError.Create('Truncated AVI segment');
-    Scan(Input.Position + Size - 4, False, -1, 0);
-  end;
+  until ReadWord32 <> $58495641; // AVIX
   if (VideoStream < 0) or (Width <= 0) or (Height <= 0) or (FrameUsed = 0) then
     raise EReadError.Create('AVI has no usable video stream');
   Decoder := VideoOpen(Width, Height);

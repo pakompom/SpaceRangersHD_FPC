@@ -22,12 +22,11 @@ SR_API int sr_video_decode(void *decoder, uint8_t *data, int size, void *pixels,
     frame.output.csp = XVID_CSP_BGRA;
     frame.output.plane[0] = pixels;
     frame.output.stride[0] = pitch;
-    while (size > 1) {
+    // Fewer than four bytes cannot contain another MPEG-4 start code.
+    while (size >= 4) {
         frame.bitstream = data;
         frame.length = size;
-        // The original requests stats, so Xvid returns after a VOL header.
-        xvid_dec_stats_t stats = {.version = XVID_VERSION};
-        int used = xvid_decore(decoder, XVID_DEC_DECODE, &frame, &stats);
+        int used = xvid_decore(decoder, XVID_DEC_DECODE, &frame, NULL);
         if (used <= 0 || used > size)
             return 0;
         data += used;
