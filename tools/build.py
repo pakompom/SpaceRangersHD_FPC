@@ -96,6 +96,8 @@ def package_macos(config: BuildConfig, changed: bool) -> None:
         changed = True
     if changed or not (app / "Contents/_CodeSignature/CodeResources").is_file():
         run_step(work, "sign", ["codesign", "--force", "--deep", "--sign", "-", app])
+        # Launch Services checks the bundle directory's mtime for icon and plist changes.
+        os.utime(app, None)
 
 
 def build_linux(config: BuildConfig, rebuild: bool) -> Path:
