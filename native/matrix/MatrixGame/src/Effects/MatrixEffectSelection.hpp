@@ -4,45 +4,34 @@
 // Refer to the LICENSE file included
 
 #pragma once
+#include <vector>
 
 // selection
 #define SEL_COLOR_CHANGE_TIME 200
 #define SEL_SPEED             0.1f
-#define SEL_BLUR_CNT          1
 #define SEL_SIZE              1.5f
 #define SEL_PP_DIST           5.5f
 
-//___________________________________________________________________________________________________
-/////////////////////////////////////////////////////////////////////////////////////////////////////
-
-struct SSelPoint {
-    CBillboard m_Blur[SEL_BLUR_CNT];
-    D3DXVECTOR3 m_Pos[SEL_BLUR_CNT];
-    // D3DXVECTOR3 m_Pos;
-
-    ~SSelPoint() {
-        for (int i = 0; i < SEL_BLUR_CNT; ++i)
-            m_Blur[i].Release();
-    }
-};
-
 class CMatrixEffectSelection : public CMatrixEffect {
+    struct Point {
+        D3DXVECTOR3 offset;
+        CBillboard dot;
+
+        template<class Texture>
+        Point(const D3DXVECTOR3 &p, DWORD color, Texture *texture)
+            : offset(p), dot(TRACE_PARAM_CALL p, SEL_SIZE, 0, color, texture) {}
+    };
+    std::vector<Point> m_Points;
     D3DXVECTOR3 m_Pos;
     float m_Radius;
-    float m_InitRadius;
 
     DWORD m_Color_current;
     DWORD m_ColorTo;    // to
     DWORD m_ColorFrom;  // from
     float m_ColorTime;
 
-    SSelPoint *m_Points;
-    int m_SelCnt;
-
     CMatrixEffectSelection(const D3DXVECTOR3 &pos, float r, DWORD color);
     virtual ~CMatrixEffectSelection();
-
-    void UpdatePositions(void);
 
 public:
     friend class CMatrixEffect;
@@ -56,7 +45,6 @@ public:
 
     void SetPos(const D3DXVECTOR3 &pos) {
         m_Pos = pos;
-        UpdatePositions();
     }
     void SetRadius(float r) { m_Radius = r; }
 

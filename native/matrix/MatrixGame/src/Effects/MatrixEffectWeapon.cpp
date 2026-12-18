@@ -249,12 +249,8 @@ void CMatrixEffectWeapon::Modify(const D3DXVECTOR3 &pos, const D3DXVECTOR3 &dir,
         }
     }
     else if (m_Type == WEAPON_LASER || m_Type == WEAPON_CANNON2) {
-        if (m_Laser) {
-            D3DXVECTOR3 hitpos(m_Pos + m_Dir * m_WeaponDist * m_WeaponCoefficient);
-            g_MatrixMap->Trace(&hitpos, m_Pos, hitpos, TRACE_ALL, m_Skip);
-
-            m_Laser->SetPos(m_Pos, hitpos);
-        }
+        if (m_Laser)
+            m_Laser->Aim(m_Pos, m_Pos + m_Dir * m_WeaponDist * m_WeaponCoefficient, m_Skip);
     }
     else if (m_Type == WEAPON_REPAIR) {
         if (m_Repair) {
@@ -789,6 +785,18 @@ CLaser::CLaser(const D3DXVECTOR3 &pos0, const D3DXVECTOR3 &pos1)
         new(&m_end) CBillboard(TRACE_PARAM_CALL pos0, LASER_WIDTH * 0.5f, 0, 0xFFFFFFFF,
                                      &m_BBTextures[BBT_LASEREND].bbt);
     }
+}
+
+// A frame can contain several logic substeps with the same aim. Retrace the
+// visual beam once in that case. Fire still resolves every shot independently.
+void CLaser::Aim(const D3DXVECTOR3 &from, const D3DXVECTOR3 &to, CMatrixMapStatic *skip) {
+    const int time = g_MatrixMap->GetTime();
+    if (m_AimTime == time && m_bl.GetPos0() == from && m_Target == to) return;
+    D3DXVECTOR3 end = to;
+    g_MatrixMap->Trace(&end, from, to, TRACE_ALL, skip);
+    SetPos(from, end);
+    m_Target = to;
+    m_AimTime = time;
 }
 
 void CLaser::BeforeDraw()

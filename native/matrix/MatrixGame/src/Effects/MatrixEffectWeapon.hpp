@@ -184,6 +184,8 @@ inline int Weap2Index(EWeapon w) {
 class CLaser : public CMatrixEffect {
     CBillboardLine m_bl;
     CBillboard m_end;
+    int m_AimTime = -1;
+    D3DXVECTOR3 m_Target{};
     virtual ~CLaser() {
         m_bl.Release();
         m_end.Release();
@@ -201,7 +203,9 @@ public:
     void SetPos(const D3DXVECTOR3 &pos0, const D3DXVECTOR3 &pos1) {
         m_bl.SetPos(pos0, pos1);
         m_end.m_Pos = pos0;
+        m_AimTime = -1;
     }
+    void Aim(const D3DXVECTOR3 &from, const D3DXVECTOR3 &to, CMatrixMapStatic *skip);
 };
 
 class CVolcano : public CMatrixEffect {
