@@ -2671,161 +2671,33 @@ void HelperT(D3DXVECTOR2 from, D3DXVECTOR2 to) {
 #endif
 
 D3DXVECTOR3 CMatrixRobotAI::SphereRobotToAABBObstacleCollision(D3DXVECTOR3 &corr, const D3DXVECTOR3 &vel) {
-    D3DXVECTOR2 robot_pos;
-    D3DXVECTOR3 vCorrTotal(0, 0, 0);
-
-    robot_pos.x = m_PosX + corr.x + vel.x;
-    robot_pos.y = m_PosY + corr.y + vel.y;
-
-    D3DXVECTOR3 oldpos = D3DXVECTOR3(robot_pos.x, robot_pos.y, 0);
-
-    CPoint check_cell;
-
-    int calc_for_x = -COLLIDE_FIELD_R * 2;
-    int calc_for_y = -COLLIDE_FIELD_R * 2;
-    BYTE corners[COLLIDE_FIELD_R + COLLIDE_FIELD_R][COLLIDE_FIELD_R + COLLIDE_FIELD_R];
-    memset(corners, -1, sizeof(corners));
-
-    for (int cnt = 0; cnt < 4; cnt++) {
-        //        robot_pos.x += vCorrTotal.x;
-        //        robot_pos.y += vCorrTotal.y;
-        //        vCorrTotal*=0.0f;
-
-        int col_cnt = 0;
-
-        int x0 = TruncFloat(robot_pos.x * INVERT(GLOBAL_SCALE_MOVE)) - COLLIDE_FIELD_R;
-        int y0 = TruncFloat(robot_pos.y * INVERT(GLOBAL_SCALE_MOVE)) - COLLIDE_FIELD_R;
-
-        int x1 = x0 + (COLLIDE_FIELD_R * 2);
-        int y1 = y0 + (COLLIDE_FIELD_R * 2);
-
-        if (x1 < 0)
-            break;
-        if (y1 < 0)
-            break;
-        if (x0 > g_MatrixMap->m_SizeMove.x)
-            break;
-        if (y0 > g_MatrixMap->m_SizeMove.y)
-            break;
-
-        if (x0 < 0)
-            x0 = 0;
-        if (y0 < 0)
-            y0 = 0;
-        if (x1 > g_MatrixMap->m_SizeMove.x)
-            x1 = g_MatrixMap->m_SizeMove.x;
-        if (y1 > g_MatrixMap->m_SizeMove.y)
-            y1 = g_MatrixMap->m_SizeMove.y;
-
-        SMatrixMapMove *smm = g_MatrixMap->MoveGet(x0, y0);
-
-        if (calc_for_x != x0 || calc_for_y != y0) {
-            // recalc corners
-
-            SMatrixMapMove *smm0 = smm;
-
-            for (int y = y0; y < y1; ++y, smm0 += g_MatrixMap->m_SizeMove.x - (x1 - x0)) {
-                for (int x = x0; x < x1; ++x, ++smm0) {
-                    corners[x - x0][y - y0] = smm0->GetType(m_Unit[0].u1.s1.m_Kind - 1);
-                }
-            }
-
-            calc_for_x = x0;
-            calc_for_y = y0;
-        }
-
-        for (int y = y0; y < y1; ++y, smm += g_MatrixMap->m_SizeMove.x - (x1 - x0)) {
-            for (int x = x0; x < x1; ++x, ++smm) {
-                BYTE corner = corners[x - x0][y - y0];
-                if (corner == 0xFF)
-                    continue;
-
-                D3DXVECTOR3 col = SphereToAABB(robot_pos, smm, CPoint(x, y),
-                                               corner);  //, x >= (x1-COLLIDE_FIELD_R), y >= (y1-COLLIDE_FIELD_R));
-
-                if (!IS_ZERO_VECTOR(col)) {
-                    col.z = 0;
-
-                    robot_pos.x += col.x;
-                    robot_pos.y += col.y;
-
-                    col_cnt++;
+    const D3DXVECTOR2 start(m_PosX + corr.x + vel.x, m_PosY + corr.y + vel.y);
+    D3DXVECTOR2 pos = start;
+    const auto size = g_MatrixMap->m_SizeMove;
+    const int chassis = m_Unit[0].u1.s1.m_Kind - 1;
+    for (int pass = 0; pass < 4; ++pass) {
+        const auto previous = pos;
+        const int cx = TruncFloat(pos.x * INVERT(GLOBAL_SCALE_MOVE));
+        const int cy = TruncFloat(pos.y * INVERT(GLOBAL_SCALE_MOVE));
+        const int x0 = std::max(cx - COLLIDE_FIELD_R, 0), x1 = std::min(cx + COLLIDE_FIELD_R, size.x);
+        const int y0 = std::max(cy - COLLIDE_FIELD_R, 0), y1 = std::min(cy + COLLIDE_FIELD_R, size.y);
+        if (x0 >= x1 || y0 >= y1) break;
+        for (int y = y0; y < y1; ++y) {
+            auto *cell = g_MatrixMap->MoveGet(x0, y);
+            for (int x = x0; x < x1; ++x, ++cell) {
+                const auto corner = cell->GetType(chassis);
+                if (corner == 0xff) continue;
+                const auto delta = SphereToAABB(pos, cell, CPoint(x, y), corner);
+                if (delta.x != 0 || delta.y != 0) {
+                    pos.x += delta.x;
+                    pos.y += delta.y;
                 }
             }
         }
+        // A sweep that leaves the position unchanged would repeat identically.
+        if (pos == previous) break;
     }
-
-    //#ifdef _SUB_BUG
-    // if(this == g_MatrixMap->GetPlayerSide()->GetArcadedObject()){
-    //    g_MatrixMap->m_DI.T(L"col_cnt", std::wstring(col_cnt + m_Cols));
-    //}
-    //#endif
-
-    // if(m_Cols+col_cnt > 2){
-    //    m_Velocity *= 0;
-    //    corr *= 0;
-    //    vCorrTotal *= 0;
-    //    return vCorrTotal;
-    //}
-
-    // float ct_len/*_sq*/ = D3DXVec3Length/*Sq*/(&vCorrTotal);
-    // float c_len/*_sq*/ = D3DXVec3Length/*Sq*/(&corr);
-    // float vel_len/*_sq*/ = D3DXVec3Length/*Sq*/(&m_Velocity);
-    // float ctc_len/*_sq*/ = D3DXVec3Length/*Sq*/(&(vCorrTotal + corr));
-    // float velc_len/*_sq*/ = D3DXVec3Length/*Sq*/(&(m_Velocity + corr));
-    // float velct_len/*_sq*/ = D3DXVec3Length/*Sq*/(&(vCorrTotal + m_Velocity));
-
-    // if(ct_len > vel_len){
-    //    D3DXVec3Normalize(&vCorrTotal, &vCorrTotal);
-    //    vCorrTotal *= vel_len;
-    //}
-
-    // if(velc_len > ct_len){
-    //    D3DXVec3Normalize(&vCorrTotal, &vCorrTotal);
-    //    vCorrTotal *= velc_len;
-    //}
-
-    // if(corr.x || corr.y){
-    //    if(vel_len > ctc_len){
-    //        D3DXVec3Normalize(&m_Velocity, &m_Velocity);
-    //        m_Velocity *= ctc_len;
-    //    }else if(velc_len > ctc_len){
-    //        m_Velocity *= 0;
-    //        corr *= 0;
-    //        vCorrTotal *= 0;
-    //    }else if(velct_len > c_len){
-    //        m_Velocity *= 0;
-    //        corr *= 0;
-    //        vCorrTotal *= 0;
-    //    }
-    //}
-
-    // if(ct_len > vel_len){
-    //    //D3DXVec3Normalize(&vCorrTotal, &vCorrTotal);
-    //    //vCorrTotal *= vel_len;
-    //    if(corr.x || corr.y){
-    //        if(vel_len > ctc_len){
-    //            D3DXVec3Normalize(&m_Velocity, &m_Velocity);
-    //            m_Velocity *= ctc_len;
-    //        }else if(D3DXVec3Length(&(m_Velocity + corr)) > ct_len){
-    //            m_Velocity *= 0;
-    //            corr *= 0;
-    //            vCorrTotal *= 0;
-    //        }
-    //    }
-    //}
-
-    // if(ct_len > vel_len){
-    //    D3DXVec3Normalize(&vCorrTotal, &vCorrTotal);
-    //    vCorrTotal *= vel_len;
-    //}
-    // if(corr.x || corr.y){
-    //    ct_len = D3DXVec3Length/*Sq*/(&vCorrTotal);
-    //    D3DXVec3Normalize(&vCorrTotal, &vCorrTotal);
-    //    vCorrTotal *= ct_len + c_len;
-    //}
-
-    return D3DXVECTOR3(robot_pos.x, robot_pos.y, 0) - oldpos;  // vCorrTotal;
+    return {pos.x - start.x, pos.y - start.y, 0};
 }
 
 struct CollisionData {

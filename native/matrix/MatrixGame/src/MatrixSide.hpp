@@ -6,6 +6,7 @@
 #pragma once
 
 #include <MatrixPlatform/Export.hpp>
+#include <vector>
 #include "VectorObject.hpp"
 #include "Effects/MatrixEffect.hpp"
 #include "Logic/MatrixRoadNetwork.hpp"
@@ -82,13 +83,6 @@ enum ESelType {
     ARCADE = 6,
 
     ESelType_FORCE_DWORD = 0x7FFFFFFF
-};
-
-struct SRobot {
-    CMatrixRobotAI *m_Robot;
-    D3DXVECTOR3 m_Mark;
-    DWORD m_CrossCatched;  // this is bool variable
-    SRobot() { m_CrossCatched = false; }
 };
 
 enum ESideStatus {
@@ -377,6 +371,11 @@ private:
 
     ESideStatus m_SideStatus;
     int m_RobotsCnt;
+    struct FormationMember {
+        CMatrixRobotAI *robot;
+        float projection;
+    };
+    std::vector<FormationMember> m_Formations[MAX_LOGIC_GROUP];
 
     float m_Strength;  // Сила стороны
     int m_WarSide;     // На какую сторону стараемся напасть
@@ -502,7 +501,6 @@ public:
     void RemoveObjectFromSelectedGroup(CMatrixMapStatic *o);
 
     CMatrixMapStatic *m_ActiveObject; // Selected object
-    SRobot m_Robots[MAX_ROBOTS];
     SCannonForBuild m_CannonForBuild;
 
     int GetCurSelNum() { return m_CurSelNum; }
@@ -586,7 +584,7 @@ public:
      * Only for non player sides.
      */
     void GroupNoTeamRobot(void);
-    void CalcMaxSpeed(void);
+    void UpdateFormations();
     void TaktHL(void);
     int FindNearRegionWithUTR(int from, int *exclude_list, int exclude_cnt,
                               DWORD flags);  // 1-our 2-netral 4-enemy 8-base 16-building 32-robot 64-cannon

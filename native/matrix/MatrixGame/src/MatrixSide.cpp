@@ -193,8 +193,6 @@ CMatrixSideUnit::CMatrixSideUnit()
     // m_GroupsList                = HNew(g_MatrixHeap) CMatrixGroupList;
     //    m_TacticsPar                = NULL;
 
-    ZeroMemory(m_Robots, sizeof(m_Robots));
-
     m_TeamCnt = 3;
 
     for (int i = 0; i < MAX_TEAM_CNT; i++) {
@@ -496,19 +494,7 @@ void CMatrixSideUnit::LogicTakt(int ms) {
         //        DM(L"TaktPL",std::wstring().Format(L"<i>",t2-t1).Get());
     }
     DCP();
-    CalcMaxSpeed();
-    DCP();
-
-    CMatrixMapStatic *object = CMatrixMapStatic::GetFirstLogic();
-    m_RobotsCnt = 0;
-    for (int i = 0; i < m_TeamCnt; i++) {
-        m_Team[i].m_RobotCnt = 0;
-    }
-    // m_EnergyCnt = 0;
-    // m_TitanCnt = 0;
-    // m_PlasmaCnt = 0;
-    // m_ElectronicCnt = 0;
-
+    UpdateFormations();
     DCP();
     if (this == g_MatrixMap->GetPlayerSide()) {
         if (m_CurrentAction == BUILDING_TURRET) {
@@ -520,18 +506,6 @@ void CMatrixSideUnit::LogicTakt(int ms) {
             g_MatrixMap->m_Cursor.SetVisible(m_CurrentAction != BUILDING_TURRET || g_IFaceList->m_InFocus == INTERFACE);
     }
     DCP();
-    while (object) {
-        if (object->GetObjectType() == OBJECT_TYPE_ROBOTAI && ((CMatrixRobotAI *)object)->m_Side == m_Id &&
-            ((CMatrixRobotAI *)object)->m_CurrState != ROBOT_DIP) {
-            m_RobotsCnt++;
-            if (((CMatrixRobotAI *)object)->GetTeam() >= 0) {
-                ASSERT(((CMatrixRobotAI *)object)->GetTeam() >= 0 && ((CMatrixRobotAI *)object)->GetTeam() < m_TeamCnt);
-                m_Team[((CMatrixRobotAI *)object)->GetTeam()].m_RobotCnt++;
-            }
-        }
-        object = object->GetNextLogic();
-    }
-
     if (IsRobotMode()) {
         m_Arcaded->AsRobot()->ShowHitpoint();
     }
@@ -2246,128 +2220,75 @@ void CMatrixSideUnit::GroupNoTeamRobot() {
     }
 }
 
-void CMatrixSideUnit::CalcMaxSpeed() {
+void CMatrixSideUnit::UpdateFormations() {
     DTRACE();
-    CMatrixRobotAI *rl[MAX_ROBOTS];
-    float pr[MAX_ROBOTS];
-    int rlcnt;
-    int i, u;
-    CPoint tp;
-    CMatrixMapStatic *ms;
-    float d;
+    m_RobotsCnt = 0;
+    for (int i = 0; i < m_TeamCnt; ++i) m_Team[i].m_RobotCnt = 0;
+    for (auto &group : m_Formations) group.clear();
 
-    ms = CMatrixMapStatic::GetFirstLogic();
-    for (; ms; ms = ms->GetNextLogic()) {
-        if (!ms->IsLiveRobot())
-            continue;
-        if (ms->GetSide() != m_Id)
-            continue;
-
-        ms->AsRobot()->m_GroupSpeed = ms->AsRobot()->GetMaxSpeed();
+    // Count robots and collect each formation in logic order in one walk.
+    // The accumulation order matters when normalizing its travel direction.
+    for (auto *o = CMatrixMapStatic::GetFirstLogic(); o; o = o->GetNextLogic()) {
+        if (!o->IsLiveRobot() || o->GetSide() != m_Id) continue;
+        auto *robot = o->AsRobot();
+        ++m_RobotsCnt;
+        const int team = robot->GetTeam();
+        if (team >= 0) {
+            ASSERT(team < m_TeamCnt);
+            ++m_Team[team].m_RobotCnt;
+        }
+        robot->m_GroupSpeed = robot->GetMaxSpeed();
+        const int group = robot->GetGroupLogic();
+        if (group >= 0 && group < MAX_LOGIC_GROUP)
+            m_Formations[group].push_back({robot, 0});
     }
 
-    for (i = 0; i < MAX_LOGIC_GROUP; i++) {
-        if (m_Id == PLAYER_SIDE && m_PlayerGroup[i].m_RobotCnt <= 0)
-            continue;
-        else if (m_Id != PLAYER_SIDE && m_LogicGroup[i].RobotsCnt() <= 0)
-            continue;
-
-        float cx = 0.0f;
-        float cy = 0.0f;
-        float dx = 0.0f;
-        float dy = 0.0f;
-
-        rlcnt = 0;
-
-        ms = CMatrixMapStatic::GetFirstLogic();
-        for (; ms; ms = ms->GetNextLogic()) {
-            if (!ms->IsLiveRobot())
-                continue;
-            if (ms->GetSide() != m_Id)
-                continue;
-            if (ms->AsRobot()->GetGroupLogic() != i)
-                continue;
-
-            rl[rlcnt] = ms->AsRobot();
-            cx += rl[rlcnt]->m_PosX;
-            cy += rl[rlcnt]->m_PosY;
-
-            if (rl[rlcnt]->GetReturnCoords(tp)) {
-                dx += GLOBAL_SCALE_MOVE * tp.x + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
-                dy += GLOBAL_SCALE_MOVE * tp.y + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
-            }
-            else if (rl[rlcnt]->GetMoveToCoords(tp)) {
-                dx += GLOBAL_SCALE_MOVE * tp.x + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
-                dy += GLOBAL_SCALE_MOVE * tp.y + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
-            }
-            else {
-                dx += rl[rlcnt]->m_PosX;
-                dy += rl[rlcnt]->m_PosY;
-            }
-
-            rlcnt++;
-        }
-
-        if (rlcnt <= 1)
+    for (int i = 0; i < MAX_LOGIC_GROUP; ++i) {
+        auto &group = m_Formations[i];
+        if (group.size() <= 1) continue;
+        if ((m_Id == PLAYER_SIDE ? m_PlayerGroup[i].m_RobotCnt : m_LogicGroup[i].RobotsCnt()) <= 0)
             continue;
 
-        d = 1.0f / rlcnt;
-        cx *= d;
-        cy *= d;
-        dx = dx * d - cx;
-        dy = dy * d - cy;
-        d = sqrt(dx * dx + dy * dy);
-        if (d < 100.0f)
-            continue;
-        dx /= d;
-        dy /= d;
-        float minpr = 1e20f;
-        float maxpr = -1e20f;
-
-        for (u = 0; u < rlcnt; u++) {
-            float rx = rl[u]->m_PosX;
-            float ry = rl[u]->m_PosY;
-
-            pr[u] = dx * (rx - cx) + dy * (ry - cy);
-            minpr = std::min(pr[u], minpr);
-            maxpr = std::max(pr[u], maxpr);
-        }
-
-        for (u = 0; u < rlcnt - 1; u++) {
-            for (int t = u + 1; t < rlcnt; t++) {
-                if (pr[t] < pr[u]) {
-                    d = pr[t];
-                    pr[t] = pr[u];
-                    pr[u] = d;
-                    CMatrixRobotAI *robot = rl[t];
-                    rl[t] = rl[u];
-                    rl[u] = robot;
-                }
+        D3DXVECTOR2 center(0, 0), direction(0, 0);
+        CPoint target;
+        for (auto &member : group) {
+            auto *robot = member.robot;
+            const D3DXVECTOR2 pos(robot->m_PosX, robot->m_PosY);
+            center += pos;
+            if (robot->GetReturnCoords(target) || robot->GetMoveToCoords(target)) {
+                direction.x += GLOBAL_SCALE_MOVE * target.x + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
+                direction.y += GLOBAL_SCALE_MOVE * target.y + GLOBAL_SCALE_MOVE * ROBOT_MOVECELLS_PER_SIZE / 2;
             }
+            else direction += pos;
         }
+        const float scale = 1.f / group.size();
+        center *= scale;
+        direction = direction * scale - center;
+        const float distance = D3DXVec2Length(&direction);
+        if (distance < 100.f) continue;
+        direction.x /= distance;
+        direction.y /= distance;
 
-        for (u = 0; u < rlcnt - 1; u++) {
-            if ((pr[u + 1] - pr[u]) > COLLIDE_BOT_R * 7.0f)
-                break;
+        // A wide gap splits the rear cluster from the faster leaders.
+        for (auto &member : group) {
+            member.projection = direction.x * (member.robot->m_PosX - center.x)
+                              + direction.y * (member.robot->m_PosY - center.y);
         }
-        minpr = pr[u];
-
-        maxpr -= minpr;
-
-        for (u = 0; u < rlcnt; u++) {
-            if (rl[u]->GetReturnCoords(tp))
-                continue;
-            if (!rl[u]->GetMoveToCoords(tp))
-                continue;
-            if (rl[u]->GetEnv()->GetEnemyCnt())
-                continue;
-
-            pr[u] -= minpr;
-
-            if (pr[u] < COLLIDE_BOT_R * 10.0f)
-                continue;  // Отстающие, скорость не уменьшают
-
-            rl[u]->m_GroupSpeed *= 0.6f + 0.4f * ((maxpr - pr[u])) / (maxpr - COLLIDE_BOT_R * 10.0f);
+        std::sort(group.begin(), group.end(), [](const auto &a, const auto &b) {
+            return a.projection < b.projection;
+        });
+        auto rear = std::adjacent_find(group.begin(), group.end(), [](const auto &a, const auto &b) {
+            return b.projection - a.projection > COLLIDE_BOT_R * 7.f;
+        });
+        if (rear == group.end()) continue;
+        const float span = group.back().projection - rear->projection;
+        if (span <= COLLIDE_BOT_R * 10.f) continue;
+        for (auto &member : group) {
+            auto *robot = member.robot;
+            const float lead = member.projection - rear->projection;
+            if (lead < COLLIDE_BOT_R * 10.f || robot->GetEnv()->GetEnemyCnt()) continue;
+            if (robot->GetReturnCoords(target) || !robot->GetMoveToCoords(target)) continue;
+            robot->m_GroupSpeed *= 0.6f + 0.4f * (span - lead) / (span - COLLIDE_BOT_R * 10.f);
         }
     }
 }
