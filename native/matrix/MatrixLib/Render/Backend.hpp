@@ -5,6 +5,7 @@
 #include "Image.hpp"
 #include "Material.hpp"
 #include <array>
+#include <exception>
 
 namespace Matrix::Render {
 constexpr unsigned MaxStages = 8;
@@ -68,6 +69,27 @@ Frame& frame();
 uint32_t generation() noexcept;
 bool hardware() noexcept;
 bool inverted() noexcept;
+MatrixRenderQueue* renderQueue() noexcept;
+
+// Resource creation can be requested while preparing the next frame.
+// Keep the device on its owner thread and propagate allocation failures.
+template<class F> void onDevice(F fn) {
+    if (auto* queue = renderQueue()) {
+        struct Call {
+            F& fn;
+            std::exception_ptr error;
+        } call{fn, {}};
+        queue->invoke([](void* data) {
+            auto& call = *static_cast<Call*>(data);
+            try { call.fn(); }
+            catch (...) { call.error = std::current_exception(); }
+        }, &call);
+        if (call.error) std::rethrow_exception(call.error);
+    } else {
+        fn();
+    }
+}
+
 void resetBackend() noexcept;
 void flush(bool endScene = false);
 void clear(DWORD flags, DWORD color, float z, DWORD stencil);

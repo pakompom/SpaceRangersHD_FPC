@@ -538,7 +538,7 @@ void maskPass(Device& device, Texture* mask, Surface* output) {
 }
 
 unsigned errors;
-MatrixRenderDevice host{0, 0, [] { sg_commit(); ++host.frame; }, {}};
+MatrixRenderDevice host{0, 0, [] { sg_commit(); ++host.frame; }, {}, nullptr};
 void setup() {
     sg_desc desc{};
     desc.uniform_buffer_size = 8 * 1024;

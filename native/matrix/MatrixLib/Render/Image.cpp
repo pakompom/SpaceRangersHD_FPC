@@ -54,6 +54,7 @@ Texture* borrowScreen() {
     if (!hardware()) return nullptr;
     const auto view = frame().host.device->screen;
     if (!view.id) return nullptr;
+    if (auto* queue = renderQueue()) queue->invoke(nullptr, nullptr);
     const auto source = sg_query_view_image(view);
     auto image = makeImage(sg_query_image_width(source), sg_query_image_height(source), 1,
                            D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT);
@@ -126,9 +127,11 @@ void downsample(Texture& source, Texture& destination) {
 ResidentImage::~ResidentImage() {
     // A borrowed screen has only a view, with no image owned by this renderer.
     if (!image.id || generation != Render::generation() || !hardware()) return;
-    if (attachment.id) sg_destroy_view(attachment);
-    if (texture.id) sg_destroy_view(texture);
-    sg_destroy_image(image);
+    onDevice([&] {
+        if (attachment.id) sg_destroy_view(attachment);
+        if (texture.id) sg_destroy_view(texture);
+        sg_destroy_image(image);
+    });
 }
 
 void Image::restorePixels() {
@@ -182,24 +185,26 @@ void Image::ensureResident() {
         }
     }
     desc.label = depth() ? "Matrix depth" : target() ? "Matrix render image" : "Matrix texture";
-    resident->image = sg_make_image(desc);
-    if (sg_query_image_state(resident->image) != SG_RESOURCESTATE_VALID)
-        throw std::runtime_error("Cannot allocate Matrix image");
-    if (!depth()) {
-        sg_view_desc sampler{};
-        sampler.texture.image = resident->image;
-        resident->texture = sg_make_view(sampler);
-        if (sg_query_view_state(resident->texture) != SG_RESOURCESTATE_VALID)
-            throw std::runtime_error("Cannot allocate Matrix texture view");
-    }
-    if (depth() || target()) {
-        sg_view_desc output{};
-        if (depth()) output.depth_stencil_attachment.image = resident->image;
-        else output.color_attachment.image = resident->image;
-        resident->attachment = sg_make_view(output);
-        if (sg_query_view_state(resident->attachment) != SG_RESOURCESTATE_VALID)
-            throw std::runtime_error("Cannot allocate Matrix target view");
-    }
+    onDevice([&] {
+        resident->image = sg_make_image(desc);
+        if (sg_query_image_state(resident->image) != SG_RESOURCESTATE_VALID)
+            throw std::runtime_error("Cannot allocate Matrix image");
+        if (!depth()) {
+            sg_view_desc sampler{};
+            sampler.texture.image = resident->image;
+            resident->texture = sg_make_view(sampler);
+            if (sg_query_view_state(resident->texture) != SG_RESOURCESTATE_VALID)
+                throw std::runtime_error("Cannot allocate Matrix texture view");
+        }
+        if (depth() || target()) {
+            sg_view_desc output{};
+            if (depth()) output.depth_stencil_attachment.image = resident->image;
+            else output.color_attachment.image = resident->image;
+            resident->attachment = sg_make_view(output);
+            if (sg_query_view_state(resident->attachment) != SG_RESOURCESTATE_VALID)
+                throw std::runtime_error("Cannot allocate Matrix target view");
+        }
+    });
     gpu = std::move(resident);
     if (!encoded.empty()) Bytes{}.swap(pixels.bytes);
     if (target() && !pixels.bytes.empty()) uploadTarget(*this);

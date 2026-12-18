@@ -46,7 +46,7 @@ struct Output {
 int renderErrors;
 struct Device {
     static void commit() { sg_commit(); ++host.frame; }
-    inline static MatrixRenderDevice host{0, 0, commit, {}};
+    inline static MatrixRenderDevice host{0, 0, commit, {}, nullptr};
     Device() { setup(); }
     static void setup() {
         sg_desc desc{};

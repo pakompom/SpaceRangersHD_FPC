@@ -124,6 +124,9 @@ Frame& frame() {
 // A loading callback can recreate Sokol before the next beginFrame, reusing
 // the same numeric handles. Defer GPU work until we get fresh attachments.
 bool hardware() noexcept { return active && current(active->host); }
+MatrixRenderQueue* renderQueue() noexcept {
+    return hardware() ? active->host.device->queue : nullptr;
+}
 bool inverted() noexcept { return bottomLeft; }
 uint32_t generation() noexcept { return active ? active->host.generation : 0; }
 
@@ -272,7 +275,9 @@ UINT Device::GetAvailableTextureMem() const {
 }
 
 BufferStorage::~BufferStorage() {
-    if (handle.id && generation == Render::generation() && hardware()) sg_destroy_buffer(handle);
+    if (handle.id && generation == Render::generation() && hardware()) {
+        onDevice([&] { sg_destroy_buffer(handle); });
+    }
 }
 Buffer::Buffer(std::shared_ptr<Geometry> geometry) : geometry_(std::move(geometry)) {}
 HRESULT Buffer::Lock(UINT offset, UINT length, void** memory, DWORD flags) {

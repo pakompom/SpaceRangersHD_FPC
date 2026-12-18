@@ -20,11 +20,14 @@ sg_buffer makeBuffer(const void* bytes, size_t size, bool indices) {
     d.usage.write_transient = !bytes;
     d.label = indices ? "Matrix indices" : "Matrix vertices";
     if (bytes) d.data = {bytes, size};
-    auto result = sg_make_buffer(d);
-    if (sg_query_buffer_state(result) != SG_RESOURCESTATE_VALID) {
-        if (result.id) sg_destroy_buffer(result);
-        throw std::runtime_error("Cannot allocate Matrix geometry");
-    }
+    sg_buffer result{};
+    onDevice([&] {
+        result = sg_make_buffer(d);
+        if (sg_query_buffer_state(result) != SG_RESOURCESTATE_VALID) {
+            if (result.id) sg_destroy_buffer(result);
+            throw std::runtime_error("Cannot allocate Matrix geometry");
+        }
+    });
     return result;
 }
 
@@ -260,11 +263,14 @@ sg_pipeline makePipeline(const Key& key, sg_shader shader) {
         s.front = face(D3DRS_STENCILFUNC);
         s.back = get(D3DRS_TWOSIDEDSTENCILMODE) ? face(D3DRS_CCW_STENCILFUNC) : s.front;
     }
-    auto result = sg_make_pipeline(d);
-    if (sg_query_pipeline_state(result) != SG_RESOURCESTATE_VALID) {
-        if (result.id) sg_destroy_pipeline(result);
-        throw std::runtime_error("Cannot allocate Matrix pipeline");
-    }
+    sg_pipeline result{};
+    onDevice([&] {
+        result = sg_make_pipeline(d);
+        if (sg_query_pipeline_state(result) != SG_RESOURCESTATE_VALID) {
+            if (result.id) sg_destroy_pipeline(result);
+            throw std::runtime_error("Cannot allocate Matrix pipeline");
+        }
+    });
     return result;
 }
 
@@ -282,11 +288,14 @@ sg_sampler makeSampler(const Sampler& s) {
         d.max_anisotropy = std::clamp(s[D3DSAMP_MAXANISOTROPY], DWORD(1), DWORD(16));
         d.min_filter = d.mag_filter = d.mipmap_filter = SG_FILTER_LINEAR;
     }
-    auto sampler = sg_make_sampler(d);
-    if (sg_query_sampler_state(sampler) != SG_RESOURCESTATE_VALID) {
-        if (sampler.id) sg_destroy_sampler(sampler);
-        throw std::runtime_error("Cannot allocate Matrix sampler");
-    }
+    sg_sampler sampler{};
+    onDevice([&] {
+        sampler = sg_make_sampler(d);
+        if (sg_query_sampler_state(sampler) != SG_RESOURCESTATE_VALID) {
+            if (sampler.id) sg_destroy_sampler(sampler);
+            throw std::runtime_error("Cannot allocate Matrix sampler");
+        }
+    });
     return sampler;
 }
 
@@ -816,6 +825,7 @@ sg_pass makePass(Renderer& r) {
 } // namespace
 
 void resetBackend() noexcept {
+    if (auto* queue = renderQueue()) queue->release();
     backend.reset();
     ++passId;
 }
@@ -973,6 +983,7 @@ void uploadTarget(Image& image) {
     // Sokol attachments cannot be initialized from bytes or copy targets.
     // Draw the restored CPU snapshot at native resolution. Leave pending
     // scene commands intact: their destination can be a different image.
+    if (auto* queue = renderQueue()) queue->release();
     auto& r = renderer();
     auto& p = image.pixels;
     auto source = std::make_shared<Image>();
