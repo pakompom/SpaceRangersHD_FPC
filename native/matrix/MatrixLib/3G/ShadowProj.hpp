@@ -11,12 +11,15 @@
 #include "BigVB.hpp"
 #include "BigIB.hpp"
 
+#ifdef MATRIX_HOSTED
+using SVOShadowProjVertex = Matrix::Render::ProjectedVertex;
+#else
 struct SVOShadowProjVertex {
     D3DXVECTOR3 v;
     float tu, tv;
-
     static const DWORD FVF = D3DFVF_XYZ | D3DFVF_TEX1;
 };
+#endif
 
 class CVOShadowCliper : public CMain {
 public:
@@ -67,7 +70,11 @@ public:
     }
 
     CBaseTexture *GetTexture(void) { return m_Tex; }
+#ifdef MATRIX_HOSTED
+    void SetTexture(CBaseTexture *tex, float extent = 1, float x = 0, float y = 0);
+#else
     void SetTexture(CBaseTexture *tex) { m_Tex = tex; }
+#endif
     bool IsProjected(void) const { return m_preVB.verts != NULL; }
     void DX_Prepare(void) {
         if (m_preVB.Page() < 0) return;

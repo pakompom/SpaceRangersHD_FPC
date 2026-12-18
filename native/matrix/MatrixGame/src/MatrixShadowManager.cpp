@@ -10,6 +10,10 @@
 #include "MatrixShadowManager.hpp"
 #include "TerrainStrip.hpp"
 #include "MatrixObject.hpp"
+#ifdef MATRIX_HOSTED
+#include "Image.hpp"
+#include "MatrixSampleStateManager.hpp"
+#endif
 
 CMatrixShadowProj::~CMatrixShadowProj() {
     int cnt = g_MatrixMap->m_GroupSize.x * g_MatrixMap->m_GroupSize.y;
@@ -70,6 +74,7 @@ void CMatrixShadowProj::ReadGeometry(MapReader &raw) {
         if (!mp)
             throw std::runtime_error("Invalid shadow vertex");
 
+        m_preVB.verts[i] = {};
         m_preVB.verts[i].v.x = (point.x - minp.x) * GLOBAL_SCALE;
         m_preVB.verts[i].v.y = (point.y - minp.y) * GLOBAL_SCALE;
         m_preVB.verts[i].v.z = mp->z;
@@ -97,6 +102,76 @@ void CMatrixShadowProj::ReadGeometry(MapReader &raw) {
 }
 
 #ifdef MATRIX_HOSTED
+void CMatrixShadowProj::BakeMasks(const std::vector<CMatrixMapStatic *> &objects) {
+    // The projected shader clamps bilinear samples to the tile. Additional
+    // anisotropic taps can cross that edge and need independent textures.
+    if (g_Sampler.m_AFDegree > 1) return;
+
+    // These "dynamic" masks are unique to their terrain, but a single-frame
+    // prop never changes pose. The SHADOW_PROJ_STATIC path already shares
+    // masks by model and animated casters need their own writable target.
+    constexpr DWORD extent = 1024, tile = 128, columns = extent / tile;
+    constexpr size_t capacity = columns * columns;
+    struct Mask {
+        CMatrixMapObject *caster;
+        D3DVIEWPORT9 rect;
+    };
+    std::vector<Mask> masks;
+    CTextureManaged *page = nullptr;
+    for (auto *item : objects) {
+        if (item->GetObjectType() != OBJECT_TYPE_MAPOBJECT) continue;
+        auto *o = static_cast<CMatrixMapObject *>(item);
+        auto *shadow = o->m_ShadowProj;
+        if (!shadow || !shadow->HasStaticGeometry() || o->m_ShadowType != SHADOW_PROJ_DYNAMIC ||
+            !o->m_Graph || o->m_Graph->VO()->GetFramesCnt() != 1 || o->m_Type < 0) continue;
+        DWORD size = g_MatrixMap->IdsGet(o->m_Type).GetStrPar(OTP_SHADOW, L"*").GetStrPar(1, L",").GetInt();
+        if (!size || size > tile) continue;
+
+        const DWORD slot = masks.size() % capacity;
+        if (slot == 0) {
+            LPDIRECT3DTEXTURE9 tex;
+            if (D3DXCreateTexture(g_D3DD, extent, extent, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8,
+                                  D3DPOOL_DEFAULT, &tex) != D3D_OK)
+                throw std::runtime_error("Cannot create projected shadow atlas");
+            page = CACHE_CREATE_TEXTUREMANAGED();
+            page->Set(tex);
+        }
+        const DWORD x = (slot % columns) * tile, y = (slot / columns) * tile;
+        shadow->DestroyTexture();
+        page->RefInc();
+        shadow->SetTexture(page, float(size) / extent, float(x) / extent, float(y) / extent);
+        o->RNoNeed(MR_ShadowProjTex);
+        masks.push_back({o, {x, y, size, size, 0, 1}});
+    }
+    if (masks.empty()) return;
+
+    // Set every receiver's tile before the first clip uploads its BigVB.
+    // Tile viewports give each caster independent depth in one pass per page.
+    for (size_t first = 0; first < masks.size(); first += capacity) {
+        auto *tex = masks[first].caster->m_ShadowProj->GetTexture();
+        Matrix::Render::drawToTexture(*tex->DX(), [&] {
+            // Device restore can start with the HUD sampler state.
+            ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP));
+            ASSERT_DX(g_D3DD->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP));
+            ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR));
+            ASSERT_DX(g_D3DD->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1, 0));
+
+            const size_t end = std::min(first + capacity, masks.size());
+            for (size_t i = first; i < end; ++i) {
+                auto *o = masks[i].caster;
+                ASSERT_DX(g_D3DD->SetViewport(&masks[i].rect));
+                o->SetupMatricesForShadowTextureCalc();
+                CMatrixShadowCliper clip(o->m_ShadowProj);
+                auto *core = o->GetCore(DEBUG_CALL_INFO);
+                *clip.WorldMatrix() = core->m_IMatrix;
+                core->Release();
+                const int frame = o->m_Graph->GetVOFrame();
+                CVectorObject::DrawShadowMask(1, &o->m_Graph, &frame, nullptr, &clip);
+            }
+        });
+    }
+}
+
 void CMatrixShadowProj::DrawStencil(std::vector<CMatrixShadowProj *> &shadows) {
     // All passing fragments replace the same stencil bit. There are no
     // color or depth writes, so masks can be grouped in any order.

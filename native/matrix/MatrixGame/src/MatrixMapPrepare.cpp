@@ -1502,6 +1502,9 @@ int CMatrixMap::PrepareMap(CStorage &stor, const std::wstring &mapname) {
 }
 
 void CMatrixMap::StaticPrepare2(void* robots) {
+#ifdef MATRIX_HOSTED
+    CMatrixShadowProj::BakeMasks(m_AllObjects);
+#endif
     // prepare shadows textures
     for (auto item : m_AllObjects)
     {
@@ -1900,6 +1903,8 @@ void CMatrixMap::RestoreGeneratedTextures() {
                 item->RNeed(MR_ShadowProjTex);
         }
     }
+
+    CMatrixShadowProj::BakeMasks(m_AllObjects);
 
     // Only redraw the objects which were already on the minimap.
     if (m_Minimap.GetTexture()) {

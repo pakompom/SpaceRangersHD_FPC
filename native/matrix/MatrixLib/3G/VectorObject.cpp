@@ -1188,97 +1188,8 @@ CTextureManaged *CVectorObject::CalcShadowTextureWOMat(int cnt, CVectorObjectAni
         ASSERT_DX(g_D3DD->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0x00000000L, 1.0f, 0L));
     }
 
-    // before draw: prepare geometry
-    CVectorObject::DrawBegin();
-
-    for (int k = 0; k < cnt; ++k) {
-        obj[k]->BeforeDraw();
-    }
-
-    if (cliper) {
-        cliper->BeforeRender();
-    }
-
     ASSERT_DX(g_D3DD->BeginScene());
-
-    if (cliper) {
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE));
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE));
-
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
-
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_COLORWRITEENABLE, 0));
-        SetColorOpDisable(0);
-        cliper->Render();
-    }
-    else {
-        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE));
-    }
-
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF));
-
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF));
-
-    ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT));
-    ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT));
-
-    SetTextureStages(TextureStages::ShadowMask);
-
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE));
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE));
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0xC0));
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL));
-
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW));
-
-    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE));
-
-    // float bias = 3.0f;
-    // for(int k=0;k<4;k++)
-    //{
-    //    ASSERT_DX(g_D3DD->SetSamplerState(k,D3DSAMP_MIPMAPLODBIAS,		*((LPDWORD) (&bias))));
-    //}
-
-    CVectorObject::DrawBegin();
-
-    for (int ob = 0; ob < cnt; ++ob) {
-        CVectorObjectAnim *o = obj[ob];
-        if (o->GetVOFrame() < 0)
-            continue;
-        if (wm) {
-            g_D3DD->SetTransform(D3DTS_WORLD, wm + ob);
-        }
-        else {
-            D3DXMATRIX m;
-            D3DXMatrixIdentity(&m);
-            g_D3DD->SetTransform(D3DTS_WORLD, &m);
-        }
-
-        int vbase = o->VO()->m_Geometry.m_Vertices.Select(CVectorObject::m_VB);
-        if (vbase >= 0) {
-            int ibase = o->VO()->m_Geometry.m_Idxs.Select(CVectorObject::m_IB);
-            if (ibase >= 0) {
-                SVOKadr *k = o->VO()->m_Geometry.m_Frames + noframe[ob];
-                for (int i = 0; i < k->m_UnionCnt; ++i) {
-                    SVOUnion *gr = o->VO()->m_Geometry.m_Unions + o->VO()->m_Geometry.m_UnionsIdx[i + k->m_UnionStart];
-
-                    const SSkin *skin = o->VO()->m_Geometry.m_Surfaces[gr->m_Surface].skin;
-                    if (skin == NULL)
-                        skin = o->GetSkin();
-
-                    if (skin == NULL) {
-                        g_D3DD->SetTexture(0, NULL);
-                    }
-                    else {
-                        skin->m_SetupTexShadow(skin);
-                    }
-
-                    drawRange(*gr, vbase, ibase);
-                }
-            }
-        }
-    }
-
+    DrawShadowMask(cnt, obj, noframe, wm, cliper);
     ASSERT_DX(g_D3DD->EndScene());
     ASSERT_DX(g_D3DD->SetRenderTarget(0, oldTarget));
 
@@ -1383,6 +1294,85 @@ endofshadow:
 
     ASSERT_DX(g_D3DD->SetViewport(&oldViewport));
 
+    return tm;
+}
+
+void CVectorObject::DrawShadowMask(int cnt, CVectorObjectAnim **obj, const int *noframe, const D3DXMATRIX *wm,
+                                   CVOShadowCliper *cliper) {
+    for (int k = 0; k < cnt; ++k) obj[k]->BeforeDraw();
+    if (cliper) {
+        cliper->BeforeRender();
+        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE));
+        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE));
+
+        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
+
+        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_COLORWRITEENABLE, 0));
+        SetColorOpDisable(0);
+        cliper->Render();
+    }
+    else {
+        ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE));
+    }
+
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF));
+
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF));
+
+    ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT));
+    ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT));
+
+    SetTextureStages(TextureStages::ShadowMask);
+
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE));
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE));
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAREF, 0xC0));
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL));
+
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW));
+
+    ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, FALSE));
+
+    CVectorObject::DrawBegin();
+
+    for (int ob = 0; ob < cnt; ++ob) {
+        CVectorObjectAnim *o = obj[ob];
+        if (o->GetVOFrame() < 0)
+            continue;
+        if (wm) {
+            g_D3DD->SetTransform(D3DTS_WORLD, wm + ob);
+        }
+        else {
+            D3DXMATRIX m;
+            D3DXMatrixIdentity(&m);
+            g_D3DD->SetTransform(D3DTS_WORLD, &m);
+        }
+
+        int vbase = o->VO()->m_Geometry.m_Vertices.Select(CVectorObject::m_VB);
+        if (vbase >= 0) {
+            int ibase = o->VO()->m_Geometry.m_Idxs.Select(CVectorObject::m_IB);
+            if (ibase >= 0) {
+                SVOKadr *k = o->VO()->m_Geometry.m_Frames + noframe[ob];
+                for (int i = 0; i < k->m_UnionCnt; ++i) {
+                    SVOUnion *gr = o->VO()->m_Geometry.m_Unions + o->VO()->m_Geometry.m_UnionsIdx[i + k->m_UnionStart];
+
+                    const SSkin *skin = o->VO()->m_Geometry.m_Surfaces[gr->m_Surface].skin;
+                    if (skin == NULL)
+                        skin = o->GetSkin();
+
+                    if (skin == NULL) {
+                        g_D3DD->SetTexture(0, NULL);
+                    }
+                    else {
+                        skin->m_SetupTexShadow(skin);
+                    }
+
+                    drawRange(*gr, vbase, ibase);
+                }
+            }
+        }
+    }
+
     ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR));
     ASSERT_DX(g_Sampler.SetState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR));
 
@@ -1394,7 +1384,6 @@ endofshadow:
 
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE));
     ASSERT_DX(g_D3DD->SetRenderState(D3DRS_ZWRITEENABLE, TRUE));
-    return tm;
 }
 
 /*

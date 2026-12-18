@@ -20,6 +20,7 @@ public:
     void UpdateBounds();
 #ifdef MATRIX_HOSTED
     bool HasStaticGeometry() const { return m_preVB.Page() >= 0; }
+    static void BakeMasks(const std::vector<CMatrixMapStatic *> &objects);
     static void DrawStencil(std::vector<CMatrixShadowProj *> &shadows);
 #endif
     void ReadGeometry(MapReader &raw);

@@ -431,6 +431,9 @@ public:
     static CTextureManaged *CalcShadowTexture(int cnt, CVectorObjectAnim **obj, const int *noframe,
                                               const D3DXMATRIX *wm, const SProjData &pd, int texsize,
                                               CVOShadowCliper *cliper, CBaseTexture *tex_to_update = NULL);
+    // Draw into the caller's active scene, render target and viewport.
+    static void DrawShadowMask(int cnt, CVectorObjectAnim **obj, const int *noframe, const D3DXMATRIX *wm,
+                               CVOShadowCliper *cliper);
     static CTextureManaged *CalcShadowTextureWOMat(int cnt, CVectorObjectAnim **obj, const int *noframe,
                                                    const D3DXMATRIX *wm, int texsize, CVOShadowCliper *cliper,
                                                    CBaseTexture *tex_to_update = NULL);

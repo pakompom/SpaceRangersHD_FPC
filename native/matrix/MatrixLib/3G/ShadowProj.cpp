@@ -39,6 +39,22 @@ void CVOShadowProj::ReleaseGeometry() {
     m_VertCnt = m_TriCnt = 0;
 }
 
+#ifdef MATRIX_HOSTED
+void CVOShadowProj::SetTexture(CBaseTexture *tex, float extent, float x, float y) {
+    m_Tex = tex;
+    // A recreated atlas can retain the original layout and vertex buffer.
+    if (!m_VertCnt || m_preVB.Page() < 0) return;
+    auto *v = m_preVB.verts;
+    if (v->extent == extent && v->x == x && v->y == y) return;
+    for (int i = 0; i < m_VertCnt; ++i) {
+        v[i].extent = extent;
+        v[i].x = x;
+        v[i].y = y;
+    }
+    m_preVB.Invalidate(m_VB);
+}
+#endif
+
 void CVOShadowProj::DestroyTexture(void) {
     DTRACE();
 
