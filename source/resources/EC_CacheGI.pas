@@ -30,9 +30,13 @@ type
   private
     Image: TgiGR;
     SurfaceCache: TTextureGR;
-    // Layout edits replace Image with Bitmap. A cropped background keeps its
-    // source resolution here, while Bounds describes its size on screen.
+    // Bounds is in layout pixels. A layout image has a native-size canvas
+    // and can store just the occupied part, either in Bitmap or SurfaceCache.
     Bitmap: TGraphBufGR;
+    CanvasSize, BitmapOffset: TPoint;
+    EmptyCanvas: Boolean;
+    procedure CropBackground(Buffer: TGraphBufGR; Region: TRect);
+    function LayoutTexture: IGameImage;
     procedure ApplyWideScreenLayoutFixups(const ResourceKey: WideString);
   public
     Bounds: TRect;
@@ -116,10 +120,77 @@ begin
   end;
 end;
 
+// Progress bars can consist of many tiny pieces on separate full-screen
+// canvases. Trim only zero pixels so hidden RGB still participates in filtering.
+procedure TCGiEC.CropBackground(Buffer: TGraphBufGR; Region: TRect);
+var
+  Box: TRect;
+  Row: PCardinal;
+  L, R, Y: Integer;
+begin
+  if Buffer.BytesPerPixel <> 4 then
+    Exit;
+  Box := Classes.Rect(Region.Right, Region.Bottom, Region.Left, Region.Top);
+  Buffer.LockTexture(True);
+  for Y := Region.Top to Region.Bottom - 1 do
+  begin
+    Row := PCardinal(PByte(Buffer.Pixels) + Y * Buffer.PitchBytes);
+    L := Region.Left;
+    while (L < Region.Right) and (Row[L] = 0) do
+      Inc(L);
+    if L = Region.Right then
+      Continue;
+    R := Region.Right;
+    while Row[R - 1] = 0 do
+      Dec(R);
+    Box.Left := Min(Box.Left, L);
+    Box.Right := Max(Box.Right, R);
+    Box.Top := Min(Box.Top, Y);
+    Box.Bottom := Y + 1;
+  end;
+  if Box.IsEmpty then
+  begin
+    EmptyCanvas := True;
+    Buffer.Clear;
+    Exit;
+  end;
+  // Preserve one transparent texel for filtering, clamping at the original edges.
+  InflateRect(Box, 1, 1);
+  Box.Intersect(Region);
+  BitmapOffset := Classes.Point(Box.Left - Region.Left, Box.Top - Region.Top);
+  if (Box.Width <> Buffer.Width) or (Box.Height <> Buffer.Height) then
+    Buffer.Crop(Box);
+end;
+
+function TCGiEC.LayoutTexture: IGameImage;
+var
+  Buffer: TGraphBufGR;
+begin
+  if Bitmap <> nil then
+    Exit(Bitmap.GetTexture);
+  // Unscaled backgrounds keep their encoded GI for software draws and
+  // picking. Their trimmed texture can still be evicted between screens.
+  if SurfaceCache = nil then
+    SurfaceCache := CreateTextureCache;
+  Result := SurfaceCache.GetSurface(0);
+  if Result <> nil then
+    Exit;
+  Buffer := TGraphBufGR.Create(True);
+  try
+    Image.DecodeToGraphBuf(Buffer, False);
+    CropBackground(Buffer, Classes.Rect(0, 0, CanvasSize.X, CanvasSize.Y));
+    Result := Buffer.GetTexture;
+    SurfaceCache.SetSurface(Result, 0);
+  finally
+    Buffer.Free;
+  end;
+end;
+
 procedure TCGiEC.Draw(X, Y, Alpha: Integer; const ClipRect: TRect; MirrorHorizontal: Boolean);
 var
   Size: TPoint;
   Left, Top, W, H, Index, DestX: Integer;
+  ScaleX, ScaleY: Single;
   Texture: IGameImage;
   Decoded: array of Cardinal;
 
@@ -138,11 +209,23 @@ var
 
 begin
   Size := GetContentSize;
-  if (Size.X <= 0) or (Size.Y <= 0) then
+  if EmptyCanvas or (Size.X <= 0) or (Size.Y <= 0) then
     Exit;
-  if Bitmap <> nil then
+  if CanvasSize.X > 0 then
   begin
-    DrawTextureSized(Bitmap.GetTexture, X, Y, Size.X, Size.Y, Alpha, RgbWhite, @ClipRect, MirrorHorizontal);
+    Texture := LayoutTexture;
+    if Texture = nil then
+      Exit;
+    // Scale about the original canvas, including when the artwork is mirrored.
+    ScaleX := Size.X / CanvasSize.X;
+    ScaleY := Size.Y / CanvasSize.Y;
+    Left := BitmapOffset.X;
+    if MirrorHorizontal then
+      Left := CanvasSize.X - Left - Texture.Width;
+    DrawTextureSized(
+        Texture, X + Left * ScaleX, Y + BitmapOffset.Y * ScaleY,
+        Texture.Width * ScaleX, Texture.Height * ScaleY, Alpha, RgbWhite, @ClipRect, MirrorHorizontal
+    );
     Exit;
   end;
   if SurfaceCache = nil then
@@ -185,6 +268,8 @@ begin
     ResidentBytes := Image.DataSize
   else
   begin
+    if CanvasSize.X = 0 then
+      CanvasSize := Classes.Point(Bitmap.Width, Bitmap.Height);
     Bitmap.UnlockTexture;
     ResidentBytes := Bitmap.PitchBytes * Bitmap.Height;
     FreeAndNil(Image);
@@ -196,13 +281,17 @@ begin
   Result := Classes.Point(Bounds.Width, Bounds.Height);
 end;
 
-procedure CopyBitmapToRgba(Source, Dest: TGraphBufGR);
+procedure CopyBitmapToRgba(Source, Dest: TGraphBufGR; Left: Integer = 0; Top: Integer = 0);
 var
   Y: Integer;
   Pixels: PByte;
 begin
+  if (Source.Width <> Dest.Width) or (Source.Height <> Dest.Height) then
+    Dest.ClearPixels;
+  if not Source.HasPixels then
+    Exit;
   Source.LockTexture(True);
-  Pixels := Dest.GetPixels;
+  Pixels := PByte(Dest.GetPixels) + Top * Dest.PitchBytes + Left * 4;
   if Source.BytesPerPixel = 2 then
     Expand565ToBgra(Source.Pixels, Source.PitchBytes, Pixels, Dest.PitchBytes, Source.Width, Source.Height)
   else
@@ -221,8 +310,8 @@ begin
       raise Exception.Create('Expected an uncompressed animation base');
     Image.DecodeToPixels(Canvas.GetPixels, Canvas.PitchBytes, False);
   end
-  else if (Bitmap.Width = Canvas.Width) and (Bitmap.Height = Canvas.Height) then
-    CopyBitmapToRgba(Bitmap, Canvas)
+  else if (CanvasSize.X = Canvas.Width) and (CanvasSize.Y = Canvas.Height) then
+    CopyBitmapToRgba(Bitmap, Canvas, BitmapOffset.X, BitmapOffset.Y)
   else
   begin
     Temp := TGraphBufGR.Create(False);
@@ -242,8 +331,8 @@ begin
     Image.DecodeToGraphBuf(Buffer, False);
     Exit;
   end;
-  Buffer.AllocateRgbaTight(Bitmap.Width, Bitmap.Height);
-  CopyBitmapToRgba(Bitmap, Buffer);
+  Buffer.AllocateRgbaTight(CanvasSize.X, CanvasSize.Y);
+  CopyBitmapToRgba(Bitmap, Buffer, BitmapOffset.X, BitmapOffset.Y);
   Buffer.RescaleBilinearRgba(Bounds.Width, Bounds.Height);
 end;
 
@@ -253,8 +342,10 @@ var
 begin
   if Bitmap = nil then
     Image.DrawTo565(Dest, Pitch, X, Y, Clip)
-  else if (Bitmap.Width = GetContentSize.X) and (Bitmap.Height = GetContentSize.Y) then
-    DrawBitmapTo565(Dest, Pitch, X, Y, Bitmap, Clip)
+  else if not Bitmap.HasPixels then
+    Exit
+  else if (CanvasSize.X = Bounds.Width) and (CanvasSize.Y = Bounds.Height) then
+    DrawBitmapTo565(Dest, Pitch, X + BitmapOffset.X, Y + BitmapOffset.Y, Bitmap, Clip)
   else
   begin
     Temp := TGraphBufGR.Create(False);
@@ -277,9 +368,11 @@ begin
   Size := GetContentSize;
   if (X < 0) or (Y < 0) or (X >= Size.X) or (Y >= Size.Y) then
     Exit(False);
+  X := X * CanvasSize.X div Size.X - BitmapOffset.X;
+  Y := Y * CanvasSize.Y div Size.Y - BitmapOffset.Y;
+  if (X < 0) or (Y < 0) or (X >= Bitmap.Width) or (Y >= Bitmap.Height) then
+    Exit(False);
   Pixel := 0;
-  X := X * Bitmap.Width div Size.X;
-  Y := Y * Bitmap.Height div Size.Y;
   DrawBitmapTo565(@Pixel, SizeOf(Pixel), -X, -Y, Bitmap, Classes.Rect(0, 0, 1, 1));
   Result := Pixel <> 0;
 end;
@@ -313,12 +406,17 @@ var
   begin
     Size := GetContentSize;
     if (Size.X = LayoutWidth) and (Size.Y = LayoutHeight) then
+    begin
+      if (Image.GetFormat in [1..3]) and (Size.X <= MaxTextureSize.X) and (Size.Y <= MaxTextureSize.Y) then
+        CanvasSize := Size;
       Exit;
+    end;
     if (Size.X < 1) or (Size.Y < 1) then
       raise Exception.Create('Invalid background dimensions');
     // Crop the native packed pixels once. Scaling the resulting texture lets
     // the sampler interpolate without quantizing the blended colors again.
     Region := ImageCropRect(Size.X, Size.Y, LayoutWidth, LayoutHeight, AlignBottom);
+    CanvasSize := Classes.Point(Region.Width, Region.Height);
     Bitmap := TGraphBufGR.Create(GameRenderer <> nil);
     if Image.GetFormat = 0 then
     begin
@@ -327,13 +425,11 @@ var
       else
         Bitmap.AllocateRgbaTight(Region.Width, Region.Height);
       Image.DecodeRawRegion(Bitmap.GetPixels, Bitmap.PitchBytes, Region.Left, Region.Top, Region.Width, Region.Height, True);
+      Region := Classes.Rect(0, 0, Bitmap.Width, Bitmap.Height);
     end
     else
-    begin
       Image.DecodeToGraphBuf(Bitmap, False);
-      if (Region.Width <> Size.X) or (Region.Height <> Size.Y) then
-        Bitmap.Crop(Region);
-    end;
+    CropBackground(Bitmap, Region);
     Bounds := Classes.Rect(0, 0, LayoutWidth, LayoutHeight);
   end;
 

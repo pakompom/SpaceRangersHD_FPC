@@ -132,10 +132,7 @@ procedure DrawTexture(
 
 procedure DrawTextureSized(
     Texture: IGameImage;
-    X: Integer;
-    Y: Integer;
-    Width: Integer;
-    Height: Integer;
+    X, Y, Width, Height: Single;
     Alpha: Integer;
     Color: Cardinal;
     ClipRect: PRect;
@@ -624,7 +621,8 @@ end;
 
 procedure DrawTextureSized(
     Texture: IGameImage;
-    X, Y, Width, Height, Alpha: Integer;
+    X, Y, Width, Height: Single;
+    Alpha: Integer;
     Color: Cardinal;
     ClipRect: PRect;
     MirrorHorizontal: Boolean
