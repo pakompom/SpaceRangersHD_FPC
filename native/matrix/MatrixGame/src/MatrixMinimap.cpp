@@ -1173,24 +1173,8 @@ void CMinimap::RenderBackground(const std::wstring &name, DWORD uniq, bool resto
     for (curpass = 0; curpass < g_Render->m_WaterPassAlpha; ++curpass) {
         g_Render->m_WaterAlpha(g_MatrixMap->m_Water->m_WaterTex1, g_MatrixMap->m_Water->m_WaterTex2, curpass);
 
-        int cnt = g_MatrixMap->m_GroupSize.x * g_MatrixMap->m_GroupSize.y;
-        CMatrixMapGroup **md = g_MatrixMap->m_Group;
-
-        while ((cnt--) > 0) {
-            if (((*md) == NULL) || !(*(md))->HasWater()) {
-                ++md;
-                continue;
-            }
-
-            if (curpass == 0)
-                ASSERT_DX(g_D3DD->SetTexture(0, (*md)->GetWaterAlpha()->Tex()));
-
-            const D3DXVECTOR2 &p = (*(md))->GetPos0();
-            m._41 = p.x;
-            m._42 = p.y;
-            g_MatrixMap->m_Water->Draw(m);
-            ++md;
-        }
+        const size_t count = size_t(g_MatrixMap->m_GroupSize.x) * g_MatrixMap->m_GroupSize.y;
+        g_MatrixMap->m_Water->DrawShore(m, {g_MatrixMap->m_Group, count}, curpass);
     }
 
     g_Render->m_WaterClearAlpha();

@@ -94,7 +94,6 @@ CMatrixMapGroup::~CMatrixMapGroup() {
         HFree(m_IdxsSource_bottom.inds, g_MatrixHeap);
     }
 
-    if (m_WaterAlpha) CCache::Destroy(m_WaterAlpha);
     for (auto &wave : m_Inshorewaves) wave.Release();
     if (m_RenderShadowObject) m_RenderShadowObject->Release();
 }
@@ -269,7 +268,7 @@ void CMatrixMapGroup::BuildBottom(int x, int y, MapReader &rawbottom) {
     }
 }
 
-void CMatrixMapGroup::BuildWater(int x, int y) {
+void CMatrixMapGroup::BuildWater(int x, int y, WaterMasks &masks) {
     if (HasWater()) {
         x *= MAP_GROUP_SIZE;
         y *= MAP_GROUP_SIZE;
@@ -277,30 +276,9 @@ void CMatrixMapGroup::BuildWater(int x, int y) {
         int w = std::min(MAP_GROUP_SIZE, (g_MatrixMap->m_Size.x - x));
         int h = std::min(MAP_GROUP_SIZE, (g_MatrixMap->m_Size.y - y));
 
-        // const int shadesize = alphasize*alphasize;
-
-        D3DLOCKED_RECT lr;
-
-        m_WaterAlpha = CACHE_CREATE_TEXTUREMANAGED();
-        // m_WaterAlpha->SetSMTexture(tex);
-
-        if (D3D_OK != m_WaterAlpha->CreateLock(D3DFMT_A8, WATER_ALPHA_SIZE, WATER_ALPHA_SIZE, 1, lr))
-            if (D3D_OK != m_WaterAlpha->CreateLock(D3DFMT_A8L8, WATER_ALPHA_SIZE, WATER_ALPHA_SIZE, 1, lr))
-                if (D3D_OK != m_WaterAlpha->CreateLock(D3DFMT_A8R3G3B2, WATER_ALPHA_SIZE, WATER_ALPHA_SIZE, 1, lr))
-                    m_WaterAlpha->CreateLock(D3DFMT_A8R8G8B8, WATER_ALPHA_SIZE, WATER_ALPHA_SIZE, 1, lr);
-
-        // dword *shade = (dword *)lr.pBits;
-        byte *shade = (byte *)lr.pBits;
-
-        const int pxsz = lr.Pitch / WATER_ALPHA_SIZE;
-
+        BYTE alpha[WATER_ALPHA_SIZE][WATER_ALPHA_SIZE];
         const float up_level = -1.0f;
         const float down_level = -20.1f;
-#ifdef MATRIX_HOSTED
-        CMatrixWater::Cells wet{};
-        constexpr int step = WATER_ALPHA_SIZE / WATER_SIZE;
-        static_assert(WATER_ALPHA_SIZE == step * WATER_SIZE);
-#endif
 
         for (int j = 0; j < WATER_ALPHA_SIZE; ++j) {
             for (int i = 0; i < WATER_ALPHA_SIZE; ++i) {
@@ -341,24 +319,10 @@ void CMatrixMapGroup::BuildWater(int x, int y) {
                 else
                     zz = BYTE(255 - int(((wz - down_level) / (up_level - down_level) * 255.0f)));
 
-                *(shade + (j * lr.Pitch) + (i * pxsz) + (pxsz - 1)) = zz;
-#ifdef MATRIX_HOSTED
-                if (zz) wet[j / step] |= WORD(1u << (i / step));
-#endif
+                alpha[j][i] = zz;
             }
         }
-
-        m_WaterAlpha->UnlockRect();
-#ifdef MATRIX_HOSTED
-        // A bilinear tap can reach over a cell edge. Retain the entire
-        // neighboring ring around nonzero texels of this single-level mask.
-        for (int j = 0; j < WATER_SIZE; ++j) {
-            unsigned row = wet[j];
-            if (j) row |= wet[j - 1];
-            if (j + 1 < WATER_SIZE) row |= wet[j + 1];
-            m_WaterCells[j] = WORD(row | (row << 1) | (row >> 1));
-        }
-#endif
+        m_WaterMask = masks.Add(alpha);
 
         if (m_PreInshorewaves.empty() && !FLAG(g_MatrixMap->m_Flags, MMFLAG_DISABLEINSHORE_BUILD)) {
             CPoint posc[MAP_GROUP_SIZE * MAP_GROUP_SIZE];
@@ -411,7 +375,7 @@ void CMatrixMapGroup::BeforeDraw(void)
     }
 
     if (HasWater())
-        GetWaterAlpha()->Preload();
+        m_WaterMask.texture->Preload();
 
     if (m_RenderShadowObject) {
         if (m_RenderShadowObject->m_Object) {

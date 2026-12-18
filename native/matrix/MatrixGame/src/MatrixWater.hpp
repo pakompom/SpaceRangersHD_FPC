@@ -5,7 +5,8 @@
 
 #pragma once
 
-#include <array>
+#include <memory>
+#include <span>
 #include "Common.hpp"
 #include "D3DControl.hpp"
 
@@ -49,6 +50,22 @@ struct SMatrixMapWaterVertex {
     float tu, tv;
 };
 
+struct WaterMask {
+    std::shared_ptr<CTextureManaged> texture;
+    D3DXVECTOR3 uv; // offset and scale in the page
+};
+
+class WaterMasks {
+    int remaining;
+    int side = 0, slot = 0, pixelSize = 0;
+    std::shared_ptr<CTextureManaged> page;
+    D3DLOCKED_RECT lock{};
+
+public:
+    explicit WaterMasks(std::span<CMatrixMapGroup *const> groups);
+    WaterMask Add(const BYTE (&alpha)[WATER_ALPHA_SIZE][WATER_ALPHA_SIZE]);
+};
+
 class CMatrixWater : public CMain {
     float h[WATER_SIZE * WATER_SIZE];
     int f[WATER_SIZE * WATER_SIZE];
@@ -74,11 +91,7 @@ public:
 
     void BeforeDraw(void);
     void Draw(const D3DXMATRIX &m);
-#ifdef MATRIX_HOSTED
-    using Cells = std::array<WORD, WATER_SIZE>;
-    static_assert(WATER_SIZE == 16);
-#endif
-    void DrawVisible(const D3DXMATRIX &m, const CMatrixMapGroup *shore = nullptr);
+    void DrawShore(D3DXMATRIX m, std::span<CMatrixMapGroup *const> groups, int pass);
 
     void Takt(int step);
     void FillVB(int step);

@@ -111,10 +111,7 @@ class CMatrixMapGroup : public CMain {
 
     DWORD m_Flags{};
 
-    CTextureManaged *m_WaterAlpha{};
-#ifdef MATRIX_HOSTED
-    CMatrixWater::Cells m_WaterCells{};
-#endif
+    WaterMask m_WaterMask;
 
     std::vector<SInshorewave> m_Inshorewaves;
     std::vector<SPreInshorewave> m_PreInshorewaves;
@@ -157,10 +154,7 @@ public:
 
     bool HasWater(void) const { return FLAG(m_Flags, GRPFLAG_HASWATER); }
     // bool HasFlyer(void) const {return FLAG(m_Flags, GRPFLAG_HASFLYER);}
-    CTextureManaged *GetWaterAlpha(void) { return m_WaterAlpha; }
-#ifdef MATRIX_HOSTED
-    const CMatrixWater::Cells &GetWaterCells() const { return m_WaterCells; }
-#endif
+    const WaterMask &GetWaterMask() const { return m_WaterMask; }
 
     bool IsBaseOn(void) const { return FLAG(m_Flags, GRPFLAG_HASBASE); }
 
@@ -198,7 +192,7 @@ public:
     CMatrixMapStatic *FindObjectAny(DWORD mask, const D3DXVECTOR2 &pos, float maxdist, float scale_radius, int &i);
 
     void BuildBottom(int x, int y, MapReader &rawbottom);
-    void BuildWater(int x, int y);
+    void BuildWater(int x, int y, WaterMasks &masks);
     void InitInshoreWaves(int n, const float *xx, const float *yy, const float *nxx, const float *nyy);
 
     void RemoveShadow(const CMatrixShadowProj *s);

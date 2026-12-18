@@ -4,12 +4,12 @@
 // Refer to the LICENSE file included
 
 #include <algorithm>
-#include <bit>
+#include <cmath>
+#include <stdexcept>
 #include "MatrixWater.hpp"
 #include "MatrixSampleStateManager.hpp"
 #include "MatrixMap.hpp"
 #include "MatrixInstantDraw.hpp"
-#include <math.h>
 
 #include <random.hpp>
 
@@ -81,6 +81,53 @@ void SInshorewave::Draw(void) const {
         {{}, {xx + x - y, yy + y + x, WATER_LEVEL}, color, 1, 1},
     };
     CInstDraw::AddVerts(quad, m_Tex);
+}
+
+WaterMasks::WaterMasks(std::span<CMatrixMapGroup *const> groups) {
+    remaining = int(std::ranges::count_if(groups, [](auto *g) { return g && g->HasWater(); }));
+}
+
+WaterMask WaterMasks::Add(const BYTE (&alpha)[WATER_ALPHA_SIZE][WATER_ALPHA_SIZE]) {
+    // Pack the one-level masks with a repeated edge for linear filtering.
+    // Anisotropic taps and MSAA edge extrapolation can exceed that border.
+    constexpr int N = WATER_ALPHA_SIZE;
+#ifdef MATRIX_HOSTED
+    const int border = g_Sampler.m_AFDegree <= 1 && g_D3Dpp.MultiSampleType <= 1 ? 1 : 0;
+#else
+    constexpr int border = 0;
+#endif
+    const int pitch = N + 2 * border;
+    if (!page) {
+        side = border ? std::min(2048 / pitch, int(std::ceil(std::sqrt(remaining)))) : 1;
+        const int size = side * pitch;
+        slot = 0;
+        page.reset(CACHE_CREATE_TEXTUREMANAGED(), CCache::Destroy);
+        // Row pitch can include padding. Alpha is the last byte in each format.
+        if (page->CreateLock(D3DFMT_A8, size, size, 1, lock) == D3D_OK)
+            pixelSize = 1;
+        else if (page->CreateLock(D3DFMT_A8L8, size, size, 1, lock) == D3D_OK ||
+                 page->CreateLock(D3DFMT_A8R3G3B2, size, size, 1, lock) == D3D_OK)
+            pixelSize = 2;
+        else if (page->CreateLock(D3DFMT_A8R8G8B8, size, size, 1, lock) == D3D_OK)
+            pixelSize = 4;
+        else
+            throw std::runtime_error("Cannot allocate water mask");
+    }
+
+    const int x = (slot % side) * pitch + border, y = (slot / side) * pitch + border;
+    for (int j = -border; j < N + border; ++j) {
+        auto *row = static_cast<BYTE *>(lock.pBits) + (y + j) * lock.Pitch;
+        for (int i = -border; i < N + border; ++i)
+            row[(x + i + 1) * pixelSize - 1] = alpha[std::clamp(j, 0, N - 1)][std::clamp(i, 0, N - 1)];
+    }
+    const float inv = 1.0f / (side * pitch);
+    WaterMask mask{page, {x * inv, y * inv, N * inv}};
+    --remaining;
+    if (++slot == side * side || !remaining) {
+        page->UnlockRect();
+        page.reset();
+    }
+    return mask;
 }
 
 static constexpr int WaterVertexCount = (WATER_SIZE + 1) * (WATER_SIZE + 1);
@@ -173,61 +220,29 @@ void CMatrixWater::Draw(const D3DXMATRIX &m) {
     ASSERT_DX(g_D3DD->DrawIndexedPrimitive(D3DPT_TRIANGLESTRIP, 0, 0, WaterVertexCount, 0, WaterIndexCount - 2));
 }
 
-void CMatrixWater::DrawVisible(const D3DXMATRIX &m, [[maybe_unused]] const CMatrixMapGroup *shore) {
-#ifndef MATRIX_HOSTED
-    Draw(m);
-#else
-    Cells rows;
-    if (shore && g_Sampler.m_AFDegree <= 1 && g_D3Dpp.MultiSampleType <= 1)
-        rows = shore->GetWaterCells();
-    else
-        rows.fill(UINT16_MAX);
-
-    // Along each row the maximum signed distance of a water cell from a
-    // frustum plane is linear. Clip whole spans, allowing for wave crests
-    // and the half-pixel raster offset at the far end of the frustum.
-    const auto &camera = g_MatrixMap->m_Camera;
-    const float margin = MAX_VIEW_DISTANCE / g_ScreenY;
-    const D3DXVECTOR3 origin(m._41, m._42, m._43);
-    for (const auto *plane : {&camera.GetFrustPlaneL(), &camera.GetFrustPlaneR(),
-                              &camera.GetFrustPlaneT(), &camera.GetFrustPlaneB()}) {
-        const float dx = m._11 * plane->norm.x, dy = m._22 * plane->norm.y;
-        const float start = plane->Distance(origin) + margin + std::abs(m._33 * plane->norm.z) * WaveAmplitude +
-                            std::max(dx, 0.f) + std::max(dy, 0.f);
-        const float width = dx * (WATER_SIZE - 1), height = dy * (WATER_SIZE - 1);
-        if (start + std::min(width, 0.f) + std::min(height, 0.f) >= 0.f) continue;
-        if (start + std::max(width, 0.f) + std::max(height, 0.f) < 0.f) return;
-        for (int y = 0; y < WATER_SIZE; ++y) {
-            const float left = start + dy * y, right = left + width;
-            // A crossing is at most WATER_SIZE - 1 steps away and implies dx != 0.
-            if (left < 0.f && right < 0.f) rows[y] = 0;
-            else if (left < 0.f) rows[y] &= WORD(unsigned(UINT16_MAX) << int(-left / dx));
-            else if (right < 0.f) rows[y] &= WORD(unsigned(UINT16_MAX) >> int(right / dx));
-        }
-    }
-
-    if (std::all_of(rows.begin(), rows.end(), [](WORD row) { return row == UINT16_MAX; })) {
+void CMatrixWater::DrawShore(D3DXMATRIX m, std::span<CMatrixMapGroup *const> groups, int pass) {
+    // The scene and minimap reuse the same animated grid for each tile.
+    // Only the first texture stage samples the shore mask.
+#ifdef MATRIX_HOSTED
+    ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2));
+    auto st = g_MatrixMap->GetIdentityMatrix();
+#endif
+    for (auto *group : groups) {
+        if (!group || !group->HasWater()) continue;
+        m._41 = group->GetPos0().x;
+        m._42 = group->GetPos0().y;
+        const auto &mask = group->GetWaterMask();
+#ifdef MATRIX_HOSTED
+        st._11 = st._22 = mask.uv.z;
+        st._31 = mask.uv.x;
+        st._32 = mask.uv.y;
+        ASSERT_DX(g_D3DD->SetTransform(D3DTS_TEXTURE0, &st));
+#endif
+        if (!pass) ASSERT_DX(g_D3DD->SetTexture(0, mask.texture->Tex()));
         Draw(m);
-        return;
     }
-    // Preserve the two triangles, diagonal and order of each surviving quad.
-    WORD indices[6 * WATER_SIZE * WATER_SIZE];
-    int count = 0;
-    for (int y = 0; y < WATER_SIZE; ++y) {
-        for (unsigned row = rows[y]; row; row &= row - 1) {
-            const int a = y * (WATER_SIZE + 1) + std::countr_zero(row);
-            const int b = a + WATER_SIZE + 1;
-            indices[count++] = b;
-            indices[count++] = a;
-            indices[count++] = b + 1;
-            indices[count++] = b + 1;
-            indices[count++] = a;
-            indices[count++] = a + 1;
-        }
-    }
-    if (!count) return;
-    ASSERT_DX(g_D3DD->SetTransform(D3DTS_WORLD, &m));
-    ASSERT_DX(g_D3DD->DrawTransientIndices(D3DPT_TRIANGLELIST, 0, count / 3, indices));
+#ifdef MATRIX_HOSTED
+    ASSERT_DX(g_D3DD->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE));
 #endif
 }
 

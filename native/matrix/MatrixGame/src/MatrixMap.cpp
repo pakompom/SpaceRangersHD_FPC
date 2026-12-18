@@ -1554,15 +1554,7 @@ void CMatrixMap::DrawWater(void) {
     const auto groups = LandscapeGroups();
     for (int pass = 0; pass < g_Render->m_WaterPassAlpha; ++pass) {
         g_Render->m_WaterAlpha(m_Water->m_WaterTex1, m_Water->m_WaterTex2, pass);
-        for (auto *group : groups) {
-            if (!group->HasWater()) continue;
-            if (pass == 0)
-                ASSERT_DX(g_D3DD->SetTexture(0, group->GetWaterAlpha()->Tex()));
-
-            m._41 = group->GetPos0().x;
-            m._42 = group->GetPos0().y;
-            m_Water->DrawVisible(m, group);
-        }
+        m_Water->DrawShore(m, groups, pass);
     }
     g_Render->m_WaterClearAlpha();
 
@@ -1571,7 +1563,7 @@ void CMatrixMap::DrawWater(void) {
         for (const auto &item : m_VisWater) {
             m._41 = item.x;
             m._42 = item.y;
-            m_Water->DrawVisible(m);
+            m_Water->Draw(m);
         }
     }
     g_Render->m_WaterClearSolid();

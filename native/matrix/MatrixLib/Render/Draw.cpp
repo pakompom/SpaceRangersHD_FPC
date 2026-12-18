@@ -141,6 +141,7 @@ void initialize(int width, int height, const MatrixRenderTarget* target) {
     g_D3DDCaps = {};
     g_D3DDCaps.RasterCaps = D3DPRASTERCAPS_WFOG;
     g_D3Dpp = {};
+    if (target && target->samples > 1) g_D3Dpp.MultiSampleType = target->samples;
     g_AvailableTexMem = int(device.GetAvailableTextureMem() / (1024 * 1024));
     SETFLAG(g_Flags, GFLAG_STENCILAVAILABLE);
     resize(width, height);

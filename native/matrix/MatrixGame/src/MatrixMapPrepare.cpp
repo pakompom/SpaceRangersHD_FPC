@@ -1347,6 +1347,7 @@ int CMatrixMap::PrepareMap(CStorage &stor, const std::wstring &mapname) {
         int y = 0;
         int cntg = m_GroupSize.x * m_GroupSize.y;
 
+        WaterMasks masks(LandscapeGroups(true));
         float deltalp = 30000.0f / float(cntg);
         float clp = 52100.0f;
 
@@ -1359,7 +1360,7 @@ int CMatrixMap::PrepareMap(CStorage &stor, const std::wstring &mapname) {
                 ++y;
             }
             if (m_Group[i])
-                m_Group[i]->BuildWater(x, y);
+                m_Group[i]->BuildWater(x, y, masks);
         }
     }
 
