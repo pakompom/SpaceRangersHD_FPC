@@ -240,6 +240,7 @@ type
     ExitCode: Integer;
     CaretBlinkOn: Boolean;
     TimerTick: Cardinal;
+    LastUpdateTick: QWord;
     FirstTimer: PCallbackTimerGI;
     LastTimer: PCallbackTimerGI;
     NextTimerToProcess: PCallbackTimerGI;
@@ -360,6 +361,8 @@ procedure PushMessageLoop(Loop: TMessageLoopGI);
 
 procedure PopMessageLoop(Loop: TMessageLoopGI);
 
+procedure ResumeMessageLoop;
+
 implementation
 
 uses
@@ -408,6 +411,15 @@ begin
   // This also runs while unwinding exceptions, when controls may be gone.
   CancelGamePointerInput;
   MessageLoopStack.Delete(MessageLoopStack.Count - 1);
+  ResumeMessageLoop;
+end;
+
+procedure ResumeMessageLoop;
+begin
+  // A continuous loop advances its simulation only while it is active.
+  // Discard time spent in a modal or suspended in the event pump.
+  if (MessageLoopStack <> nil) and (MessageLoopStack.Count > 0) then
+    TMessageLoopGI(MessageLoopStack.Last).LastUpdateTick := GameTickCount64;
 end;
 
 constructor TObjectGI.Create(Owner: TObjectGI);
@@ -1802,10 +1814,18 @@ begin
   RegionDrawPending := False;
 end;
 
+// UI deadlines are less than half a 32-bit tick cycle apart. Use the signed
+// distance for queue ordering, waiting and dispatch, including across wrap.
+function TimerDelta(Tick, BaseTick: Cardinal): Integer; inline;
+begin
+  Result := Integer(Tick - BaseTick);
+end;
+
 function TMessageLoopGI.Run: Integer;
 var
   LastCaretTick, Tick: Cardinal;
   PresentNow: Boolean;
+  WaitMs, TimerWait: Integer;
   Point: TPoint;
   Index: Integer;
   Stage: Integer;
@@ -1875,7 +1895,7 @@ begin
           Stage := 13;
           // Keep processing input and timers while the frame limiter waits.
           // Drawing here would enqueue another whole menu onto the same target.
-          PresentNow := BeginFramePresentation(Tick);
+          PresentNow := BeginFramePresentation;
           if PresentNow or (OffscreenTexture <> nil) then
           begin
             if OffscreenTexture <> nil then
@@ -1886,9 +1906,7 @@ begin
             Stage := 17;
             if PresentNow then
               PresentUiFrame(Self);
-          end
-          else
-            SysUtils.Sleep(1);
+          end;
           Stage := 19;
           if MusicEnabled and not MusicManager.HasSelectedMusic then
           begin
@@ -1897,6 +1915,17 @@ begin
             SelectMusic;
           end;
           Stage := 21;
+          // A deferred draw must not wait for a distant callback. Once it
+          // was presented, let an idle menu sleep until its timer or input.
+          WaitMs := FrameWaitMs;
+          if FirstTimer <> nil then
+          begin
+            TimerWait := TimerDelta(FirstTimer.DueTick, GameTickCount);
+            if PresentNow or (TimerWait < WaitMs) then
+              WaitMs := TimerWait;
+          end;
+          if (WaitMs > 0) and (ExitCode = 0) then
+            WaitGameMessages(WaitMs);
           ProcessCallbackTimers;
           if PopupController <> nil then
             PopupController.AdvancePopups(TimerTick, Self);
@@ -1943,13 +1972,20 @@ begin
 end;
 
 function TMessageLoopGI.RunContinuous: Integer;
+const
+  MaxUpdateMs = 200;
 var
   Point: TPoint;
-  FrameTime, ProcessingTime: Cardinal;
-  CarryTicks: Cardinal;
-  LastFpsTick, FpsTick: Cardinal;
-  LastPresentedFrames: QWord;
-  Index, Stage: Integer;
+  LastFpsTick, NowTick, LastPresentedFrames: QWord;
+  Index, Stage, FrameTime, WaitMs: Integer;
+
+  procedure SampleFrameTime;
+  begin
+    // Count the entire active iteration, including callbacks and input.
+    NowTick := GameTickCount64;
+    FrameTime := Min(NowTick - LastUpdateTick, QWord(MaxUpdateMs));
+  end;
+
 begin
   Stage := 0;
   try
@@ -1979,9 +2015,9 @@ begin
       Stage := 11;
       if ExitCode = 0 then
         DrawFrame;
-      LastFpsTick := GameTickCount;
+      LastUpdateTick := GameTickCount64;
+      LastFpsTick := LastUpdateTick;
       LastPresentedFrames := GamePresentedFrames;
-      CarryTicks := 0;
       Stage := 12;
       for Index := 0 to SoundGroupList.Count - 1 do
         TFormSoundGroup(SoundGroupList[Index]).ScheduleNextPlayback;
@@ -1994,31 +2030,32 @@ begin
         Stage := 13;
         if not MemorySnapshotActive then
         begin
-          Stage := 14;
-          FrameTime := GameTickCount;
           Stage := 17;
           DrawWithPopups(DrawLoopFrame);
           Stage := 19;
-          if not (VSyncEnabled or GameWindowUsesCanvas) then
-            SysUtils.Sleep(1);
-          FrameTime := GameTickCount - FrameTime;
-          if FrameTime > 200 then
-            FrameTime := 200;
+          // At low frame caps only the unused part of the simulation
+          // budget is available for waiting. Input may wake us early.
+          SampleFrameTime;
+          WaitMs := Min(FrameWaitMs, MaxUpdateMs - FrameTime);
+          if (WaitMs > 0) and (ExitCode = 0) then
+          begin
+            WaitGameMessages(WaitMs);
+            SampleFrameTime;
+          end;
           Stage := 20;
-          ProcessingTime := GameTickCount;
-          FpsTick := GameTickCount;
-          if FpsTick - LastFpsTick > 500 then
+          LastUpdateTick := NowTick;
+          if NowTick - LastFpsTick > 500 then
           begin
             Stage := 22;
             // Drawing/update iterations may be discarded by the presentation
             // limiter. Count submitted frames over real elapsed time instead.
-            FramesPerSecond := (GamePresentedFrames - LastPresentedFrames) * 1000 div (FpsTick - LastFpsTick);
-            LastFpsTick := FpsTick;
+            FramesPerSecond := (GamePresentedFrames - LastPresentedFrames) * 1000 div (NowTick - LastFpsTick);
+            LastFpsTick := NowTick;
             LastPresentedFrames := GamePresentedFrames;
             if ShowFrameRate then
               (GetByName('FPS') as TLabelGI).SetText('FPS: ' + IntToStr(FramesPerSecond));
           end;
-          for Index := 0 to FrameTime + CarryTicks - 1 do
+          for Index := 1 to FrameTime do
           begin
             Stage := 23;
             AdvanceTimerTick;
@@ -2035,12 +2072,9 @@ begin
             MusicManager.HasSelectedMusic;
             SelectMusic;
           end;
-          ProcessingTime := GameTickCount - ProcessingTime;
-          CarryTicks := ProcessingTime;
-          if CarryTicks > 200 then
-            CarryTicks := 0;
-          Stage := 26;
-        end;
+        end
+        else
+          LastUpdateTick := GameTickCount64;
       end;
       Stage := 27;
       CancelPointerInput;
@@ -2076,13 +2110,6 @@ begin
       raise;
     end;
   end;
-end;
-
-// UI deadlines are less than half a 32-bit tick cycle apart. Use the signed
-// distance for queue ordering, waiting and dispatch, including across wrap.
-function TimerDelta(Tick, BaseTick: Cardinal): Integer; inline;
-begin
-  Result := Integer(Tick - BaseTick);
 end;
 
 procedure TMessageLoopGI.AdvanceTimerTick;
@@ -2148,7 +2175,7 @@ begin
   begin
     DrawQueuedUpdateRects;
     FinishQueuedDraw;
-    if BeginFramePresentation(GameTickCount) then
+    if BeginFramePresentation then
       PresentUiFrame(Self);
   end;
 end;
@@ -2731,18 +2758,8 @@ procedure TMessageLoopGI.ProcessCallbackTimers;
 var
   NowTick: Cardinal;
   Timer: PCallbackTimerGI;
-  WaitMs: Integer;
 begin
   NowTick := GameTickCount;
-  if FirstTimer <> nil then
-  begin
-    WaitMs := TimerDelta(FirstTimer.DueTick, NowTick);
-    if WaitMs > 0 then
-    begin
-      WaitGameMessages(WaitMs);
-      NowTick := GameTickCount;
-    end;
-  end;
   NextTimerToProcess := FirstTimer;
   while NextTimerToProcess <> nil do
   begin
@@ -2866,7 +2883,8 @@ end;
 
 procedure TMessageLoopGI.RefreshTimerTick;
 begin
-  TimerTick := GameTickCount;
+  LastUpdateTick := GameTickCount64;
+  TimerTick := Cardinal(LastUpdateTick);
 end;
 
 procedure TMessageLoopGI.SetCursorImage(const ImagePath: WideString; HotSpot: TPoint);

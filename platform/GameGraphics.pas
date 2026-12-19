@@ -14,9 +14,21 @@ type
   TGameGamma = array[0..255] of Byte;
 
   TGameDisplayMode = record
-    Width, Height, RefreshRate: Cardinal;
+    Width, Height: Cardinal;
   end;
   TGameDisplayModes = array of TGameDisplayMode;
+
+  // One deadline for all screens sharing the display. A zero rate leaves
+  // presentation to the host (vsync or browser) or explicitly uncapped.
+  TFramePacer = record
+  private
+    FFrequency, FDeadline, FRemainder: QWord;
+    FRate: Cardinal;
+  public
+    procedure Configure(Frequency: QWord; Rate: Cardinal);
+    function TryBegin(Now: QWord): Boolean;
+    function WaitMs(Now: QWord): Cardinal;
+  end;
 
   // Matches sr_format. The streaming variant keeps the same alpha and byte order.
   TGamePixelFormat = (pfRGB565, pfXRGB8888, pfARGB8888, pfStreamARGB8888);
@@ -168,6 +180,41 @@ var
 {$IFDEF MATRIX_HOSTED}
   RetiredGameImages: TThreadList;
 {$ENDIF}
+
+procedure TFramePacer.Configure(Frequency: QWord; Rate: Cardinal);
+begin
+  FFrequency := Frequency;
+  FRate := Min(Frequency, QWord(Rate));
+  FDeadline := 0;
+  FRemainder := 0;
+end;
+
+function TFramePacer.TryBegin(Now: QWord): Boolean;
+begin
+  if FRate = 0 then
+    Exit(True);
+  if Now < FDeadline then
+    Exit(False);
+  // Carry fractional ticks and ordinary wake-up lateness into the next
+  // interval. After a missed frame, start fresh instead of presenting a burst.
+  if (FDeadline = 0) or (Now - FDeadline >= FFrequency div FRate) then
+  begin
+    FDeadline := Now;
+    FRemainder := 0;
+  end;
+  Inc(FRemainder, FFrequency);
+  Inc(FDeadline, FRemainder div FRate);
+  FRemainder := FRemainder mod FRate;
+  Result := True;
+end;
+
+function TFramePacer.WaitMs(Now: QWord): Cardinal;
+begin
+  if Now >= FDeadline then
+    Exit(0);
+  // SDL waits in whole milliseconds. Round up, then recheck after any event.
+  Result := ((FDeadline - Now) * 1000 + FFrequency - 1) div FFrequency;
+end;
 
 procedure CollectTextures;
 
@@ -1248,7 +1295,6 @@ begin
   begin
     Mode.Width := Value.W;
     Mode.Height := Value.H;
-    Mode.RefreshRate := Value.RefreshRate;
   end;
   if not GameWindowUsesRenderResolution then
   begin
@@ -1274,7 +1320,6 @@ begin
     Height := Bounds.H;
     MinHeight := 720;
     MaxHeight := Min(4320, Limits.Y);
-    Mode.RefreshRate := 0;
     Scale := Max(1.0, Max(1024.0 / Width, 720.0 / Height));
   end;
   Scale := Min(Scale, Min(MaxWidth / Width, MaxHeight / Height));
@@ -1312,7 +1357,7 @@ var
   W, H, I: Integer;
   Mobile, Portrait: Boolean;
 
-  procedure Add(Width, Height: Integer; Rate: Integer = 0);
+  procedure Add(Width, Height: Integer);
   var
     Index, J: Integer;
   begin
@@ -1324,17 +1369,12 @@ var
     while (Index < Length(Modes)) and ((Modes[Index].Width < Width) or ((Modes[Index].Width = Width) and (Modes[Index].Height < Height))) do
       Inc(Index);
     if (Index < Length(Modes)) and (Modes[Index].Width = Width) and (Modes[Index].Height = Height) then
-    begin
-      if Rate > Modes[Index].RefreshRate then
-        Modes[Index].RefreshRate := Rate;
       Exit;
-    end;
     SetLength(Modes, Length(Modes) + 1);
     for J := High(Modes) downto Index + 1 do
       Modes[J] := Modes[J - 1];
     Modes[Index].Width := Width;
     Modes[Index].Height := Height;
-    Modes[Index].RefreshRate := Rate;
   end;
 
 begin
@@ -1343,7 +1383,7 @@ begin
   begin
     for I := 0 to SDL_GetNumDisplayModes(GameDisplayIndex) - 1 do
       if SDL_GetDisplayMode(GameDisplayIndex, I, Mode) = 0 then
-        Add(Mode.W, Mode.H, Mode.RefreshRate);
+        Add(Mode.W, Mode.H);
     Exit(Modes);
   end;
   // These layouts are scaled into the host surface, not physical display modes.

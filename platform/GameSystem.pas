@@ -16,6 +16,8 @@ function CopyGameFile(const Source, Dest: UnicodeString): Boolean;
 function QueryGameMemory(out Status: TGameMemoryStatus): Boolean;
 function LockGameInstance: Boolean;
 
+// Monotonic milliseconds since SDL started. The two widths share an epoch.
+function GameTickCount64: QWord;
 function GameTickCount: Cardinal;
 function GameCpuClockMHz: Double;
 function GameOperatingSystemDescription: UnicodeString;
@@ -294,10 +296,17 @@ begin
 {$ENDIF}
 end;
 
+function GameTickCount64: QWord;
+begin
+  // SDL uses the performance counter on Windows, where OS uptime can
+  // otherwise stay unchanged for several frames.
+  Result := SDL_GetTicks64;
+end;
+
 function GameTickCount: Cardinal;
 begin
   // Game deadlines deliberately retain their original 32-bit wraparound arithmetic.
-  Result := Cardinal(GetTickCount64);
+  Result := Cardinal(GameTickCount64);
 end;
 
 function SameGamePathName(const Left, Right: UnicodeString): Boolean;

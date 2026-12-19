@@ -233,8 +233,6 @@ var
 
   AltResolutionSwitch: Boolean = False;
 
-  LastPresentationTick: Cardinal = 0;
-
   PresentationFrameRate: Cardinal = 0;
 
   EditableSaveBlock: TBlockParEC;
@@ -311,7 +309,9 @@ function ApplyPendingDisplayChange: Boolean;
 
 procedure MainWindowProc(Message, WParam: Cardinal);
 
-function BeginFramePresentation(Tick: Cardinal): Boolean;
+function BeginFramePresentation: Boolean;
+
+function FrameWaitMs: Integer;
 
 procedure PresentFrameIfDue;
 
@@ -423,6 +423,7 @@ var
   DebugTextFileLock: TRTLCriticalSection;
   PendingDisplayChange: Boolean;
   LastDisplayChangeTick: Cardinal;
+  FramePacer: TFramePacer;
   NormalGameLayoutSize, MobileHudLayoutSize: TPoint;
 
 {$I-}
@@ -1502,7 +1503,6 @@ var
   begin
     Result := Length(Modes);
     SetLength(Modes, Result + 1);
-    Modes[Result].RefreshRate := DesktopDisplayMode.RefreshRate;
     if Automatic then
       Exit;
     for I := 0 to Result - 1 do
@@ -1522,7 +1522,6 @@ begin
   begin
     DesktopDisplayMode.Width := 1024;
     DesktopDisplayMode.Height := 768;
-    DesktopDisplayMode.RefreshRate := 0;
   end;
   // SDL display modes include exclusive fullscreen sizes. This port presents
   // into a window or the current desktop, so its canvas must use that desktop's
@@ -1638,20 +1637,31 @@ begin
     Result := GetNormalGameLayoutSize;
 end;
 
-procedure ConfigureGameRenderer;
+procedure ConfigureFramePacing(LogSettings: Boolean = False);
+var
+  ExplicitRate: Boolean;
 begin
-  PresentationFrameRate := 0;
-  if not WindowedModeRequested and not UseDesktopDisplayMode then
-  begin
-    if RequestedRefreshRate > 0 then
-      PresentationFrameRate := RequestedRefreshRate
-    else
-      PresentationFrameRate := GameDisplayModes[SelectedGameDisplayMode].RefreshRate;
-  end;
-  if PresentationFrameRate = 0 then
-    PresentationFrameRate := DesktopDisplayMode.RefreshRate;
+  // The optional third VideoMode field only applies to a fixed fullscreen size.
+  ExplicitRate := not WindowedModeRequested and not UseDesktopDisplayMode and (RequestedRefreshRate > 0);
+  if ExplicitRate then
+    PresentationFrameRate := RequestedRefreshRate
+  else
+    PresentationFrameRate := GameDisplayRefreshRate;
   if PresentationFrameRate = 0 then
     PresentationFrameRate := 50;
+  if PresentWithoutLimit or VSyncEnabled or GameWindowUsesCanvas then
+    FramePacer.Configure(0, 0)
+  else
+  begin
+    if LogSettings and ExplicitRate then
+      LogGameMessage(gllInfo, 'renderer', Format('VideoMode sets the fullscreen frame limit to %d FPS', [PresentationFrameRate]));
+    FramePacer.Configure(SDL_GetPerformanceFrequency, PresentationFrameRate);
+  end;
+end;
+
+procedure ConfigureGameRenderer;
+begin
+  ConfigureFramePacing(True);
   if GameRenderer = nil then
     GameRenderer := TGameRenderer.Create(GameScreenWidth, GameScreenHeight)
   else
@@ -1756,6 +1766,7 @@ end;
 function GR_WinMessage(Callback: TWindowMessageCallbackGR): Integer;
 var
   ContinueLoop, Stage: Integer;
+  Paused: Boolean;
   Msg: TGameMessage;
   PreviousInputSource: TGameInputSource;
 begin
@@ -1765,6 +1776,7 @@ begin
       SoundManager.UpdateFades;
     Stage := 1;
     ContinueLoop := 1;
+    Paused := False;
     while True do
     begin
       CheckGalaxyWorkerFailures;
@@ -1815,8 +1827,11 @@ begin
       if (ContinueLoop = 0) or CanRunScreenLoop then
         Break;
       // Remain responsive to quit, resume and worker failures while paused.
+      Paused := True;
       WaitGameMessages(100);
     end;
+    if Paused then
+      ResumeMessageLoop;
     Result := ContinueLoop;
   except
     on E: Exception do
@@ -1925,6 +1940,8 @@ begin
         TMessageLoopGI(MessageLoopStack[Index]).CancelPointerInput;
     if Message = WM_GAME_DISPLAY_CHANGED then
     begin
+      // Two monitors can have the same layout but different refresh rates.
+      ConfigureFramePacing;
       PendingDisplayChange := True;
       LastDisplayChangeTick := GameTickCount;
       FullFrameRedrawRequested := True;
@@ -1956,6 +1973,7 @@ begin
       SDL_SetWindowGrab(GameSDLWindow, Ord(WParam <> 0));
     if WParam <> 0 then
     begin
+      ConfigureFramePacing;
       if SoundManager <> nil then
         SoundManager.ApplyVolumes;
       if RegisteredScreens[CurrentScreenId] <> nil then
@@ -1989,17 +2007,19 @@ begin
     ExitScreenLoop := True;
 end;
 
-function BeginFramePresentation(Tick: Cardinal): Boolean;
+function BeginFramePresentation: Boolean;
 begin
-  // SDL vsync and browser refresh callbacks already pace presentation.
-  Result := PresentWithoutLimit or VSyncEnabled or GameWindowUsesCanvas or (Tick - LastPresentationTick > 1000 div PresentationFrameRate);
-  if Result then
-    LastPresentationTick := Tick;
+  Result := FramePacer.TryBegin(SDL_GetPerformanceCounter);
+end;
+
+function FrameWaitMs: Integer;
+begin
+  Result := FramePacer.WaitMs(SDL_GetPerformanceCounter);
 end;
 
 procedure PresentFrameIfDue;
 begin
-  if BeginFramePresentation(GameTickCount) then
+  if BeginFramePresentation then
     PresentScreenBuffer;
 end;
 

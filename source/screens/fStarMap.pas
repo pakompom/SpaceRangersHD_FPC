@@ -2521,15 +2521,8 @@ begin
     Inc(MinimapFrameCounter);
     // Only ordinary orders can skip traversal. Explicit draws feed captures,
     // and film effects (even trailing ones) can still advance inside Draw.
-    Reserved :=
-        FromLoop
-            and (Mode = smmOrders)
-            and (TrailingFilmEffects = nil)
-            and not FullFrameRedrawRequested
-            and not VSyncEnabled
-            and not GameWindowUsesCanvas
-            and CanPresent;
-    if Reserved and not BeginFramePresentation(GameTickCount) then
+    Reserved := FromLoop and (Mode = smmOrders) and (TrailingFilmEffects = nil) and not FullFrameRedrawRequested and CanPresent;
+    if Reserved and not BeginFramePresentation then
       Exit;
     if (SpaceProcess <> nil) and SpaceProcess.IsSpaceOpen and SpaceProcess.Space.MinimapScrollPending then
       SpaceProcess.Space.DrawMinimap;

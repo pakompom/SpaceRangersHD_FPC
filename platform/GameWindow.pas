@@ -65,6 +65,7 @@ procedure GetGameAutomaticLayoutSize(MinWidth, MinHeight: Integer; out Width, He
 procedure OpenGameWindow(Width, Height: Integer; Windowed, VSync: Boolean);
 // Desktop layout and window geometry use SDL screen coordinates, not backing pixels.
 function GameDisplayIndex: Integer;
+function GameDisplayRefreshRate: Cardinal;
 function GetGameDesktopLayoutSize(Windowed: Boolean; out Width, Height: Integer): Boolean;
 procedure FitGameWindowToDesktop;
 procedure CloseGameWindow;
@@ -707,6 +708,16 @@ begin
   Result := 0;
   if GameSDLWindow <> nil then
     Result := Max(0, SDL_GetWindowDisplayIndex(GameSDLWindow));
+end;
+
+function GameDisplayRefreshRate: Cardinal;
+var
+  Mode: TSDL_DisplayMode;
+begin
+  // Borderless fullscreen and ordinary windows use the same desktop mode.
+  if (SDL_GetCurrentDisplayMode(GameDisplayIndex, Mode) = 0) and (Mode.RefreshRate > 0) then
+    Exit(Mode.RefreshRate);
+  Result := 0;
 end;
 
 function GetDesktopClientBounds(out Bounds: TSDL_Rect): Boolean;
@@ -1578,9 +1589,9 @@ begin
     end;
   until False;
   SyncSystemCursor(True);
-  if GetTickCount64 - LastTimerTick >= 100 then
+  if GameTickCount64 - LastTimerTick >= 100 then
   begin
-    LastTimerTick := GetTickCount64;
+    LastTimerTick := GameTickCount64;
     Message.Message := WM_TIMER;
     Message.WParam := 1;
     Exit;
