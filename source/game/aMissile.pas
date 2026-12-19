@@ -708,6 +708,8 @@ begin
         begin
           Stage := 13;
           DistanceSquared := PointDistanceSquared(Position, TargetPosition);
+          // Universe uses the global RTL RNG for overshoot even with chaotic random off.
+          // If its state differs, trajectories can diverge despite matching galaxy and object seeds.
           if (LastTargetDistance < DistanceSquared) and (OvershootTicks < 0) then
             OvershootTicks := RandomIntRange(Round(Speed / 40), Round(Speed / 10));
           LastTargetDistance := DistanceSquared;

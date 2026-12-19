@@ -3797,11 +3797,11 @@ begin
       Second := SurfaceLootEntries[j];
       if (First.GridX = Second.GridX) and (First.GridY = Second.GridY) then
       begin
+        // Universe clears eight bytes past Visited. In August 2026 this erased part
+        // of Occupied. In November it hit Queue[0], which is reassigned below.
+        // Until Universe fixes the bounds, loot placement can diverge whenever
+        // Delphi build settings change the stack layout. Keep this clear bounded.
         FillChar(Visited, SizeOf(Visited), 0);
-        // Native $79003D clearing also reset these eight adjacent Occupied bytes.
-        // Preserve duplicate-loot placement without depending on stack layout.
-        FillChar(Occupied[0], SizeOf(Occupied[0]), 0);
-        Occupied[1, 0] := False;
         Queue[0].X := Second.GridX;
         Queue[0].Y := Second.GridY;
         Visited[Queue[0].X, Queue[0].Y] := True;
