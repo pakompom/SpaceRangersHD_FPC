@@ -34,17 +34,13 @@ type
     Failure: TGameExceptionReport;
   public
     Lock: TCriticalSection;
-    ThreadHandle: TThreadHandle;
-    ThreadId: TThreadID;
-    Priority: TThreadPriorityEC;
     StopRequested: Boolean;
     StopEvent: TGameEventHandle;
     Flag18: Boolean;
     ShutdownEvent: TGameEventHandle;
     StartEvent: TGameEventHandle;
-    RunningEvent: TGameEventHandle;
     IdleEvent: TGameEventHandle;
-    procedure Execute; virtual;
+    procedure Execute; virtual; abstract;
     constructor Create(const LogName: ShortString = '');
     destructor Destroy; override;
     procedure ProcessRequests;
@@ -84,7 +80,6 @@ begin
   StopEvent := CreateGameEvent(True, False);
   ShutdownEvent := CreateGameEvent(False, False);
   StartEvent := CreateGameEvent(False, False);
-  RunningEvent := CreateGameEvent(True, False);
   IdleEvent := CreateGameEvent(True, True);
   NewWorker := TGameWorker.Create(True);
   Worker := NewWorker;
@@ -93,8 +88,6 @@ begin
     NewWorker.LogName := ClassName
   else
     NewWorker.LogName := LogName;
-  ThreadHandle := Worker.Handle;
-  ThreadId := Worker.ThreadID;
   Worker.Start;
 end;
 
@@ -109,7 +102,6 @@ begin
   end;
   CloseGameEvent(IdleEvent);
   CloseGameEvent(StartEvent);
-  CloseGameEvent(RunningEvent);
   CloseGameEvent(ShutdownEvent);
   CloseGameEvent(StopEvent);
   Failure.Free;
@@ -160,7 +152,6 @@ begin
     end;
     Lock.Enter;
     try
-      ResetGameEvent(RunningEvent);
       SetGameEvent(IdleEvent);
     finally
       Lock.Leave;
@@ -171,15 +162,8 @@ begin
   end;
 end;
 
-procedure TThreadEC.Execute;
-begin
-  while not IsStopRequested do
-    SysUtils.Sleep(100);
-end;
-
 procedure TThreadEC.SetPriority(Value: TThreadPriorityEC);
 begin
-  Priority := Value;
   if Worker <> nil then
     Worker.Priority := TThreadPriority(Value);
 end;
@@ -232,7 +216,6 @@ begin
     ResetGameEvent(StopEvent);
     StopRequested := False;
     ResetGameEvent(IdleEvent);
-    SetGameEvent(RunningEvent);
     SetGameEvent(StartEvent);
   finally
     Lock.Leave;

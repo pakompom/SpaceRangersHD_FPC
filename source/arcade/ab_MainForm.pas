@@ -2448,7 +2448,6 @@ begin
   ArcadeAutopilotEnabled := False;
   ArcadeEnemiesDefeated := False;
   UpdateAutopilotButtons;
-  CacheLoadLoggingEnabled := False;
   ArcadeViewMode := 0;
   SetSystemCursorPosition(Classes.Point(GameScreenWidth - 2, GameScreenHeight - 2));
 end;

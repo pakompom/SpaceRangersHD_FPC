@@ -5,8 +5,6 @@ SkipIntro=True
 Window=False
 VSync=True
 DisableTextureManager=False
-SimpleCalc=False
-Debug=No
 Brightness=0.00
 Contrast=0.00
 
@@ -41,7 +39,6 @@ ScrollStep=20
 CacheSize=0
 ShowFPS=False
 
-SkipGiper=True
 ChangeAutoPilot=2
 DefaultOrder=0
 PQuestAnim=True

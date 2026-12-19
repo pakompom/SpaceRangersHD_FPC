@@ -491,7 +491,6 @@ begin
         FilmHistory.Clear;
         Films.ReadBytes(@Count, 4);
         LoadingFilmCount := Count;
-        LoadedFilmCount := 0;
         for I := 0 to Count - 1 do
         begin
           Films.ReadBytes(@Size, 4);
@@ -502,7 +501,6 @@ begin
             Buffer.SetPosition(0);
             FilmHistory.LoadEntryFromBuffer(Buffer);
           end;
-          Inc(LoadedFilmCount);
         end;
         LoadingFilmCount := -1;
       end;

@@ -355,8 +355,6 @@ var
 
   MinimapFrameCounter: Integer = 0;
 
-  Skip1C: Boolean = False;
-
   SkipVideo: Boolean = False;
 
   SkipIntro: Boolean = False;
@@ -932,19 +930,8 @@ begin
     ClickAutoCloseForm := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ClickAutoCloseForm'));
   if UserSettingsConfig.CountParamsByPath('ActionDoubleClick') > 0 then
     ActionDoubleClick := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('ActionDoubleClick'));
-  if UserSettingsConfig.CountParamsByPath('SkipGiper') > 0 then
-    SkipGiper := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('SkipGiper'));
-  Text := 'e';
-  Text := Text + 's';
-  Text := Text + 't';
-  if UserSettingsConfig.CountParamsByPath(Text) > 0 then
-    EstOptionEnabled := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker(Text));
-  if UserSettingsConfig.CountParamsByPath('SendRecordOff') > 0 then
-    SendRecordOff := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('SendRecordOff'));
   if UserSettingsConfig.CountParamsByPath('Wind') > 0 then
     Wind := ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('Wind'));
-  if UserSettingsConfig.CountParamsByPath('Skip1C') > 0 then
-    Skip1C := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('Skip1C'));
   if UserSettingsConfig.CountParamsByPath('SkipVideo') > 0 then
     SkipVideo := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('SkipVideo'));
   if UserSettingsConfig.CountParamsByPath('SkipIntro') > 0 then
@@ -961,8 +948,6 @@ begin
     Comet := ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('Comet'));
   if UserSettingsConfig.CountParamsByPath('AnimShipFull') > 0 then
     AnimShipFull := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AnimShipFull'));
-  if UserSettingsConfig.CountParamsByPath('AnimCity') > 0 then
-    AnimCity := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('AnimCity'));
   if UserSettingsConfig.CountParamsByPath('AnimGov') > 0 then
     AnimGov := ExtractDigitsToIntW(UserSettingsConfig.GetParamByPathOrMarker('AnimGov'));
   ClassicPlanetColors := False;
@@ -1014,8 +999,6 @@ begin
     BGOCount := StrToInt(AnsiString(UserSettingsConfig.GetParamByPathOrMarker('BGOCount')));
   if UserSettingsConfig.CountParamsByPath('BGOTime') > 0 then
     BGOTime := StrToInt(AnsiString(UserSettingsConfig.GetParamByPathOrMarker('BGOTime')));
-  if UserSettingsConfig.CountParamsByPath('MaxFilmStepSkip') > 0 then
-    MaxFilmStepSkip := StrToInt(AnsiString(UserSettingsConfig.GetParamByPathOrMarker('MaxFilmStepSkip')));
   if UserSettingsConfig.CountParamsByPath('CountFilmSave') > 0 then
     FilmHistoryLimit := Max(1, StrToInt(AnsiString(UserSettingsConfig.GetParamByPathOrMarker('CountFilmSave'))));
   if UserSettingsConfig.CountParamsByPath('SputnikShow') > 0 then
@@ -1046,8 +1029,6 @@ begin
     DynamicTipsPos := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('DynamicTipsPos'));
   if UserSettingsConfig.CountParamsByPath('BackgroundShade') > 0 then
     BackgroundShade := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('BackgroundShade'));
-  if UserSettingsConfig.CountParamsByPath('BackgroundBlur') > 0 then
-    BackgroundBlur := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('BackgroundBlur'));
   if UserSettingsConfig.CountParamsByPath('BackgroundGrayscale') > 0 then
     BackgroundGrayscale := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('BackgroundGrayscale'));
   if UserSettingsConfig.CountParamsByPath('PlanetClouds') > 0 then
@@ -1064,8 +1045,6 @@ begin
     BeginCalcNextTurn := 0
   else if BeginCalcNextTurn > 1 then
     BeginCalcNextTurn := 1;
-  if UserSettingsConfig.CountParamsByPath('HalfGovAnim') > 0 then
-    HalfGovAnim := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('HalfGovAnim'));
   if UserSettingsConfig.CountParamsByPath('UseTablesForGov') > 0 then
     UseTablesForGov := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('UseTablesForGov'));
   if UserSettingsConfig.CountParamsByPath('RobotShowStencilShadows') > 0 then
@@ -1493,6 +1472,8 @@ begin
   // including when this runtime is rebuilt after a settings/mod change.
   StopScriptRequestThread;
   FinalizeSaveWriter;
+  // Notification children still refer to the screens that created them.
+  FreeAndNil(PopupController);
   ArcadeHitSounds := nil;
   ArcadeExplosionSounds := nil;
   ArcadeItemSounds := nil;
@@ -1758,11 +1739,6 @@ begin
   end;
   for ScreenIndex := Low(TGameScreenId) to High(TGameScreenId) do
     RegisteredScreens[ScreenIndex] := nil;
-  if PopupController <> nil then
-  begin
-    PopupController.Free;
-    PopupController := nil;
-  end;
   if SecondaryFilm <> nil then
   begin
     SecondaryFilm.Free;

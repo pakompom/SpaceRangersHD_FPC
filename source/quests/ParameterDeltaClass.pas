@@ -32,7 +32,6 @@ type
     ExpressionText: TTextField;
     CriticalEvent: TEvent;
     VisibilityChange: TParameterVisibilityChange;
-    LegacyFlag: Boolean;
     constructor Create;
     destructor Destroy; override;
     procedure Reset;
@@ -103,7 +102,6 @@ begin
   ChangeValue := 0;
   VisibilityChange := pvcUnchanged;
   CriticalEvent.ClearTextFields;
-  LegacyFlag := False;
   ChangeByPercent := False;
   SetValue := False;
   UseExpression := False;
@@ -238,7 +236,7 @@ begin
   MaxValue := Reader.GetInt32;
   ChangeValue := Reader.GetInt32;
   VisibilityChange := TParameterVisibilityChange(Reader.GetInt32);
-  LegacyFlag := Reader.GetBoolean;
+  Reader.GetBoolean; // Legacy flag
   ChangeByPercent := Reader.GetBoolean;
   CriticalEvent.ClearTextFields;
   CriticalEvent.Text.LoadTextLinesFromReader(Reader);
@@ -252,7 +250,7 @@ begin
   MaxValue := Reader.GetInt32;
   ChangeValue := Reader.GetInt32;
   VisibilityChange := TParameterVisibilityChange(Reader.GetInt32);
-  LegacyFlag := Reader.GetBoolean;
+  Reader.GetBoolean; // Legacy flag
   ChangeByPercent := Reader.GetBoolean;
   ValueConstraint.LoadFromReader(Reader);
   MultipleConstraint.LoadFromReader(Reader);
@@ -268,7 +266,7 @@ begin
   MaxValue := Reader.GetInt32;
   ChangeValue := Reader.GetInt32;
   VisibilityChange := TParameterVisibilityChange(Reader.GetInt32);
-  LegacyFlag := Reader.GetBoolean;
+  Reader.GetBoolean; // Legacy flag
   ChangeByPercent := Reader.GetBoolean;
   SetValue := Reader.GetBoolean;
   ValueConstraint.LoadFromReader(Reader);
@@ -285,7 +283,7 @@ begin
   MaxValue := Reader.GetInt32;
   ChangeValue := Reader.GetInt32;
   VisibilityChange := TParameterVisibilityChange(Reader.GetInt32);
-  LegacyFlag := Reader.GetBoolean;
+  Reader.GetBoolean; // Legacy flag
   ChangeByPercent := Reader.GetBoolean;
   SetValue := Reader.GetBoolean;
   UseExpression := Reader.GetBoolean;

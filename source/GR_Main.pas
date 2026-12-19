@@ -45,6 +45,8 @@ type
 
   TMemoryStatusEx = TGameMemoryStatus;
 
+  CurrentPixelFormat = TRgb565;
+
   TCursorUnit = class(TObject)
     Prev: TCursorUnit;
     Next: TCursorUnit;
@@ -133,8 +135,6 @@ var
 
   OverrideGameUserDirectory: WideString;
 
-  CurrentPixelFormat: TPixelFormatGR;
-
   GameScreenWidth: Integer;
 
   GameScreenHeight: Integer;
@@ -204,8 +204,6 @@ var
   ModRuinNameConfig: TBlockParEC = nil;
 
   NewGameSeedText: WideString = '';
-
-  CacheLoadLoggingEnabled: Boolean = False;
 
   SoundManager: TSoundControl = nil;
 
@@ -393,8 +391,6 @@ function GetStyleColorGI(StyleName: WideString; DefaultRed: Integer; DefaultGree
 function GetStyleColorTagGI(StyleName: WideString; DefaultRed: Integer; DefaultGreen: Integer; DefaultBlue: Integer): WideString;
 
 function GetGameUserDirectory: WideString;
-
-function ComputeMachineFingerprintCRC: Cardinal;
 
 function GetClipboardWideText: WideString;
 
@@ -1323,8 +1319,6 @@ begin
     RobotBrightness := ParseDecimalToSingleW(UserSettingsConfig.GetParamByPathOrMarker('RobotBrightness'));
   if UserSettingsConfig.CountParams('RobotContrast') > 0 then
     RobotContrast := ParseDecimalToSingleW(UserSettingsConfig.GetParamByPathOrMarker('RobotContrast'));
-  if UserSettingsConfig.CountParams('3D') > 0 then
-    ThreeDimensionalModeEnabled := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('3D'));
   UiStyleConfig := MainDataConfig.GetBlockByPath('ML');
   GameDataConfig := MainDataConfig.GetBlockByPath('Data');
 {$IFDEF NATIVE_SCRIPT_MODS}
@@ -1333,16 +1327,9 @@ begin
   LoadInformationColorTags;
   UiDepthConfig := MainDataConfig.GetBlockByPath('ZPos');
   PlanetDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('Planet'));
-  ShipPathDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('UnitPathShip'));
   ShipPathEndDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('UnitPathEndShip'));
   UnitPathDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('UnitPath'));
   UnitPathEndDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('UnitPathEnd'));
-  ActionButtonDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('ButtonAction'));
-  GalaxyStarDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('GalaxyStar'));
-  GalaxyStarNameDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('GalaxyStarName'));
-  GalaxyWarDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('GalaxyWar'));
-  ConstellationLineDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('ConstellationLine'));
-  ConstellationColorDepth := ExtractDecimalToSingleW(UiDepthConfig.GetParam('ConstellationColor'));
   if UserSettingsConfig.CountParamsByPath('Sound') > 0 then
     SoundEnabled := ParseEnabledNameGI(UserSettingsConfig.GetParamByPathOrMarker('Sound'));
   if UserSettingsConfig.CountParamsByPath('SoundInSpace') > 0 then
@@ -1489,21 +1476,11 @@ begin
     GlobalCache.Free;
     GlobalCache := nil;
   end;
-  if ModShipNameConfig <> nil then
-  begin
-    ModShipNameConfig.Free;
-    ModShipNameConfig := nil;
-  end;
-  if ModRuinNameConfig <> nil then
-  begin
-    ModRuinNameConfig.Free;
-    ModRuinNameConfig := nil;
-  end;
-  if UserSettingsConfig <> nil then
-  begin
-    UserSettingsConfig.Free;
-    UserSettingsConfig := nil;
-  end;
+  FreeAndNil(ModShipNameConfig);
+  FreeAndNil(ModRuinNameConfig);
+  FreeAndNil(EditableSaveBlock);
+  FreeAndNil(NewGameSettingsConfig);
+  FreeAndNil(UserSettingsConfig);
   FreeRenderBuffers;
   WideCaseTable := nil;
 end;
@@ -1742,13 +1719,6 @@ begin
     CacheMiB := 512;
   TextureCacheLimit := Min(CacheMiB, 4095) shl 20;
   LogGameMessage(gllInfo, 'renderer', 'Texture cache limit=' + IntToStr(TextureCacheLimit shr 20) + ' MiB');
-  CurrentPixelFormat := TPixelFormatGR.Create;
-  CurrentPixelFormat.RedMask := $F800;
-  CurrentPixelFormat.GreenMask := $7E0;
-  CurrentPixelFormat.BlueMask := $1F;
-  CurrentPixelFormat.AlphaMask := 0;
-  CurrentPixelFormat.BytesPerPixel := 2;
-  CurrentPixelFormat.RebuildChannelMetrics;
   if GameDataConfig.CountParams('MiniMapBufSize') > 0 then
     MiniMapSize := ExtractDigitsToIntW(GameDataConfig.GetParam('MiniMapBufSize'))
   else
@@ -2430,31 +2400,6 @@ begin
     CachedGameUserDirectory := GameUserDirectory;
   ForceDirectories(NativeGamePath(CachedGameUserDirectory));
   Result := CachedGameUserDirectory;
-end;
-
-function ComputeMachineFingerprintCRC: Cardinal;
-var
-  Buffer: TBufEC;
-  ProcessorName: AnsiString;
-  Serial, Flags: Cardinal;
-begin
-{$IFDEF MSWINDOWS}
-  Serial := 0;
-  GetVolumeInformationA('c:\', nil, 0, @Serial, Flags, Flags, nil, 0);
-  ProcessorName :=
-      AnsiString(ReadRegistryText(HKEY_LOCAL_MACHINE, 'HARDWARE\DESCRIPTION\System\CentralProcessor\0', 'ProcessorNameString', ''));
-{$ELSE}
-  // The fingerprint is an integrity seed, not a hardware identifier on Unix.
-  Serial := 0;
-  ProcessorName := {$I %FPCTARGETCPU%} +':' + GetEnvironmentVariable('HOSTNAME');
-{$ENDIF}
-  Buffer := TBufEC.Create;
-  Buffer.AddInt32(Serial);
-  if Length(ProcessorName) > 0 then
-    Buffer.AddBytes(Pointer(ProcessorName), Length(ProcessorName));
-  Result := Buffer.ComputeCrc32;
-  Buffer.Clear;
-  Buffer.Free;
 end;
 
 function GetClipboardWideText: WideString;

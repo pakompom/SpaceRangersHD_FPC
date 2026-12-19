@@ -81,7 +81,6 @@ type
     RingControl2: TImageGI;
     MinimapControl: TAlphaImageGI;
     RotationTimer: PSpaceTimerSE;
-    LegacySurfaceControl: TObjectGI;
     SurfaceImageControl: TImageGI;
     SurfaceAnimationFrame: Integer;
     SurfaceAnimationOffset: TPoint;
@@ -428,11 +427,6 @@ begin
       RingControl2.Free;
       RingControl2 := nil;
     end;
-    if LegacySurfaceControl <> nil then
-    begin
-      LegacySurfaceControl.Free;
-      LegacySurfaceControl := nil;
-    end;
     if SurfaceImageControl <> nil then
     begin
       SurfaceImageControl.Free;
@@ -527,11 +521,6 @@ var
 begin
   if IsRuins then
     Exit;
-  if LegacySurfaceControl <> nil then
-  begin
-    LegacySurfaceControl.Free;
-    LegacySurfaceControl := nil;
-  end;
   if SurfaceImageControl <> nil then
   begin
     SurfaceImageControl.Free;
@@ -658,8 +647,6 @@ begin
         RingControl1.SetPosition(PlanetControl.LocalPosition);
       if RingControl2 <> nil then
         RingControl2.SetPosition(PlanetControl.LocalPosition);
-      if LegacySurfaceControl <> nil then
-        LegacySurfaceControl.SetPosition(AddPoints(PlanetControl.LocalPosition, SurfaceAnimationOffset));
       if SurfaceImageControl <> nil then
         SurfaceImageControl.SetPosition(AddPoints(PlanetControl.LocalPosition, SurfaceAnimationOffset));
     end;

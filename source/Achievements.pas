@@ -6,26 +6,19 @@ interface
 
 uses
   EC_BlockPar,
-  EC_Buf,
-  WStringUtils;
+  EC_Buf;
 
 type
 
-  PointerToTAchievementData = ^TAchievementData;
-
   TAchievementData = record
-    Name: PStartupWideString;
-    Description: PStartupWideString;
+    Name: WideString;
+    Description: WideString;
     Achieved: Boolean;
     HasProgress: Boolean;
-    Reserved0C: Integer;
     MaxValue: Integer;
     Value: Integer;
-    IconPath: PStartupWideString;
     Date: Int64;
   end;
-
-  PAchievementData = PointerToTAchievementData;
 
   TAchievementInfo = record
     Key: AnsiString;
@@ -187,12 +180,6 @@ function TryUnlockAchievement(Key: WideString): Boolean;
 function TryAddAchievementProgress(Key: WideString; Amount: Integer): Boolean;
 
 function TrySetAchievementProgress(Key: WideString; Value: Integer): Boolean;
-
-function GetAchievementData(Key: WideString): PAchievementData;
-
-function CreateAchievementData: PAchievementData;
-
-procedure FreeAchievementData(Data: PAchievementData);
 
 implementation
 
@@ -688,109 +675,47 @@ begin
     GetPlayer.AwardedAchievementKeys.AddChildBlock(Key);
 end;
 
-function TryAddAchievementProgress(Key: WideString; Amount: Integer): Boolean;
+function TryUpdateAchievementProgress(const Key: WideString; Value: Integer; Additive: Boolean): Boolean;
 var
-  Data: PAchievementData;
+  Data: TAchievementData;
   Increment: Integer;
   Block: TBlockParEC;
 begin
   Result := False;
-  if Galaxy = nil then
-    Exit;
-  if not Galaxy.CanRecordAchievements then
+  if (Galaxy = nil) or not Galaxy.CanRecordAchievements then
     Exit;
   if (GetPlayer <> nil) and (GetPlayer.AwardedAchievementKeys.CountBlocks(Key) > 0) then
-    Exit;
-  if GetAvailableAchievementCount <= 0 then
     Exit;
   Block := AchievementDefinitions.FindBlock(Key);
   if Block = nil then
     Exit;
   Data := GetAchievementData(Key);
-  if Amount + Data.Value <= Data.MaxValue then
-    Increment := Amount
+  if Additive then
+  begin
+    Increment := Value;
+    if Value + Data.Value > Data.MaxValue then
+      Increment := Data.MaxValue - Data.Value;
+  end
+  else if Value > Data.MaxValue then
+    Increment := Data.MaxValue - Data.Value
+  else if Value > Data.Value then
+    Increment := Value - Data.Value
   else
-    Increment := Data.MaxValue - Data.Value;
+    Exit;
   Result := IncreaseLocalAchievementProgress(Block, Increment);
-  FreeAchievementData(Data);
   Data := GetAchievementData(Key);
   if (GetPlayer <> nil) and Data.Achieved then
     GetPlayer.AwardedAchievementKeys.AddChildBlock(Key);
-  FreeAchievementData(Data);
+end;
+
+function TryAddAchievementProgress(Key: WideString; Amount: Integer): Boolean;
+begin
+  Result := TryUpdateAchievementProgress(Key, Amount, True);
 end;
 
 function TrySetAchievementProgress(Key: WideString; Value: Integer): Boolean;
-var
-  Data: PAchievementData;
-  Increment: Integer;
-  Block: TBlockParEC;
 begin
-  Result := False;
-  if Galaxy = nil then
-    Exit;
-  if not Galaxy.CanRecordAchievements then
-    Exit;
-  if (GetPlayer <> nil) and (GetPlayer.AwardedAchievementKeys.CountBlocks(Key) > 0) then
-    Exit;
-  if GetAvailableAchievementCount <= 0 then
-    Exit;
-  Block := AchievementDefinitions.FindBlock(Key);
-  if Block = nil then
-    Exit;
-  Data := GetAchievementData(Key);
-  if (Value > Data.Value) and (Value <= Data.MaxValue) then
-    Increment := Value - Data.Value
-  else if Value > Data.MaxValue then
-    Increment := Data.MaxValue - Data.Value
-  else
-  begin
-    FreeAchievementData(Data);
-    Exit;
-  end;
-  Result := IncreaseLocalAchievementProgress(Block, Increment);
-  FreeAchievementData(Data);
-  Data := GetAchievementData(Key);
-  if (GetPlayer <> nil) and Data.Achieved then
-    GetPlayer.AwardedAchievementKeys.AddChildBlock(Key);
-  FreeAchievementData(Data);
-end;
-
-function GetAchievementData(Key: WideString): PAchievementData;
-var
-  Block: TBlockParEC;
-begin
-  Result := nil;
-  Block := AchievementDefinitions.FindBlock(Key);
-  if Block <> nil then
-  begin
-    Result := CreateAchievementData;
-    GetLocalAchievementData(Key, Result);
-  end;
-end;
-
-function CreateAchievementData: PAchievementData;
-begin
-  New(Result);
-  Result.Name := AllocateStartupWideString(0);
-  Result.Description := AllocateStartupWideString(0);
-  Result.Achieved := False;
-  Result.HasProgress := False;
-  Result.Reserved0C := 0;
-  Result.MaxValue := 0;
-  Result.Value := 0;
-  Result.IconPath := AllocateStartupWideString(0);
-  Result.Date := 0;
-end;
-
-procedure FreeAchievementData(Data: PAchievementData);
-begin
-  if Data <> nil then
-  begin
-    FreeStartupWideString(Data.Name);
-    FreeStartupWideString(Data.Description);
-    FreeStartupWideString(Data.IconPath);
-    Dispose(Data);
-  end;
+  Result := TryUpdateAchievementProgress(Key, Value, False);
 end;
 
 end.

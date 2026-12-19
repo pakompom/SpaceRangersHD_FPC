@@ -262,6 +262,7 @@ implementation
 
 uses
   GameDiagnostics,
+  LocalAchievements,
   GI_MessageLoop,
   aNormalShip,
   SysUtils,
@@ -624,7 +625,8 @@ var
   Journal: TJournalRecord;
   News: PPlanetNewsEntry;
   AchievementIndex: Integer;
-  Data: PAchievementData;
+  AchievementKey: WideString;
+  Data: TAchievementData;
   KillIndex: TKlingType;
   LogicIndex: TDominatorSeries;
 begin
@@ -832,22 +834,19 @@ begin
       if Buffer.GetBoolean then
         AwardedAchievementKeys.AddChildBlock(WideString(AchievementDefinitionTable[AchievementIndex].Key));
   end;
-  if GetAvailableAchievementCount > 0 then
+  for AchievementIndex := 1 to GetAvailableAchievementCount do
   begin
-    for AchievementIndex := 1 to 82 do
+    AchievementKey := WideString(AchievementDefinitionTable[AchievementIndex].Key);
+    if AchievementDefinitions.FindBlock(AchievementKey) = nil then
+      Continue;
+    Data := GetAchievementData(AchievementKey);
+    if Data.Achieved then
     begin
-      Data := GetAchievementData(WideString(AchievementDefinitionTable[AchievementIndex].Key));
-      if Data <> nil then
-      begin
-        if Data.Achieved then
-          if AwardedAchievementKeys.CountBlocks(WideString(AchievementDefinitionTable[AchievementIndex].Key)) <= 0 then
-            AwardedAchievementKeys.AddChildBlock(WideString(AchievementDefinitionTable[AchievementIndex].Key));
-        if not Data.Achieved then
-          if AwardedAchievementKeys.CountBlocks(WideString(AchievementDefinitionTable[AchievementIndex].Key)) > 0 then
-            AwardedAchievementKeys.DeleteChildBlock(WideString(AchievementDefinitionTable[AchievementIndex].Key));
-        FreeAchievementData(Data);
-      end;
-    end;
+      if AwardedAchievementKeys.CountBlocks(AchievementKey) = 0 then
+        AwardedAchievementKeys.AddChildBlock(AchievementKey);
+    end
+    else if AwardedAchievementKeys.CountBlocks(AchievementKey) > 0 then
+      AwardedAchievementKeys.DeleteChildBlock(AchievementKey);
   end;
   LastLoadedPlayerName := Name;
   RefreshPlayerQuestTargets;

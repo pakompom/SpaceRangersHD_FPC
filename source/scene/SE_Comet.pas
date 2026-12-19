@@ -15,35 +15,13 @@ uses
 
 type
 
-  TCometSE = class;
-
-  PointerToTCometTrailEntry = ^TCometTrailEntry;
-
-  PCometTrailEntry = PointerToTCometTrailEntry;
-
-  TCometTrailEntry = record
-    Next: PCometTrailEntry;
-    Prev: PCometTrailEntry;
-    Position: TPointF;
-    Velocity: TPointF;
-    Animation: TgaiGI;
-    Finished: Boolean;
-  end;
-
   TCometSE = class(TObjectSE)
     TimerInterval: Integer;
     MoveTimer: PSpaceTimerSE;
     ImagePath: WideString;
-    ReservedImageText: WideString;
     ExplosionPath: WideString;
     ExplosionFrames: WideString;
-    TrailPath: WideString;
-    TrailFrames: WideString;
-    FirstTrailEntry: PCometTrailEntry;
-    Gap70: array[0..3] of Byte;
     SavedFrameIndex: Integer;
-    Gap78: array[0..119] of Byte;
-    TrailHistoryCount: Integer;
     Animation: TgaiGI;
     CompletedExplosion: TgaiGI;
     CurrentExplosion: TgaiGI;
@@ -58,17 +36,13 @@ type
     procedure DetachFromSpace; override;
     procedure SetPosition(APosition: TPointF); override;
     procedure LoadTemplate(Block: TBlockParEC); override;
-    procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
-    constructor Create(GraphKey: WideString; UnusedPosition: TPoint);
-    destructor Destroy; override;
     procedure ResetTrajectory(Angle: Single);
     procedure StartMotionTimer;
     procedure StopMotionTimer;
     procedure AdvanceMotionTimer(Timer: PSpaceTimerSE; UserData: Integer);
     procedure ApplyAttraction(Center: TPointF; Strength: Single);
     procedure ExplosionFinished(Sender: TObjectGI);
-    procedure RemoveTrailEntry(Entry: PCometTrailEntry);
     procedure ExplodeAndRespawn;
     procedure AdvanceSteps(Count: Integer);
   end;
@@ -86,21 +60,6 @@ uses
   Globals,
   GR_Sound,
   SE_Planet;
-
-constructor TCometSE.Create(GraphKey: WideString; UnusedPosition: TPoint);
-begin
-  inherited Create(GraphKey, UnusedPosition);
-  Animation := nil;
-  CompletedExplosion := nil;
-  CurrentExplosion := nil;
-  FirstTrailEntry := nil;
-  TrailHistoryCount := 0;
-end;
-
-destructor TCometSE.Destroy;
-begin
-  inherited Destroy;
-end;
 
 procedure TCometSE.AttachToSpace(ASpace: TSpaceSE);
 begin
@@ -122,9 +81,6 @@ begin
     SavedFrameIndex := RandomIntRange(0, Animation.SequenceFrameCount - 1);
   Animation.SetSequenceFrame(SavedFrameIndex);
   Animation.RestartPlayback;
-  TrailHistoryCount := 0;
-  while FirstTrailEntry <> nil do
-    RemoveTrailEntry(FirstTrailEntry);
   StartMotionTimer;
 end;
 
@@ -133,8 +89,6 @@ begin
   if not IsAttachedToSpace then
     Exit;
   StopMotionTimer;
-  while FirstTrailEntry <> nil do
-    RemoveTrailEntry(FirstTrailEntry);
   if Animation <> nil then
   begin
     SavedFrameIndex := Animation.SequenceFrame;
@@ -273,23 +227,6 @@ begin
     end;
 end;
 
-procedure TCometSE.RemoveTrailEntry(Entry: PCometTrailEntry);
-begin
-  if Entry <> nil then
-  begin
-    if Entry.Prev <> nil then
-      Entry.Prev.Next := Entry.Next;
-    if Entry.Next <> nil then
-      Entry.Next.Prev := Entry.Prev;
-    if Entry = FirstTrailEntry then
-      FirstTrailEntry := Entry.Next;
-    if Entry.Animation <> nil then
-      Entry.Animation.Free;
-    Entry.Animation := nil;
-    Dispose(Entry);
-  end;
-end;
-
 procedure TCometSE.ExplodeAndRespawn;
 var
   Control: TgaiGI;
@@ -347,7 +284,6 @@ end;
 
 procedure TCometSE.AdvanceSteps(Count: Integer);
 var
-  NextEntry, Entry: PCometTrailEntry;
   Circle: PPlanetCollisionCircle;
 begin
   while Count > 0 do
@@ -356,22 +292,6 @@ begin
     begin
       CompletedExplosion.Free;
       CompletedExplosion := nil;
-    end;
-    NextEntry := FirstTrailEntry;
-    while NextEntry <> nil do
-    begin
-      Entry := NextEntry;
-      NextEntry := NextEntry.Next;
-      if Entry.Finished then
-        RemoveTrailEntry(Entry)
-      else
-      begin
-        Entry.Position := MakePointF(Entry.Position.X + Entry.Velocity.X, Entry.Position.Y + Entry.Velocity.Y);
-        if CurrentExplosion <> nil then
-          Entry.Velocity := HalfPointF(Entry.Velocity);
-        if Entry.Animation <> nil then
-          Entry.Animation.SetPosition(TruncatePointF(Entry.Position));
-      end;
     end;
     ApplyAttraction(MakePointF(0, 0), StarAttraction);
     if (Abs(Position.X) < 200) and (Abs(Position.Y) < 200) and (Position.X * Position.X + Position.Y * Position.Y < 40000) then
@@ -463,14 +383,7 @@ begin
   end;
   ExplosionPath := Block.GetParam('Explore');
   ExplosionFrames := Block.GetParam('ExploreFrame');
-  TrailPath := Block.GetParam('Track');
-  TrailFrames := Block.GetParam('TrackFrame');
   ResetTrajectory(MoveAngle);
-end;
-
-procedure TCometSE.ApplyConfig(Block: TBlockParEC);
-begin
-  inherited ApplyConfig(Block);
 end;
 
 procedure TCometSE.QueueImageLoad(PendingLoads: TList; Owner: TObjectGI);

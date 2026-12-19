@@ -257,7 +257,6 @@ begin
             + ']; custom rules='
             + BoolToStr(Galaxy.CustomRules.Enabled, True)
     );
-    Galaxy.GenerationMachineHash := ComputeMachineFingerprintCRC;
     Galaxy.InitializeCampaignState;
     NewGameGenerationStage := 1;
     PlayerStar := nil;

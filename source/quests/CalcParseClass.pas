@@ -14,16 +14,9 @@ type
   TCalcParse = class;
 
   TCalcParse = class(TObjectEx)
-    SourceText: WideString;
     Expression: WideString;
     ResultValue: Integer;
-    ResetValue10: Integer;
     UsesDefaultParameter: Boolean;
-    SourceWasChanged: Boolean;
-    UnbalancedParentheses: Boolean;
-    InvalidNumericLiteral: Boolean;
-    InvalidParameterReference: Boolean;
-    InvalidRangeLiteral: Boolean;
     EvaluationError: Boolean;
     HasError: Boolean;
     procedure ApplyPower(var Left: TCPVariant; var Right: TCPVariant; var OutValue: TCPVariant);
@@ -45,7 +38,6 @@ type
     procedure ApplyAnd(var Left: TCPVariant; var Right: TCPVariant; var OutValue: TCPVariant);
     procedure ApplyOr(var Left: TCPVariant; var Right: TCPVariant; var OutValue: TCPVariant);
     function NormalizeTokens(var Text: WideString): WideString;
-    function FormatTokens(var Text: WideString): WideString;
     function GetOperatorRank(Token: WideChar): Integer;
     function CollapseOperatorRun(const Text: WideString): WideString;
     function NormalizeFragments(const Text: WideString): WideString;
@@ -55,7 +47,7 @@ type
     function NormalizeRangeLiteral(Text: WideString): WideString;
     function InsertImplicitMultiplication(Text: WideString): WideString;
     function FindTopLevelOperator(const Text: WideString; TextLength: Integer): Integer;
-    function EvaluateExpression(Text: WideString): TCPVariant;
+    procedure EvaluateExpression(const Text: WideString; Value: TCPVariant);
     procedure Evaluate(Parameters: TList);
     procedure Prepare(Text: WideString; DefaultParameterIndex: Integer);
     constructor Create;
@@ -589,40 +581,6 @@ begin
   Result := '(' + Previous + ')';
 end;
 
-function TCalcParse.FormatTokens(var Text: WideString): WideString;
-var
-  Previous, Current, Inner: WideString;
-  Count, i: Integer;
-begin
-  Current := WideString(SysUtils.LowerCase(AnsiString(Text)));
-  Current := ReplaceAllWideString(Current, '$', ' to ');
-  Current := ReplaceAllWideString(Current, '#', ' in ');
-  Current := ReplaceAllWideString(Current, '|', ' or ');
-  Current := ReplaceAllWideString(Current, '&', ' and ');
-  Current := ReplaceAllWideString(Current, 'e', '<>');
-  Current := ReplaceAllWideString(Current, 'c', '>=');
-  Current := ReplaceAllWideString(Current, 'b', '<=');
-  Current := ReplaceAllWideString(Current, 'f', ' div ');
-  Current := ReplaceAllWideString(Current, 'g', ' mod ');
-  Current := ReplaceAllWideString(Current, 'h', '..');
-  Current := ReplaceAllWideString(Current, '%', ' pct ');
-  repeat
-    Previous := Current;
-    Current := ReplaceAllWideString(Current, '  ', ' ');
-    Current := ReplaceAllWideString(Current, '(0-', '(-');
-  until Current = Previous;
-  Count := Length(Current);
-  Inner := '';
-  if (Count >= 2) and (Current[1] = '(') and (Current[Count] = ')') then
-  begin
-    for i := 2 to Count - 1 do
-      Inner := Inner + Current[i];
-    if HasBalancedParenthesesInSlice(Current, 2, Count - 1) then
-      Previous := Inner;
-  end;
-  Result := Previous;
-end;
-
 function TCalcParse.GetOperatorRank(Token: WideChar): Integer;
 begin
   Result := -1;
@@ -898,7 +856,6 @@ begin
   else
   begin
     Result := '[err]';
-    InvalidParameterReference := True;
     HasError := True;
   end;
 end;
@@ -918,7 +875,6 @@ begin
       '0'..'9', '-', 'h', ';':;
     else
       Result := '[err]';
-      InvalidRangeLiteral := True;
       HasError := True;
       Exit;
     end;
@@ -949,7 +905,6 @@ begin
   else
   begin
     Result := '[err]';
-    InvalidRangeLiteral := True;
     HasError := True;
   end;
 end;
@@ -1023,170 +978,107 @@ begin
   Result := BestIndex;
 end;
 
-function TCalcParse.EvaluateExpression(Text: WideString): TCPVariant;
+procedure TCalcParse.EvaluateExpression(const Text: WideString; Value: TCPVariant);
 var
-  Count: Integer;
-  Inner, LeftText, RightText: WideString;
-  i, Index: Integer;
-  Left, Right, Value: TCPVariant;
+  Count, Index: Integer;
+  Left, Right: TCPVariant;
 begin
-  Value := TCPVariant.Create;
-  Left := TCPVariant.Create;
-  Right := TCPVariant.Create;
-  if not EvaluationError then
+  if EvaluationError or Value.TryLoadFromText(Text) then
+    Exit;
+  Count := Length(Text);
+  if (Count >= 2) and (Text[1] = '(') and (Text[Count] = ')') and HasBalancedParenthesesInSlice(Text, 2, Count - 1) then
   begin
-    Count := Length(Text);
-    if not Value.TryLoadFromText(Text) then
-    begin
-      if (Text[1] = '(') and (Text[Count] = ')') and HasBalancedParenthesesInSlice(Text, 2, Count - 1) then
+    if Count = 2 then
+      HasError := True
+    else
+      EvaluateExpression(Copy(Text, 2, Count - 2), Value);
+    Exit;
+  end;
+  Index := FindTopLevelOperator(Text, Count);
+  if Index < 1 then
+  begin
+    EvaluationError := True;
+    Exit;
+  end;
+  // Range expressions consume randomness. Evaluate the right operand first.
+  Left := nil;
+  Right := TCPVariant.Create;
+  try
+    EvaluateExpression(Copy(Text, Index + 1, Count - Index), Right);
+    if EvaluationError then
+      Exit;
+    Left := TCPVariant.Create;
+    EvaluateExpression(Copy(Text, 1, Index - 1), Left);
+    if EvaluationError then
+      Exit;
+    try
+      case Text[Index] of
+        '^': ApplyPower(Left, Right, Value);
+        '+': ApplyAdd(Left, Right, Value);
+        '-': ApplySubtract(Left, Right, Value);
+        '*': ApplyMultiply(Left, Right, Value);
+        '/': ApplyDivide(Left, Right, Value);
+        'f': ApplyIntDivide(Left, Right, Value);
+        'g': ApplyModulo(Left, Right, Value);
+        '%': ApplyPercentChange(Left, Right, Value);
+        '$': ApplyRange(Left, Right, Value);
+        '#': ApplyMembership(Left, Right, Value);
+        '>': ApplyGreaterThan(Left, Right, Value);
+        '<': ApplyLessThan(Left, Right, Value);
+        'c': ApplyGreaterOrEqual(Left, Right, Value);
+        'b': ApplyLessOrEqual(Left, Right, Value);
+        'e': ApplyNotEqual(Left, Right, Value);
+        '=': ApplyEqual(Left, Right, Value);
+        '&': ApplyAnd(Left, Right, Value);
+        '|': ApplyOr(Left, Right, Value);
+      end;
+    except
+      on EMathError do
       begin
-        Inner := '';
-        for i := 2 to Count - 1 do
-          Inner := Inner + Text[i];
-        if Length(Inner) = 0 then
-          HasError := True
-        else
-          Value.Assign(EvaluateExpression(Inner), False);
-      end
-      else
-      begin
-        Index := FindTopLevelOperator(Text, Count);
-        if Index < 1 then
-          EvaluationError := True
-        else
-        begin
-          LeftText := '';
-          for i := 1 to Index - 1 do
-            LeftText := LeftText + Text[i];
-          RightText := '';
-          for i := Index + 1 to Count do
-            RightText := RightText + Text[i];
-          Right.Assign(EvaluateExpression(RightText), False);
-          if not EvaluationError then
-          begin
-            Left.Assign(EvaluateExpression(LeftText), False);
-            if not EvaluationError then
-              try
-                if Text[Index] = '^' then
-                  ApplyPower(Left, Right, Value)
-                else if Text[Index] = '+' then
-                  ApplyAdd(Left, Right, Value)
-                else if Text[Index] = '-' then
-                  ApplySubtract(Left, Right, Value)
-                else if Text[Index] = '*' then
-                  ApplyMultiply(Left, Right, Value)
-                else if Text[Index] = '/' then
-                  ApplyDivide(Left, Right, Value)
-                else if Text[Index] = 'f' then
-                  ApplyIntDivide(Left, Right, Value)
-                else if Text[Index] = 'g' then
-                  ApplyModulo(Left, Right, Value)
-                else if Text[Index] = '%' then
-                  ApplyPercentChange(Left, Right, Value)
-                else if Text[Index] = '$' then
-                  ApplyRange(Left, Right, Value)
-                else if Text[Index] = '#' then
-                  ApplyMembership(Left, Right, Value)
-                else if Text[Index] = '>' then
-                  ApplyGreaterThan(Left, Right, Value)
-                else if Text[Index] = '<' then
-                  ApplyLessThan(Left, Right, Value)
-                else if Text[Index] = 'c' then
-                  ApplyGreaterOrEqual(Left, Right, Value)
-                else if Text[Index] = 'b' then
-                  ApplyLessOrEqual(Left, Right, Value)
-                else if Text[Index] = 'e' then
-                  ApplyNotEqual(Left, Right, Value)
-                else if Text[Index] = '=' then
-                  ApplyEqual(Left, Right, Value)
-                else if Text[Index] = '&' then
-                  ApplyAnd(Left, Right, Value)
-                else if Text[Index] = '|' then
-                  ApplyOr(Left, Right, Value);
-              except
-                on EMathError do
-                begin
-                  EvaluationError := True;
-                  HasError := True;
-                end;
-                on EInvalidOp do
-                begin
-                  EvaluationError := True;
-                  HasError := True;
-                end;
-                on EOverflow do
-                begin
-                  EvaluationError := True;
-                  HasError := True;
-                end;
-                on EZeroDivide do
-                begin
-                  EvaluationError := True;
-                  HasError := True;
-                end;
-              end;
-          end;
-        end;
+        EvaluationError := True;
+        HasError := True;
       end;
     end;
+  finally
+    Left.Free;
+    Right.Free;
   end;
-  Result := TCPVariant.Create;
-  Result.Assign(Value, False);
-  Value.Destroy;
-  Right.Destroy;
-  Left.Destroy;
 end;
 
 procedure TCalcParse.Evaluate(Parameters: TList);
 var
   Value: TCPVariant;
 begin
+  if HasError then
+    Exit;
   Value := TCPVariant.Create;
-  if not HasError then
-  begin
-    Value.Assign(EvaluateExpression('(' + SubstituteParameters(Parameters) + ')'), False);
+  try
+    EvaluateExpression('(' + SubstituteParameters(Parameters) + ')', Value);
     try
       ResultValue := Value.AsInteger;
     except
       on EInvalidOp do
       begin
         EvaluationError := True;
-        HasError := True;
         ResultValue := 0;
       end;
     end;
     if EvaluationError then
       HasError := True;
+  finally
+    Value.Free;
   end;
 end;
 
 procedure TCalcParse.Prepare(Text: WideString; DefaultParameterIndex: Integer);
-var
-  Count, i: Integer;
-  Readable: WideString;
 begin
   Reset;
-  SourceText := Text;
   Text := NormalizeTokens(Text);
   Text := NormalizeFragments(Text);
   Text := InsertImplicitMultiplication(Text);
   Text := ClampNumericLiterals(Text);
-  UnbalancedParentheses := not HasBalancedParentheses(Text);
-  if UnbalancedParentheses then
+  if not HasBalancedParentheses(Text) then
     HasError := True;
-  Readable := Text;
-  if not HasError then
-  begin
-    Count := Length(Text);
-    if (Count >= 2) and (Text[1] = '(') and (Text[Count] = ')') and HasBalancedParenthesesInSlice(Text, 2, Count - 1) then
-    begin
-      Readable := '';
-      for i := 2 to Count - 1 do
-        Readable := Readable + Text[i];
-    end;
-  end;
-  if SourceText <> FormatTokens(Readable) then
-    SourceWasChanged := True;
   if (Text = '') or (Text = '[p' + IntToWideString(DefaultParameterIndex) + ']') then
   begin
     UsesDefaultParameter := True;
@@ -1202,15 +1094,8 @@ end;
 
 procedure TCalcParse.Reset;
 begin
-  SourceText := '';
   Expression := '';
   ResultValue := 0;
-  ResetValue10 := 0;
-  SourceWasChanged := False;
-  UnbalancedParentheses := False;
-  InvalidNumericLiteral := False;
-  InvalidParameterReference := False;
-  InvalidRangeLiteral := False;
   EvaluationError := False;
   UsesDefaultParameter := False;
   HasError := False;
@@ -1294,7 +1179,6 @@ begin
         on EConvertError do
         begin
           HasError := True;
-          InvalidNumericLiteral := True;
           SysUtils.DecimalSeparator := SavedSeparator;
           Exit;
         end;

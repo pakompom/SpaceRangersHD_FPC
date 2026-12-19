@@ -15,8 +15,6 @@ type
 
   TGraphBufGR = class;
 
-  TPixelFormatGR = class;
-
   PointerToTColorBGRA = ^TColorBGRA;
 
   PointerToTColorRGB = ^TColorRGB;
@@ -27,33 +25,14 @@ type
 
   PointerToTPixelWordsGR = ^TPixelWordsGR;
 
-  TPixelFormatGR = class(TObject)
-    RedMask: Cardinal;
-    GreenMask: Cardinal;
-    BlueMask: Cardinal;
-    AlphaMask: Cardinal;
-    RedShift: Cardinal;
-    GreenShift: Cardinal;
-    BlueShift: Cardinal;
-    AlphaShift: Cardinal;
-    RedLevels: Cardinal;
-    GreenLevels: Cardinal;
-    BlueLevels: Cardinal;
-    AlphaLevels: Cardinal;
-    RedBits: Cardinal;
-    GreenBits: Cardinal;
-    BlueBits: Cardinal;
-    AlphaBits: Cardinal;
-    BytesPerPixel: Integer;
-    TotalChannelBits: Cardinal;
-    procedure RebuildChannelMetrics;
-    function PackRgbBytes(Red: Byte; Green: Byte; Blue: Byte): Cardinal;
-    function PackRgb(Red: Integer; Green: Integer; Blue: Integer): Cardinal;
-    function PackNormalizedRgb(Red: Double; Green: Double; Blue: Double): Cardinal;
-    function InterpolateRgb(First: Cardinal; Second: Cardinal; Amount: Single): Cardinal;
-    function UnpackRed(Color: Cardinal): Byte;
-    function UnpackGreen(Color: Cardinal): Byte;
-    function UnpackBlue(Color: Cardinal): Byte;
+  TRgb565 = record
+    class function PackRgbBytes(Red, Green, Blue: Byte): Cardinal; static;
+    class function PackRgb(Red, Green, Blue: Integer): Cardinal; static;
+    class function PackNormalizedRgb(Red, Green, Blue: Double): Cardinal; static;
+    class function InterpolateRgb(First, Second: Cardinal; Amount: Single): Cardinal; static;
+    class function UnpackRed(Color: Cardinal): Byte; static;
+    class function UnpackGreen(Color: Cardinal): Byte; static;
+    class function UnpackBlue(Color: Cardinal): Byte; static;
   end;
 
   TColorRGB = packed record
@@ -194,138 +173,51 @@ uses
   FPWriteJPEG,
   GameSystem;
 
-procedure TPixelFormatGR.RebuildChannelMetrics;
-var
-  Mask: Cardinal;
-begin
-  RedShift := 0;
-  RedBits := 0;
-  RedLevels := 0;
-  GreenShift := 0;
-  GreenBits := 0;
-  GreenLevels := 0;
-  BlueShift := 0;
-  BlueBits := 0;
-  BlueLevels := 0;
-  AlphaShift := 0;
-  AlphaBits := 0;
-  AlphaLevels := 0;
-  if RedMask <> 0 then
-  begin
-    Mask := RedMask;
-    while Mask and 1 = 0 do
-    begin
-      Inc(RedShift);
-      Mask := Mask shr 1;
-    end;
-    while Mask and 1 <> 0 do
-    begin
-      Inc(RedBits);
-      Mask := Mask shr 1;
-    end;
-    RedLevels := 1 shl RedBits;
-  end;
-  if GreenMask <> 0 then
-  begin
-    Mask := GreenMask;
-    while Mask and 1 = 0 do
-    begin
-      Inc(GreenShift);
-      Mask := Mask shr 1;
-    end;
-    while Mask and 1 <> 0 do
-    begin
-      Inc(GreenBits);
-      Mask := Mask shr 1;
-    end;
-    GreenLevels := 1 shl GreenBits;
-  end;
-  if BlueMask <> 0 then
-  begin
-    Mask := BlueMask;
-    while Mask and 1 = 0 do
-    begin
-      Inc(BlueShift);
-      Mask := Mask shr 1;
-    end;
-    while Mask and 1 <> 0 do
-    begin
-      Inc(BlueBits);
-      Mask := Mask shr 1;
-    end;
-    BlueLevels := 1 shl BlueBits;
-  end;
-  if AlphaMask <> 0 then
-  begin
-    Mask := AlphaMask;
-    while Mask and 1 = 0 do
-    begin
-      Inc(AlphaShift);
-      Mask := Mask shr 1;
-    end;
-    while Mask and 1 <> 0 do
-    begin
-      Inc(AlphaBits);
-      Mask := Mask shr 1;
-    end;
-    AlphaLevels := 1 shl AlphaBits;
-  end;
-  TotalChannelBits := RedBits + GreenBits + BlueBits + AlphaBits;
-end;
-
-function TPixelFormatGR.PackRgbBytes(Red, Green, Blue: Byte): Cardinal;
+class function TRgb565.PackRgbBytes(Red, Green, Blue: Byte): Cardinal;
 begin
   Result := PackNormalizedRgb(Red / 255, Green / 255, Blue / 255);
 end;
 
-function TPixelFormatGR.PackRgb(Red, Green, Blue: Integer): Cardinal;
+class function TRgb565.PackRgb(Red, Green, Blue: Integer): Cardinal;
 begin
   Result := PackNormalizedRgb(Red / 255, Green / 255, Blue / 255);
 end;
 
-function TPixelFormatGR.PackNormalizedRgb(Red, Green, Blue: Double): Cardinal;
+class function TRgb565.PackNormalizedRgb(Red, Green, Blue: Double): Cardinal;
 begin
-  Result :=
-      (Cardinal(Trunc(Red * (RedLevels - 1))) shl RedShift)
-          or (Cardinal(Trunc(Green * (GreenLevels - 1))) shl GreenShift)
-          or (Cardinal(Trunc(Blue * (BlueLevels - 1))) shl BlueShift);
+  Result := (Cardinal(Trunc(Red * 31)) shl 11) or (Cardinal(Trunc(Green * 63)) shl 5) or Cardinal(Trunc(Blue * 31));
 end;
 
-function TPixelFormatGR.InterpolateRgb(First, Second: Cardinal; Amount: Single): Cardinal;
+class function TRgb565.InterpolateRgb(First, Second: Cardinal; Amount: Single): Cardinal;
 var
   R1, G1, B1, R2, G2, B2: Integer;
 begin
-  R1 := (First shr RedShift) mod RedLevels;
-  G1 := (First shr GreenShift) mod GreenLevels;
-  B1 := (First shr BlueShift) mod BlueLevels;
-  R2 := (Second shr RedShift) mod RedLevels;
-  G2 := (Second shr GreenShift) mod GreenLevels;
-  B2 := (Second shr BlueShift) mod BlueLevels;
+  R1 := (First shr 11) and 31;
+  G1 := (First shr 5) and 63;
+  B1 := First and 31;
+  R2 := (Second shr 11) and 31;
+  G2 := (Second shr 5) and 63;
+  B2 := Second and 31;
   Result :=
-      (Cardinal(Trunc(R1 + (R2 - R1) * Amount)) shl RedShift)
-          or (Cardinal(Trunc(G1 + (G2 - G1) * Amount)) shl GreenShift)
-          or (Cardinal(Trunc(B1 + (B2 - B1) * Amount)) shl BlueShift);
+      (Cardinal(Trunc(R1 + (R2 - R1) * Amount)) shl 11)
+          or (Cardinal(Trunc(G1 + (G2 - G1) * Amount)) shl 5)
+          or Cardinal(Trunc(B1 + (B2 - B1) * Amount));
 end;
 
-function TPixelFormatGR.UnpackRed(Color: Cardinal): Byte;
+// Film files store these shifted bytes, including adjacent bits in red and green.
+class function TRgb565.UnpackRed(Color: Cardinal): Byte;
 begin
-  if TotalChannelBits = 16 then
-    Result := Color shr 8
-  else
-    Result := Color shr 7;
+  Result := Byte(Color shr 8);
 end;
 
-function TPixelFormatGR.UnpackGreen(Color: Cardinal): Byte;
+class function TRgb565.UnpackGreen(Color: Cardinal): Byte;
 begin
-  if TotalChannelBits = 16 then
-    Result := Color shr 3
-  else
-    Result := Color shr 2;
+  Result := Byte(Color shr 3);
 end;
 
-function TPixelFormatGR.UnpackBlue(Color: Cardinal): Byte;
+class function TRgb565.UnpackBlue(Color: Cardinal): Byte;
 begin
-  Result := Byte(Color) shl 3;
+  Result := Byte(Color shl 3);
 end;
 
 constructor TGraphBufGR.Create(AUseTexture: Boolean);
@@ -369,7 +261,7 @@ end;
 
 procedure TGraphBufGR.AllocateNative(Width, Height: Integer);
 begin
-  AllocateNativePitch(Width, Height, (CurrentPixelFormat.BytesPerPixel * Width + 3) and not 3);
+  AllocateNativePitch(Width, Height, (SizeOf(Word) * Width + 3) and not 3);
 end;
 
 procedure TGraphBufGR.AllocateNativePitch(Width, Height, PitchBytes: Integer);
@@ -523,7 +415,7 @@ end;
 
 procedure TGraphBufGR.LoadImage(Buffer: TBufEC);
 begin
-  LoadImagePixels(Buffer, CurrentPixelFormat.BytesPerPixel);
+  LoadImagePixels(Buffer, SizeOf(Word));
 end;
 
 procedure TGraphBufGR.LoadImageRgba(Buffer: TBufEC);
@@ -1458,47 +1350,24 @@ end;
 
 procedure TGraphBufGR.AdjustBrightness(Percent: Integer);
 var
-  X, Y, C, B, G, R: Integer;
-  Pixel: PByte;
-  Table: array[0..255] of SmallInt;
+  X, Y, C: Integer;
+  Pixel: PColorBGRA;
+  Table: array[0..255] of Byte;
 begin
+  if BitsPerPixel <> 32 then
+    Exit;
   for C := Low(Table) to High(Table) do
+    Table[C] := Max(0, Min(255, (Percent + 100) * C div 100));
+  LockTexture(False);
+  for Y := 0 to Height - 1 do
   begin
-    Table[C] := (Percent + 100) * C div 100;
-    Table[C] := Max(0, Min(255, Table[C]));
-  end;
-  if BitsPerPixel = 16 then
-  begin
-    for Y := 0 to Height - 1 do
+    Pixel := PColorBGRA(PAnsiChar(Pixels) + PitchBytes * Y);
+    for X := 0 to Width - 1 do
     begin
-      Pixel := Pointer(PAnsiChar(GetPixels) + PitchBytes * Y);
-      for X := 0 to Width - 1 do
-      begin
-        C := PWord(Pixel)^;
-        B := (C and 31) shl 3;
-        G := (C shr 3) and $FC;
-        R := (C shr 8) and $F8;
-        B := Table[B];
-        G := Table[G];
-        R := Table[R];
-        C := (B shr 3) or ((G shr 2) shl 5) or ((R shr 3) shl 11);
-        PWord(Pixel)^ := C;
-        Inc(Pixel, SizeOf(Word));
-      end;
-    end;
-  end
-  else if BitsPerPixel = 32 then
-  begin
-    for Y := 0 to Height - 1 do
-    begin
-      Pixel := Pointer(PAnsiChar(GetPixels) + PitchBytes * Y);
-      for X := 0 to Width - 1 do
-      begin
-        PColorBGRA(Pixel).B := Table[PColorBGRA(Pixel).B];
-        PByte(@PColorBGRA(Pixel).G)^ := Table[PByte(@PColorBGRA(Pixel).G)^];
-        PByte(@PColorBGRA(Pixel).R)^ := Table[PByte(@PColorBGRA(Pixel).R)^];
-        Inc(Pixel, SizeOf(TColorRGBA));
-      end;
+      Pixel.B := Table[Pixel.B];
+      Pixel.G := Table[Pixel.G];
+      Pixel.R := Table[Pixel.R];
+      Inc(Pixel);
     end;
   end;
 end;
@@ -1506,48 +1375,22 @@ end;
 procedure TGraphBufGR.ConvertToGrayscale;
 var
   X, Y: Integer;
-  Pixel: PByte;
-  C, R, G, B, RWeight, GWeight, BWeight: Cardinal;
+  Pixel: PColorBGRA;
+  Gray: Byte;
 begin
-  if BitsPerPixel = 16 then
+  if BitsPerPixel <> 32 then
+    Exit;
+  LockTexture(False);
+  for Y := 0 to Height - 1 do
   begin
-    RWeight := 19595;
-    GWeight := 38469;
-    BWeight := 7471;
-    for Y := 0 to Height - 1 do
+    Pixel := PColorBGRA(PAnsiChar(Pixels) + PitchBytes * Y);
+    for X := 0 to Width - 1 do
     begin
-      Pixel := Pointer(PAnsiChar(GetPixels) + PitchBytes * Y);
-      for X := 0 to Width - 1 do
-      begin
-        C := PWord(Pixel)^;
-        R := (C shr 11) and 31;
-        G := ((C shr 5) and 63) shr 1;
-        B := C and 31;
-        R := (R * RWeight + G * GWeight + B * BWeight) shr 16;
-        G := R * 2;
-        B := R;
-        C := (R shl 11) or (G shl 5) or B;
-        PWord(Pixel)^ := C;
-        Inc(Pixel, SizeOf(Word));
-      end;
-    end;
-  end
-  else if BitsPerPixel = 32 then
-  begin
-    for Y := 0 to Height - 1 do
-    begin
-      Pixel := Pointer(PAnsiChar(GetPixels) + PitchBytes * Y);
-      for X := 0 to Width - 1 do
-      begin
-        B := PColorBGRA(Pixel).B;
-        G := PByte(@PColorBGRA(Pixel).G)^;
-        R := PByte(@PColorBGRA(Pixel).R)^;
-        C := Trunc(R * 0.299 + G * 0.587 + B * 0.114);
-        PColorBGRA(Pixel).B := C;
-        PByte(@PColorBGRA(Pixel).G)^ := C;
-        PByte(@PColorBGRA(Pixel).R)^ := C;
-        Inc(Pixel, SizeOf(TColorRGBA));
-      end;
+      Gray := Trunc(Pixel.R * 0.299 + Pixel.G * 0.587 + Pixel.B * 0.114);
+      Pixel.B := Gray;
+      Pixel.G := Gray;
+      Pixel.R := Gray;
+      Inc(Pixel);
     end;
   end;
 end;

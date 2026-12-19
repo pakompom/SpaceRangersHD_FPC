@@ -85,7 +85,7 @@ begin
   StartPlaybackEvent := CreateGameEvent(False, False);
   DecodeLock := TCriticalSection.Create;
   Decoder := TOggWorker.Create(@DecodeLock);
-  Buffer := SoundManager.AddBuffer;
+  Buffer := SoundManager.AddBuffer(sbStream);
 end;
 
 destructor TMusicUnit.Destroy;

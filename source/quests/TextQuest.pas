@@ -33,13 +33,7 @@ type
     Locations: TList;
     Paths: TList;
     FormatVersion: Integer;
-    MajorVersion: Integer;
-    MinorVersion: Integer;
     ChangeLogText: TTextField;
-    EditorScreenWidth: Integer;
-    EditorScreenHeight: Integer;
-    EditorGridWidth: Integer;
-    EditorGridHeight: Integer;
     Difficulty: Integer;
     CompleteOnFinish: Boolean;
     IssuerRaces: TQuestRaceSet;
@@ -47,7 +41,6 @@ type
     PlayerCareers: TQuestPlayerCareerSet;
     PlayerRaces: TQuestRaceSet;
     SuccessRelationDelta: Integer;
-    DefaultTraversalLimit: Integer;
     QuestDescriptionText: TTextField;
     QuestSuccessGovMessageText: TTextField;
     ToStarText: TTextField;
@@ -107,8 +100,6 @@ begin
   OutcomeEvent := TEvent.Create;
   Outcome := qoNone;
   DisplayedEvent := nil;
-  MajorVersion := 1;
-  MinorVersion := 0;
   ChangeLogText := TTextField.Create;
   QuestSuccessGovMessageText := TTextField.Create;
   QuestDescriptionText := TTextField.Create;
@@ -198,21 +189,14 @@ var
   i: Integer;
 begin
   FormatVersion := 1111111127;
-  MajorVersion := 1;
-  MinorVersion := 0;
   ChangeLogText.ClearText;
   CompleteOnFinish := True;
   IssuerRaces := [qrMaloc..qrGaal];
   TargetRaces := [qrUninhabited];
   PlayerRaces := [qrMaloc..qrGaal];
   PlayerCareers := [qpcTrader..qpcWarrior];
-  EditorScreenWidth := 0;
-  EditorScreenHeight := 0;
-  DefaultTraversalLimit := 0;
   Difficulty := 50;
   SuccessRelationDelta := 0;
-  EditorGridWidth := 10;
-  EditorGridHeight := 8;
   QuestSuccessGovMessageText.Text := MessageText.QuestMessages.GetText('GameContent.QuestSuccessGovMessage');
   QuestDescriptionText.Text := MessageText.QuestMessages.GetText('GameContent.QuestDecription');
   ToStarText.Text := MessageText.QuestMessages.GetText('GameContent.RToStar');
@@ -275,16 +259,12 @@ begin
   FormatVersion := Reader.GetInt32;
   if FormatVersion >= 1111111127 then
   begin
-    MajorVersion := Reader.GetInt32;
-    MinorVersion := Reader.GetInt32;
+    Reader.GetInt32; // Editor major version
+    Reader.GetInt32; // Editor minor version
     ChangeLogText.LoadTextLinesFromReader(Reader);
   end
   else
-  begin
-    MajorVersion := 1;
-    MinorVersion := 0;
     ChangeLogText.ClearText;
-  end;
   i := 0;
   if FormatVersion <= 1111111111 then
   begin
@@ -352,14 +332,13 @@ begin
       PlayerRaces := [];
     end;
   SuccessRelationDelta := Reader.GetInt32;
-  EditorScreenWidth := Reader.GetInt32;
-  EditorScreenHeight := Reader.GetInt32;
-  EditorGridWidth := Reader.GetInt32;
-  EditorGridHeight := Reader.GetInt32;
+  // Editor screen and grid dimensions.
+  for i := 1 to 4 do
+    Reader.GetInt32;
   if FormatVersion < 1111111125 then
     Reader.GetInt32;
   if FormatVersion >= 1111111120 then
-    DefaultTraversalLimit := Reader.GetInt32;
+    Reader.GetInt32; // Default traversal limit
   if FormatVersion >= 1111111121 then
     Difficulty := Reader.GetInt32;
   if FormatVersion >= 1111111125 then

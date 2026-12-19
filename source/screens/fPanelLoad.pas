@@ -26,12 +26,6 @@ type
     AnimationText: TObjectGI;
     ProgressLabel: TLabelGI;
     ProgressBar: TObjectGI;
-    BackgroundRestTop: Integer;
-    ShipPanelRestTop: Integer;
-    AnimationRestTop: Integer;
-    AnimationTextRestTop: Integer;
-    ProgressLabelRestTop: Integer;
-    ProgressBarRestTop: Integer;
     ShutterTimer: PCallbackTimerGI;
     ShutterOpenFraction: Single;
     RightShutter: TPanelGI;
@@ -129,12 +123,6 @@ begin
   AnimationText := Self.Screen.GetByName('LoadAnimText');
   ProgressLabel := Self.Screen.GetByName('PLProgress') as TLabelGI;
   ProgressBar := Self.Screen.GetByName('PLBar');
-  BackgroundRestTop := BackgroundImage.LocalPosition.Y;
-  ShipPanelRestTop := ShipPanelImage.LocalPosition.Y;
-  AnimationRestTop := LoadAnimation.LocalPosition.Y;
-  AnimationTextRestTop := AnimationText.LocalPosition.Y;
-  ProgressLabelRestTop := ProgressLabel.LocalPosition.Y;
-  ProgressBarRestTop := ProgressBar.LocalPosition.Y;
   RightShutter := Self.Screen.FindControlByPath('PLRight') as TPanelGI;
   LeftShutter := Self.Screen.FindControlByPath('PLLeft') as TPanelGI;
   TopShutter := Self.Screen.FindControlByPath('PLTop') as TPanelGI;

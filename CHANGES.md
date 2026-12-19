@@ -136,6 +136,8 @@ original behavior that the port preserves for compatibility.
   blending and saturated alpha addition. Empty pixel loops no longer wrap into buffer
   overruns; the original line-drawing register corruption is not reproduced. Saved-pixel
   restoration is also Pascal.
+  UI and film colors use fixed RGB565 conversions with the original rounding
+  and film byte layout. Background shading and grayscale use the 32-bit capture.
 - **Presentation coordinates.** `GameWindow.TGamePresentation` shares the viewport
   between drawing and input, including high-DPI output and alternate viewports. Windowed
   mode remains available at desktop-sized or larger resolutions, and `OpenGameWindow`
@@ -195,8 +197,9 @@ original behavior that the port preserves for compatibility.
 - **Audio and resources.** `platform/GameAudio.pas` opens an SDL stereo float32
   stream at 44.1 kHz and validates each source format before allocating its buffer.
   It reports mixer failures on the main thread and joins the mixer before closing
-  its device. `source/audio/GR_Music.pas`
-  retains playback events across tracks and signals completion on decoder failure.
+  its device. Only the two streaming music buffers allocate playback events.
+  `source/audio/GR_Music.pas` retains them across tracks and signals completion
+  on decoder failure.
   Ether, music and file locks are released on exceptions; failed GAI loaders are joined
   before freeing images.
 - **Script shutdown.** `StopScriptRequestThread` in `source/script/aScript.pas` cancels
@@ -281,7 +284,12 @@ The HUD and radar scale independently of the camera zoom.
   retaining pause/exit/victory shortcuts; hovered space is cleared before destruction.
   See `source/arcade/ab_MainForm.pas` and `source/arcade/ab_Space.pas`.
   Missile-owner/tranclucator and point-defense comparisons in `source/game/aGalaxy.pas`
-  preserve full pointers.
+  preserve full pointers. Quest expressions release intermediate values after
+  evaluation and keep the original right-to-left operand order. Settings reloads
+  release the editable save and new-game configuration trees.
+- **Local achievements.** All 82 definitions retain their progress and unlock
+  rules. Notifications keep text and icons together, detach even if drawing fails
+  and release their controls before the screens that own their message loops.
 
 ## Removed and restricted legacy code
 
@@ -297,6 +305,11 @@ The HUD and radar scale independently of the camera zoom.
   `TGalaxy.ComputeIntegrityChecksum` in `source/game/aGalaxy.pas` still returns zero.
   Active protected state, resource CRC checks/snapshot refresh, the daily shared RNG
   draw, save layouts, local scores and score-file export remain.
+- New campaigns write zero in the legacy machine identifier field. Loading a
+  save that contains a value preserves it. New Android profiles omit
+  `SkipGiper`, `SimpleCalc` and `Debug`. The engine ignores these preferences.
+  Scripts can still read their configured values through `GetGameOptions`,
+  which returns an empty string for missing keys.
 - External script DLLs are not loaded: FPC objects do not share the original game's
   layout and VMT ABI, including on Win32. See `platform/GameScriptLibrary.pas`.
   The unused Steam wrapper and callback worker were removed; achievements remain

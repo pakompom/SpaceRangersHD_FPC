@@ -11,7 +11,11 @@ uses
 
 type
 
-  TfPopUpController = class;
+  TPopupNotification = record
+    Text, ImagePath: WideString;
+  end;
+
+  TPopupNotifications = array of TPopupNotification;
 
   TfPopUpController = class(TObjectGI)
     LastTick: Cardinal;
@@ -19,13 +23,13 @@ type
     MovingUp: Boolean;
     MotionRemainder: Single;
     QueueLock: TCriticalSection;
-    TextQueue: TList;
-    ImageQueue: TList;
+    Pending: TPopupNotifications;
     constructor Create;
     destructor Destroy; override;
-    function CreatePopup(Text: WideString; ImagePath: WideString): TObjectGI;
-    procedure AdvancePopups(Tick: Cardinal);
-    procedure QueueNotification(Text: WideString; ImagePath: WideString);
+    function CreatePopup(const Text, ImagePath: WideString): TObjectGI;
+    procedure AdvancePopups(Tick: Cardinal; ActiveLoop: TMessageLoopGI);
+    procedure MovePopups(Tick: Cardinal);
+    procedure QueueNotification(const Text, ImagePath: WideString);
   end;
 
 var
@@ -48,31 +52,15 @@ constructor TfPopUpController.Create;
 begin
   inherited Create(nil);
   QueueLock := TCriticalSection.Create;
-  TextQueue := TList.Create;
-  ImageQueue := TList.Create;
 end;
 
 destructor TfPopUpController.Destroy;
 begin
-  QueueLock.Enter;
-  while TextQueue.Count > 0 do
-  begin
-    Dispose(TextQueue[0]);
-    TextQueue.Delete(0);
-  end;
-  while ImageQueue.Count > 0 do
-  begin
-    Dispose(ImageQueue[0]);
-    ImageQueue.Delete(0);
-  end;
-  TextQueue.Free;
-  ImageQueue.Free;
-  FreeOwnedChildren;
-  QueueLock.Leave;
   QueueLock.Free;
+  inherited Destroy;
 end;
 
-function TfPopUpController.CreatePopup(Text, ImagePath: WideString): TObjectGI;
+function TfPopUpController.CreatePopup(const Text, ImagePath: WideString): TObjectGI;
 var
   LabelControl: TLabelGI;
   Icon, Background: TImageGI;
@@ -103,43 +91,58 @@ begin
   Result := Panel;
 end;
 
-procedure TfPopUpController.AdvancePopups(Tick: Cardinal);
+procedure TfPopUpController.AdvancePopups(Tick: Cardinal; ActiveLoop: TMessageLoopGI);
 var
   Popup, Previous: TObjectGI;
-  Movement, BottomOffset: Integer;
-  Text, ImagePath: WideString;
+  Batch: TPopupNotifications;
+  I: Integer;
 begin
-  if TextQueue.Count > 0 then
-  begin
+  // Child controls can outlive a modal, so create them on a registered screen.
+  MessageLoop := RegisteredScreens[CurrentScreenId] as TMessageLoopGI;
+  if MessageLoop = nil then
+    Exit;
+  try
     QueueLock.Enter;
-    SetActive(True);
-    SetPosition(Classes.Point(0, 0));
-    SetDepth(-1000);
-    SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
-    SetPositionModeW(True);
-    MessageLoop := RegisteredScreens[CurrentScreenId] as TMessageLoopGI;
-    while TextQueue.Count > 0 do
-    begin
-      Text := PWideString(TextQueue[0])^;
-      Dispose(TextQueue[0]);
-      TextQueue.Delete(0);
-      ImagePath := PWideString(ImageQueue[0])^;
-      Dispose(ImageQueue[0]);
-      ImageQueue.Delete(0);
-      Previous := LastChild;
-      Popup := CreatePopup(Text, ImagePath);
-      if Previous = nil then
-      begin
-        Popup.SetPosition(Classes.Point(GameScreenWidth - Popup.ClientSize.X - 10, GameScreenHeight + 10));
-        MotionRemainder := 0;
-      end
-      else
-        Popup.SetPosition(Classes.Point(GameScreenWidth - Popup.ClientSize.X - 10, Previous.LocalPosition.Y + Previous.ClientSize.Y + 10));
-      MovingUp := True;
-      PauseRemaining := 0;
+    try
+      Batch := Pending;
+      Pending := nil;
+    finally
+      QueueLock.Leave;
     end;
-    QueueLock.Leave;
+    if Length(Batch) > 0 then
+    begin
+      SetActive(True);
+      SetPosition(Classes.Point(0, 0));
+      SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
+      SetPositionModeW(True);
+      for I := 0 to High(Batch) do
+      begin
+        Previous := LastChild;
+        Popup := CreatePopup(Batch[I].Text, Batch[I].ImagePath);
+        if Previous = nil then
+        begin
+          Popup.SetPosition(Classes.Point(GameScreenWidth - Popup.ClientSize.X - 10, GameScreenHeight + 10));
+          MotionRemainder := 0;
+        end
+        else
+          Popup.SetPosition(Classes.Point(GameScreenWidth - Popup.ClientSize.X - 10, Previous.LocalPosition.Y + Previous.ClientSize.Y + 10));
+        MovingUp := True;
+        PauseRemaining := 0;
+      end;
+    end;
+    // Movement invalidates the visible frame, including a temporary modal.
+    MessageLoop := ActiveLoop;
+    MovePopups(Tick);
+  finally
+    MessageLoop := nil;
   end;
+end;
+
+procedure TfPopUpController.MovePopups(Tick: Cardinal);
+var
+  Popup: TObjectGI;
+  Movement, BottomOffset: Integer;
+begin
   if FirstChild = nil then
     LastTick := Tick
   else
@@ -192,18 +195,19 @@ begin
   end;
 end;
 
-procedure TfPopUpController.QueueNotification(Text, ImagePath: WideString);
+procedure TfPopUpController.QueueNotification(const Text, ImagePath: WideString);
 var
-  Cell: PWideString;
+  Index: Integer;
 begin
   QueueLock.Enter;
-  New(Cell);
-  Cell^ := Text;
-  TextQueue.Add(Cell);
-  New(Cell);
-  Cell^ := ImagePath;
-  ImageQueue.Add(Cell);
-  QueueLock.Leave;
+  try
+    Index := Length(Pending);
+    SetLength(Pending, Index + 1);
+    Pending[Index].Text := Text;
+    Pending[Index].ImagePath := ImagePath;
+  finally
+    QueueLock.Leave;
+  end;
 end;
 
 end.

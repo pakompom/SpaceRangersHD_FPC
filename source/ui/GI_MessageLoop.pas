@@ -307,6 +307,7 @@ type
     procedure AddMouseViewUpdateControl(Control: TObjectGI);
     procedure RemoveMouseViewUpdateControl(Control: TObjectGI);
     procedure InvalidateMouseViewControls;
+    procedure DrawWithPopups(Draw: TThreadMethod);
     procedure DrawQueuedUpdateRects;
     procedure DrawQueuedControlRects;
     procedure FinishQueuedDraw;
@@ -1751,6 +1752,22 @@ begin
   end;
 end;
 
+procedure TMessageLoopGI.DrawWithPopups(Draw: TThreadMethod);
+begin
+  if PopupController = nil then
+  begin
+    Draw;
+    Exit;
+  end;
+  RootUiObject.AttachOwnedChild(PopupController);
+  try
+    Draw;
+  finally
+    RootUiObject.UnlinkOwnedChild(PopupController);
+    PopupController.MessageLoop := nil;
+  end;
+end;
+
 procedure TMessageLoopGI.DrawQueuedUpdateRects;
 var
   RectNode: TRectGR;
@@ -1863,14 +1880,8 @@ begin
           begin
             if OffscreenTexture <> nil then
               DrawOffscreenTexture
-            else if PopupController = nil then
-              DrawQueuedUpdateRects
             else
-            begin
-              RootUiObject.AttachOwnedChild(PopupController);
-              DrawQueuedUpdateRects;
-              RootUiObject.UnlinkOwnedChild(PopupController);
-            end;
+              DrawWithPopups(DrawQueuedUpdateRects);
             FinishQueuedDraw;
             Stage := 17;
             if PresentNow then
@@ -1888,7 +1899,7 @@ begin
           Stage := 21;
           ProcessCallbackTimers;
           if PopupController <> nil then
-            PopupController.AdvancePopups(TimerTick);
+            PopupController.AdvancePopups(TimerTick, Self);
           Stage := 22;
           for Index := 0 to SoundGroupList.Count - 1 do
             if (TFormSoundGroup(SoundGroupList[Index]).Section = 0) or (TFormSoundGroup(SoundGroupList[Index]).Section = SoundSection) then
@@ -1985,20 +1996,8 @@ begin
         begin
           Stage := 14;
           FrameTime := GameTickCount;
-          if PopupController = nil then
-          begin
-            Stage := 15;
-            DrawLoopFrame;
-          end
-          else
-          begin
-            Stage := 16;
-            RootUiObject.AttachOwnedChild(PopupController);
-            Stage := 17;
-            DrawLoopFrame;
-            Stage := 18;
-            RootUiObject.UnlinkOwnedChild(PopupController);
-          end;
+          Stage := 17;
+          DrawWithPopups(DrawLoopFrame);
           Stage := 19;
           if not (VSyncEnabled or GameWindowUsesCanvas) then
             SysUtils.Sleep(1);
@@ -2024,7 +2023,7 @@ begin
             Stage := 23;
             AdvanceTimerTick;
             if PopupController <> nil then
-              PopupController.AdvancePopups(TimerTick);
+              PopupController.AdvancePopups(TimerTick, Self);
           end;
           Stage := 24;
           for Index := 0 to SoundGroupList.Count - 1 do

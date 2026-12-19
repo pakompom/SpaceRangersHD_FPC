@@ -19,7 +19,7 @@ function UnlockLocalAchievement(Block: TBlockParEC): Boolean;
 
 function IncreaseLocalAchievementProgress(Block: TBlockParEC; Amount: Integer): Boolean;
 
-procedure GetLocalAchievementData(Key: WideString; Data: PAchievementData);
+function GetAchievementData(const Key: WideString): TAchievementData;
 
 implementation
 
@@ -206,23 +206,18 @@ begin
   SaveLocalAchievements;
 end;
 
-procedure GetLocalAchievementData(Key: WideString; Data: PAchievementData);
+function GetAchievementData(const Key: WideString): TAchievementData;
 var
   Block: TBlockParEC;
 begin
-  Block := AchievementDefinitions.FindBlock(Key);
-  if Block <> nil then
-  begin
-    Data.Achieved := ParseEnabledNameGI(Block.GetParam('Achieved'));
-    Data.Name^ := LocalizedColorText('Achievements.' + Key + '.Name');
-    Data.Description^ := LocalizedColorText('Achievements.' + Key + '.Description');
-    Data.Reserved0C := 0;
-    Data.MaxValue := StrToInt(AnsiString(Block.GetParam('MaxValue')));
-    Data.HasProgress := Data.MaxValue > 0;
-    Data.Value := StrToInt(AnsiString(Block.GetParam('Value')));
-    Data.IconPath^ := 'null';
-    Data.Date := StrToInt64(AnsiString(Block.GetParam('Date')));
-  end;
+  Block := AchievementDefinitions.GetBlock(Key);
+  Result.Achieved := ParseEnabledNameGI(Block.GetParam('Achieved'));
+  Result.Name := LocalizedColorText('Achievements.' + Key + '.Name');
+  Result.Description := LocalizedColorText('Achievements.' + Key + '.Description');
+  Result.MaxValue := StrToInt(AnsiString(Block.GetParam('MaxValue')));
+  Result.HasProgress := Result.MaxValue > 0;
+  Result.Value := StrToInt(AnsiString(Block.GetParam('Value')));
+  Result.Date := StrToInt64(AnsiString(Block.GetParam('Date')));
 end;
 
 end.

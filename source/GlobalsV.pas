@@ -85,8 +85,6 @@ var
 
   DumpLoadedConfig: Boolean = False;
 
-  HalfGovAnim: Boolean = False;
-
   QuestStyleIndex: Integer = 0;
 
   QuestPageAnimationEnabled: Boolean = True;
@@ -97,15 +95,9 @@ var
 
   RightClickOnShip: Integer = 0;
 
-  EstOptionEnabled: Boolean = False;
-
-  SendRecordOff: Boolean = False;
-
   ChangeAutoPilot: Integer = 4;
 
   DisableAutoPilot: Boolean = False;
-
-  SkipGiper: Boolean = False;
 
   Wind: Integer = 2;
 
@@ -153,13 +145,9 @@ var
 
   PendingLoadFileName: AnsiString;
 
-  LoadedFilmCount: Integer;
-
   GameEndReason: Integer;
 
   ShipTail: Integer = 0;
-
-  ThreeDimensionalModeEnabled: Boolean = False;
 
   AnimCaptain: Boolean = False;
 
@@ -170,8 +158,6 @@ var
   BGImage: Boolean = False;
 
   AnimShipFull: Boolean = False;
-
-  AnimCity: Boolean = False;
 
   AnimMenuShip: Boolean = True;
 
@@ -225,8 +211,6 @@ var
 
   RobotMusicVolume: Single = 0.75;
 
-  MaxFilmStepSkip: Integer = 3;
-
   FilmHistoryLimit: Integer = 1;
 
   BeginCalcNextTurn: Single = 1.0;
@@ -269,25 +253,11 @@ var
 
   PlanetDepth: Single = 0;
 
-  ShipPathDepth: Single = 15.0;
-
   ShipPathEndDepth: Single = 14.0;
 
   UnitPathDepth: Single = 13.0;
 
   UnitPathEndDepth: Single = 12.0;
-
-  ActionButtonDepth: Single = 9.0;
-
-  GalaxyStarDepth: Single = 20.0;
-
-  GalaxyStarNameDepth: Single = 19.0;
-
-  GalaxyWarDepth: Single = 18.0;
-
-  ConstellationLineDepth: Single = 21.0;
-
-  ConstellationColorDepth: Single = 22.0;
 
   MemorySnapshotActive: Boolean = False;
 
@@ -307,8 +277,6 @@ var
 
   QuestReturnScreenId: TGameScreenId = screenNone;
 
-  Screen13ReturnScreenId: TGameScreenId = screenNone;
-
   GalaxyReturnScreenId: TGameScreenId = screenNone;
 
   SaveManagerReturnScreenId: TGameScreenId = screenNone;
@@ -324,8 +292,6 @@ var
   LoadingFilmCount: Integer = -1;
 
   BackgroundShade: Boolean = False;
-
-  BackgroundBlur: Boolean = False;
 
   BackgroundGrayscale: Boolean = False;
 
@@ -416,11 +382,6 @@ begin
     Exit;
   end;
   if (ScreenId = screenScanner) and IsSpaceBackdropScreen(ScannerReturnScreenId) then
-  begin
-    Result := True;
-    Exit;
-  end;
-  if (ScreenId = TGameScreenId(13)) and IsSpaceBackdropScreen(Screen13ReturnScreenId) then
   begin
     Result := True;
     Exit;

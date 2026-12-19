@@ -110,7 +110,6 @@ uses
   GR_Main,
   GI_MessageLoop,
   SE_SoundRnd,
-  WStringUtils,
   LocalAchievements,
   GI_MessageBox,
   SE_Gate,

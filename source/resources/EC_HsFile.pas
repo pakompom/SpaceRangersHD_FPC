@@ -35,8 +35,6 @@ type
     EntryRecordSize: Cardinal;
     Parent: THsFolderEC;
     EntryBuffer: PPackEntryEC;
-    ChangedFlag: Boolean;
-    InitializedEmptyFlag: Boolean;
     constructor Create(FolderName: AnsiString);
     constructor CreateChild(FolderName: AnsiString; Parent: THsFolderEC);
     destructor Destroy; override;
@@ -627,8 +625,6 @@ begin
   Parent := nil;
   OriginalName := FolderName;
   UpperName := SysUtils.UpperCase(FolderName);
-  ChangedFlag := False;
-  InitializedEmptyFlag := False;
 end;
 
 constructor THsFolderEC.CreateChild(FolderName: AnsiString; Parent: THsFolderEC);
@@ -640,8 +636,6 @@ begin
   Self.Parent := Parent;
   OriginalName := FolderName;
   UpperName := SysUtils.UpperCase(FolderName);
-  ChangedFlag := False;
-  InitializedEmptyFlag := False;
 end;
 
 destructor THsFolderEC.Destroy;
@@ -682,7 +676,6 @@ begin
   EntryRecordSize := DiskPackEntrySize;
   HeaderSize := EntryRecordSize * EntryCount + 12;
   EntryBuffer := nil;
-  InitializedEmptyFlag := True;
   UpdateParentEntry;
 end;
 
@@ -698,8 +691,6 @@ begin
   Result := False;
   if EntryBuffer <> nil then
     Exit;
-  InitializedEmptyFlag := False;
-  ChangedFlag := False;
   FileSeek(FileHandle, Int64(SubtreeOffset), fsFromBeginning);
   Success := ReadPackageFile(FileHandle, HeaderSize, 12, BytesRead);
   if not Success then
@@ -768,7 +759,6 @@ begin
     EntryBuffer := nil;
     EntryCount := 0;
     HeaderSize := EntryCount * EntryRecordSize + 12;
-    ChangedFlag := True;
     UpdateParentEntry;
   end;
 end;
@@ -813,7 +803,6 @@ begin
       raise Exception.Create('Конфликт имен файл/директория: ' + UpperName);
     Entry.StoredSize := HeaderSize;
     Entry.TargetOffset := 0;
-    Parent.ChangedFlag := True;
   end;
 end;
 

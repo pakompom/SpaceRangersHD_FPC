@@ -1054,7 +1054,6 @@ begin
     Stage := 16;
     if GetPlayer <> nil then
       GetPlayer.ScriptItemsAct(satOnLeavingForm, nil, nil, 0);
-    CacheLoadLoggingEnabled := False;
     Galaxy.ClearIntegrityStatus;
     Stage := 17;
     if AuxRenderBuffer <> nil then
@@ -5553,8 +5552,7 @@ end;
 
 procedure TfStarMap.CenterShipMouseEnter(Sender: TObjectGI);
 begin
-  // The native guard tests job 5 as well as the declared preparation job 3.
-  if IsTurnCalculationRunning and ((TurnCalculationThread.Job = tcjPreparePlayerStar) or (Integer(TurnCalculationThread.Job) = 5)) then
+  if IsTurnCalculationRunning and (TurnCalculationThread.Job = tcjPreparePlayerStar) then
     Exit;
   if GetPlayer <> nil then
     ShowObjectInfo(GetPlayer);
@@ -7199,7 +7197,7 @@ end;
 
 procedure TfStarMap.CenterFilmShipMouseEnter(Sender: TObjectGI);
 begin
-  if IsTurnCalculationRunning and ((TurnCalculationThread.Job = tcjPreparePlayerStar) or (Integer(TurnCalculationThread.Job) = 5)) then
+  if IsTurnCalculationRunning and (TurnCalculationThread.Job = tcjPreparePlayerStar) then
     Exit;
   if GetPlayer <> nil then
     ShowFilmObjectInfo(GetPlayer.Graphic, GetPlayer.Id);

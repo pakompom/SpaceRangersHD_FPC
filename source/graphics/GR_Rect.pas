@@ -32,7 +32,7 @@ type
     procedure RemoveRectNode(RectNode: TRectGR);
     procedure AddRect(Rect: TRect);
     procedure InsertRectFragment(Left: Integer; Top: Integer; Right: Integer; Bottom: Integer);
-    procedure AddScreenClippedRect(Rect: TRect; UnusedPoint1: TPoint; UnusedPoint2: TPoint);
+    procedure AddScreenClippedRect(Rect: TRect);
   end;
 
 implementation
@@ -241,7 +241,7 @@ begin
   end;
 end;
 
-procedure TArrayRectGR.AddScreenClippedRect(Rect: TRect; UnusedPoint1, UnusedPoint2: TPoint);
+procedure TArrayRectGR.AddScreenClippedRect(Rect: TRect);
 var
   Clipped: TRect;
 begin

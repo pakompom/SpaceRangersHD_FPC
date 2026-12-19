@@ -30,7 +30,7 @@ type
     ModeButtonState: Integer;
     ModeLeftPosition: TPoint;
     ModeRightPosition: TPoint;
-    GroupButtonTops: array[0..3] of Integer;
+    GroupButtonTops: array[0..2] of Integer;
     ModeLeaveTimer: PCallbackTimerGI;
     RobotAvailability: Integer;
     RobotSampleLevels: array of Integer;
@@ -48,7 +48,7 @@ type
     procedure ShowControlHelp(Sender: TObjectGI; Show: Boolean);
     procedure GroupClicked(Sender: TObjectGI);
     procedure RefreshVisibleGroup;
-    function AddOptionLabel(OptionName: WideString; Caption: WideString; UnusedFlag: Boolean): TLabelGI;
+    function AddOptionLabel(OptionName: WideString; Caption: WideString): TLabelGI;
     procedure AddOptionChoice(Value: Integer; Caption: WideString; Selected: Boolean; Disabled: Boolean);
     procedure AddMobileOptionChoice(Value: Integer; const Caption: WideString; Selected, Disabled: Boolean);
     procedure OptionChoiceMouseDown(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
@@ -59,7 +59,6 @@ type
         Minimum: Integer;
         Maximum: Integer;
         Position: Integer;
-        UnusedStep: Integer;
         Callback: TOptionSliderEvent
     );
     function HasOptionValue(OptionName: WideString): Boolean;
@@ -130,6 +129,9 @@ uses
   EC_File,
   GR_Sound,
   fStarMap;
+
+const
+  SettingsGroups = [0, 1, 2, 4, 5]; // Original group numbers, including the two battle panels.
 
 function EstimateCpuClockMHz: Double;
 begin
@@ -220,12 +222,6 @@ begin
     DownCallback := GroupClicked;
     GroupButtonTops[2] := LocalPosition.Y;
   end;
-  with GetByName('ButGroup3') as TGraphButtonGI do
-  begin
-    UpCallback := GroupClicked;
-    DownCallback := GroupClicked;
-    GroupButtonTops[3] := LocalPosition.Y;
-  end;
   ModeLeftPosition := GetByName('ModeLeftPanel').LocalPosition;
   ModeRightPosition := GetByName('ModeRightPanel').LocalPosition;
   // The state images swap on press; their parent owns the whole tap.
@@ -290,7 +286,7 @@ begin
   GetByName('LabelHelp').SetActive(False);
   Panel := GetByName('PanelSet') as TPanelScrollBarGI;
   Panel.FreeOwnedChildren;
-  for I := 0 to 5 do
+  for I in SettingsGroups do
   begin
     GroupNextY[I] := 0;
     GroupPanels[I] := TPanelGI.Create(Panel);
@@ -316,7 +312,7 @@ begin
   end;
   if RequestedLanguage = '' then
   begin
-    AddOptionLabel('Lang', LocalizedText('FormCfgSettings.Lang'), True);
+    AddOptionLabel('Lang', LocalizedText('FormCfgSettings.Lang'));
     if (AvailableLanguageCodes <> '') and (CountDelimitedPartsW(AvailableLanguageCodes, ',') > 0) then
     begin
       LanguageCount := CountDelimitedPartsW(AvailableLanguageCodes, ',');
@@ -353,77 +349,75 @@ begin
       AddOptionChoice(0, ExtractDelimitedPartW(Language, 0, ','), True, False);
     end;
   end;
-  AddOptionLabel('FasterLoading', OptionCaption('FasterLoading', 'Faster loading', 'Ускоренная загрузка'), False);
+  AddOptionLabel('FasterLoading', OptionCaption('FasterLoading', 'Faster loading', 'Ускоренная загрузка'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), FasterLoading, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not FasterLoading, False);
-  AddOptionLabel('DefaultOrder', LocalizedText('FormCfgSettings.DefaultOrder'), False);
+  AddOptionLabel('DefaultOrder', LocalizedText('FormCfgSettings.DefaultOrder'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.DefaultOrderAuto'), DefaultOrder = 0, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.DefaultOrderNear'), DefaultOrder = 2, False);
   AddOptionChoice(3, LocalizedText('FormCfgSettings.DefaultOrderFar'), DefaultOrder = 3, False);
-  AddOptionLabel('RightClickOnShip', LocalizedText('FormCfgSettings.RightClickOnShip'), False);
+  AddOptionLabel('RightClickOnShip', LocalizedText('FormCfgSettings.RightClickOnShip'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RightClickOnShipScaner'), RightClickOnShip = 0, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RightClickOnShipTalk'), RightClickOnShip = 1, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.RightClickOnShipChangeOrder'), RightClickOnShip = 2, False);
-  AddOptionLabel('FilmSpeed', LocalizedText('FormCfgSettings.FilmSpeed'), False);
+  AddOptionLabel('FilmSpeed', LocalizedText('FormCfgSettings.FilmSpeed'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.FilmSpeed0'), FilmSpeed = 0, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.FilmSpeed1'), FilmSpeed = 1, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.FilmSpeed2'), FilmSpeed = 2, False);
   AddOptionChoice(3, LocalizedText('FormCfgSettings.FilmSpeed3'), FilmSpeed = 3, False);
-  AddOptionLabel('ViewFollowShip', LocalizedText('FormCfgSettings.ViewFollowShip'), False);
+  AddOptionLabel('ViewFollowShip', LocalizedText('FormCfgSettings.ViewFollowShip'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ViewFollowShip, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ViewFollowShip, False);
   ValueLabel :=
       AddOptionLabel(
           'SpaceZoomPercent',
-          OptionCaption('SpaceZoomPercent', 'Space zoom: <Value>%', 'Масштаб в космосе: <Value>%'),
-          False
+          OptionCaption('SpaceZoomPercent', 'Space zoom: <Value>%', 'Масштаб в космосе: <Value>%')
       );
-  AddOptionSlider(ValueLabel, MinSpaceZoomPercent, MaxSpaceZoomPercent, SpaceZoomPercent, 1, FormatInteger);
+  AddOptionSlider(ValueLabel, MinSpaceZoomPercent, MaxSpaceZoomPercent, SpaceZoomPercent, FormatInteger);
   AddOptionLabel(
       'SpacePinchZoom',
-      OptionCaption('SpacePinchZoom', 'Pinch to zoom in space', 'Масштабирование двумя пальцами'),
-      False
+      OptionCaption('SpacePinchZoom', 'Pinch to zoom in space', 'Масштабирование двумя пальцами')
   );
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SpacePinchZoom, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SpacePinchZoom, False);
-  AddOptionLabel('ViewPathLength', LocalizedText('FormCfgSettings.ViewPathLength'), False);
+  AddOptionLabel('ViewPathLength', LocalizedText('FormCfgSettings.ViewPathLength'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ViewPathLength, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ViewPathLength, False);
-  AddOptionLabel('ActionDoubleClick', LocalizedText('FormCfgSettings.ActionDoubleClick'), False);
+  AddOptionLabel('ActionDoubleClick', LocalizedText('FormCfgSettings.ActionDoubleClick'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ActionDoubleClick, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ActionDoubleClick, False);
-  AddOptionLabel('ClickAutoCloseForm', LocalizedText('FormCfgSettings.ClickAutoCloseForm'), False);
+  AddOptionLabel('ClickAutoCloseForm', LocalizedText('FormCfgSettings.ClickAutoCloseForm'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ClickAutoCloseForm, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ClickAutoCloseForm, False);
-  ValueLabel := AddOptionLabel('ForsageDeactivatePercent', LocalizedText('FormCfgSettings.ForsageTurnOff'), False);
-  AddOptionSlider(ValueLabel, 0, 100, AfterburnerStopCondition, 1, FormatForsageDeactivatePercent);
-  ValueLabel := AddOptionLabel('MaxSearchResult', LocalizedText('FormCfgSettings.MaxSearchResult'), False);
-  AddOptionSlider(ValueLabel, 1, 100, MaxSearchResult, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('MaxPlayerNews', LocalizedText('FormCfgSettings.MaxPlayerNews'), False);
-  AddOptionSlider(ValueLabel, 0, 100, MaxPlayerNews, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('TurnSaveStep', LocalizedText('FormCfgSettings.TurnSaveStep'), False);
-  AddOptionSlider(ValueLabel, 0, TurnsPerYear, TurnSaveStep, 1, FormatTurnSaveStep);
-  ValueLabel := AddOptionLabel('QuickSaveExtraSlots', LocalizedText('FormCfgSettings.QuickSaveSlots'), False);
-  AddOptionSlider(ValueLabel, 0, 9, QuickSaveExtraSlots, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('CountFilmSave', LocalizedText('FormCfgSettings.CountFilmSave'), False);
-  AddOptionSlider(ValueLabel, 1, 100, FilmHistoryLimit, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('ScrollSpeed', LocalizedText('FormCfgSettings.ScrollSpeed'), False);
-  AddOptionSlider(ValueLabel, 1, 80, ScrollStep, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('BeginCalcNextTurn', LocalizedText('FormCfgSettings.BeginCalcNextTurn'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(BeginCalcNextTurn * 100.0), 1, FormatInteger);
-  ValueLabel := AddOptionLabel('ChangeAutoPilot', LocalizedText('FormCfgSettings.ChangeAutoPilot'), False);
-  AddOptionSlider(ValueLabel, 2, 20, ChangeAutoPilot, 1, FormatInteger);
-  AddOptionLabel('DisableAutoPilot', LocalizedText('FormCfgSettings.DisableAutoPilot'), False);
+  ValueLabel := AddOptionLabel('ForsageDeactivatePercent', LocalizedText('FormCfgSettings.ForsageTurnOff'));
+  AddOptionSlider(ValueLabel, 0, 100, AfterburnerStopCondition, FormatForsageDeactivatePercent);
+  ValueLabel := AddOptionLabel('MaxSearchResult', LocalizedText('FormCfgSettings.MaxSearchResult'));
+  AddOptionSlider(ValueLabel, 1, 100, MaxSearchResult, FormatInteger);
+  ValueLabel := AddOptionLabel('MaxPlayerNews', LocalizedText('FormCfgSettings.MaxPlayerNews'));
+  AddOptionSlider(ValueLabel, 0, 100, MaxPlayerNews, FormatInteger);
+  ValueLabel := AddOptionLabel('TurnSaveStep', LocalizedText('FormCfgSettings.TurnSaveStep'));
+  AddOptionSlider(ValueLabel, 0, TurnsPerYear, TurnSaveStep, FormatTurnSaveStep);
+  ValueLabel := AddOptionLabel('QuickSaveExtraSlots', LocalizedText('FormCfgSettings.QuickSaveSlots'));
+  AddOptionSlider(ValueLabel, 0, 9, QuickSaveExtraSlots, FormatInteger);
+  ValueLabel := AddOptionLabel('CountFilmSave', LocalizedText('FormCfgSettings.CountFilmSave'));
+  AddOptionSlider(ValueLabel, 1, 100, FilmHistoryLimit, FormatInteger);
+  ValueLabel := AddOptionLabel('ScrollSpeed', LocalizedText('FormCfgSettings.ScrollSpeed'));
+  AddOptionSlider(ValueLabel, 1, 80, ScrollStep, FormatInteger);
+  ValueLabel := AddOptionLabel('BeginCalcNextTurn', LocalizedText('FormCfgSettings.BeginCalcNextTurn'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(BeginCalcNextTurn * 100.0), FormatInteger);
+  ValueLabel := AddOptionLabel('ChangeAutoPilot', LocalizedText('FormCfgSettings.ChangeAutoPilot'));
+  AddOptionSlider(ValueLabel, 2, 20, ChangeAutoPilot, FormatInteger);
+  AddOptionLabel('DisableAutoPilot', LocalizedText('FormCfgSettings.DisableAutoPilot'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), DisableAutoPilot, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not DisableAutoPilot, False);
   BuildGroupIndex := 1;
-  AddOptionLabel('MobileUI', OptionCaption('MobileUI', 'Mobile UI', 'Мобильный интерфейс'), True);
+  AddOptionLabel('MobileUI', OptionCaption('MobileUI', 'Mobile UI', 'Мобильный интерфейс'));
   AddOptionChoice(Ord(gumAutomatic), LocalizedText('FormCfgSettings.HelpButAuto'), GameUiMode = gumAutomatic, False);
   AddOptionChoice(Ord(gumMobile), LocalizedText('FormCfgSettings.Yes'), GameUiMode = gumMobile, False);
   AddOptionChoice(Ord(gumDesktop), LocalizedText('FormCfgSettings.No'), GameUiMode = gumDesktop, False);
   if AltResolutionSwitch or GameWindowUsesRenderResolution then
   begin
-    AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'), True);
+    AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'));
     I := High(GameDisplayModes);
     while I >= 0 do
     begin
@@ -447,128 +441,128 @@ begin
   end
   else
   begin
-    ValueLabel := AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'), False);
-    AddOptionSlider(ValueLabel, 0, High(GameDisplayModes), SelectedGameDisplayMode, 1, FormatResolution);
+    ValueLabel := AddOptionLabel('Resolution', LocalizedText('FormCfgSettings.Resolution'));
+    AddOptionSlider(ValueLabel, 0, High(GameDisplayModes), SelectedGameDisplayMode, FormatResolution);
   end;
-  AddOptionLabel('VSync', LocalizedText('FormCfgSettings.VSync'), False);
+  AddOptionLabel('VSync', LocalizedText('FormCfgSettings.VSync'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), VSyncEnabled, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not VSyncEnabled, False);
   if not GameWindowIsFullscreenOnly then
   begin
-    AddOptionLabel('Window', LocalizedText('FormCfgSettings.Window'), False);
+    AddOptionLabel('Window', LocalizedText('FormCfgSettings.Window'));
     AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), WindowedModeRequested, False);
     AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not WindowedModeRequested, False);
   end;
-  AddOptionLabel('UseTablesForGov', LocalizedText('FormCfgSettings.UseTablesForGov'), True);
+  AddOptionLabel('UseTablesForGov', LocalizedText('FormCfgSettings.UseTablesForGov'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), UseTablesForGov, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not UseTablesForGov, False);
-  AddOptionLabel('FontSmooth', LocalizedText('FormCfgSettings.FontSmooth'), True);
+  AddOptionLabel('FontSmooth', LocalizedText('FormCfgSettings.FontSmooth'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), FontSmoothingEnabled, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not FontSmoothingEnabled, False);
-  AddOptionLabel('FontDialog', LocalizedText('FormCfgSettings.FontDialog'), True);
+  AddOptionLabel('FontDialog', LocalizedText('FormCfgSettings.FontDialog'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.FontGalaxySmall'), FontDialog = 0, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.FontSizeMid'), FontDialog = 1, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.FontSizeBig'), FontDialog = 2, False);
   AddOptionChoice(3, LocalizedText('FormCfgSettings.FontSizeLarge'), FontDialog >= 3, False);
-  AddOptionLabel('FontQuest', LocalizedText('FormCfgSettings.FontQuest'), True);
+  AddOptionLabel('FontQuest', LocalizedText('FormCfgSettings.FontQuest'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.FontGalaxySmall'), FontQuest = 0, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.FontSizeMid'), FontQuest = 1, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.FontSizeBig'), FontQuest = 2, False);
   AddOptionChoice(3, LocalizedText('FormCfgSettings.FontSizeLarge'), FontQuest >= 3, False);
-  ValueLabel := AddOptionLabel('Brightness', LocalizedText('FormCfgSettings.Brightness'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayBrightness * 50.0 + 50.0), 1, PreviewGamma);
-  ValueLabel := AddOptionLabel('Contrast', LocalizedText('FormCfgSettings.Contrast'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayContrast * 50.0 + 50.0), 1, PreviewGamma);
-  AddOptionLabel('ClassicPlanetColors', OptionCaption('PlanetColors', 'Planet colors', 'Цвета планет'), False);
+  ValueLabel := AddOptionLabel('Brightness', LocalizedText('FormCfgSettings.Brightness'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayBrightness * 50.0 + 50.0), PreviewGamma);
+  ValueLabel := AddOptionLabel('Contrast', LocalizedText('FormCfgSettings.Contrast'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(DisplayContrast * 50.0 + 50.0), PreviewGamma);
+  AddOptionLabel('ClassicPlanetColors', OptionCaption('PlanetColors', 'Planet colors', 'Цвета планет'));
   AddOptionChoice(0, OptionCaption('PlanetColorsModern', 'Modern', 'Современные'), not ClassicPlanetColors, False);
   AddOptionChoice(1, OptionCaption('PlanetColorsClassic', 'Classic', 'Классические'), ClassicPlanetColors, False);
-  AddOptionLabel('Intro', LocalizedText('FormCfgSettings.Intro'), False);
+  AddOptionLabel('Intro', LocalizedText('FormCfgSettings.Intro'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), not SkipIntro, not IsInstallFeatureEnabled('Video'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), SkipIntro, False);
-  AddOptionLabel('Video', LocalizedText('FormCfgSettings.Video'), False);
+  AddOptionLabel('Video', LocalizedText('FormCfgSettings.Video'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), not SkipVideo, not IsInstallFeatureEnabled('Video'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), SkipVideo, False);
-  AddOptionLabel('SoftwareCursor', LocalizedText('FormCfgSettings.SoftwareCursor'), False);
+  AddOptionLabel('SoftwareCursor', LocalizedText('FormCfgSettings.SoftwareCursor'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.SoftwareCursorHardware'), ShowSystemMouse, not GameWindowHasSystemCursor);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.SoftwareCursorSoftware'), not ShowSystemMouse, False);
-  AddOptionLabel('BGImage', LocalizedText('FormCfgSettings.BGImage'), False);
+  AddOptionLabel('BGImage', LocalizedText('FormCfgSettings.BGImage'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), BGImage, not IsInstallFeatureEnabled('BGImage'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not BGImage, False);
-  AddOptionLabel('AnimCaptain', LocalizedText('FormCfgSettings.AnimCaptain'), False);
+  AddOptionLabel('AnimCaptain', LocalizedText('FormCfgSettings.AnimCaptain'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimCaptain, not IsInstallFeatureEnabled('AnimCaptain'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimCaptain, False);
-  AddOptionLabel('AnimShip', LocalizedText('FormCfgSettings.AnimShip'), False);
+  AddOptionLabel('AnimShip', LocalizedText('FormCfgSettings.AnimShip'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.AnimShipFull'), AnimShipFull, not IsInstallFeatureEnabled('AnimShipFull'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.AnimShipSmall'), not AnimShipFull, not IsInstallFeatureEnabled('AnimShipSmall'));
-  AddOptionLabel('AnimItem', LocalizedText('FormCfgSettings.AnimItem'), False);
+  AddOptionLabel('AnimItem', LocalizedText('FormCfgSettings.AnimItem'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimItem, not IsInstallFeatureEnabled('AnimItem'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimItem, False);
-  AddOptionLabel('AnimMenuShip', LocalizedText('FormCfgSettings.AnimMenuShip'), False);
+  AddOptionLabel('AnimMenuShip', LocalizedText('FormCfgSettings.AnimMenuShip'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimMenuShip, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimMenuShip, False);
-  AddOptionLabel('AnimGov', LocalizedText('FormCfgSettings.AnimGov'), False);
+  AddOptionLabel('AnimGov', LocalizedText('FormCfgSettings.AnimGov'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.AnimGovFull'), AnimGov = 2, not IsInstallFeatureEnabled('AnimGov'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.AnimGovHalf'), AnimGov = 1, not IsInstallFeatureEnabled('AnimGov'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.AnimGovOff'), AnimGov = 0, False);
-  AddOptionLabel('AnimHangar', LocalizedText('FormCfgSettings.AnimHangar'), False);
+  AddOptionLabel('AnimHangar', LocalizedText('FormCfgSettings.AnimHangar'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimHangar, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimHangar, False);
-  AddOptionLabel('AnimStar', LocalizedText('FormCfgSettings.AnimStar'), False);
+  AddOptionLabel('AnimStar', LocalizedText('FormCfgSettings.AnimStar'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimStar, not IsInstallFeatureEnabled('AnimStar'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimStar, False);
-  AddOptionLabel('SpaceImage', LocalizedText('FormCfgSettings.SpaceImage'), False);
+  AddOptionLabel('SpaceImage', LocalizedText('FormCfgSettings.SpaceImage'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.CometLarge'), SpaceImage >= 2, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.CometSmall'), SpaceImage = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.CometOff'), SpaceImage = 0, False);
-  AddOptionLabel('SputnikShow', LocalizedText('FormCfgSettings.SputnikShow'), False);
+  AddOptionLabel('SputnikShow', LocalizedText('FormCfgSettings.SputnikShow'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SputnikShow, not IsInstallFeatureEnabled('SputnikShow'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SputnikShow, False);
-  AddOptionLabel('CircleAction', LocalizedText('FormCfgSettings.CircleAction'), False);
+  AddOptionLabel('CircleAction', LocalizedText('FormCfgSettings.CircleAction'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.CircleActionNormal'), not CircleAction, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.CircleActionHide'), CircleAction, False);
-  AddOptionLabel('Tail', LocalizedText('FormCfgSettings.Tails'), False);
+  AddOptionLabel('Tail', LocalizedText('FormCfgSettings.Tails'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.TailAll'), ShipTail = 2, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.TailPlayer'), ShipTail = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.TailOff'), ShipTail = 0, False);
-  AddOptionLabel('Comet', LocalizedText('FormCfgSettings.Comet'), False);
+  AddOptionLabel('Comet', LocalizedText('FormCfgSettings.Comet'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.CometLarge'), Comet >= 2, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.CometSmall'), Comet = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.CometOff'), Comet = 0, False);
-  AddOptionLabel('Wind', LocalizedText('FormCfgSettings.Wind'), False);
+  AddOptionLabel('Wind', LocalizedText('FormCfgSettings.Wind'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.WindFull'), Wind >= 2, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.WindSmall'), Wind = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.WindOff'), Wind = 0, False);
-  AddOptionLabel('PlanetClouds', LocalizedText('FormCfgSettings.PlanetClouds'), False);
+  AddOptionLabel('PlanetClouds', LocalizedText('FormCfgSettings.PlanetClouds'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), PlanetClouds, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not PlanetClouds, False);
-  AddOptionLabel('PlanetAtm', LocalizedText('FormCfgSettings.PlanetAtm'), False);
+  AddOptionLabel('PlanetAtm', LocalizedText('FormCfgSettings.PlanetAtm'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), PlanetAtm, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not PlanetAtm, False);
-  AddOptionLabel('AnimChangeForm', LocalizedText('FormCfgSettings.AnimChangeForm'), False);
+  AddOptionLabel('AnimChangeForm', LocalizedText('FormCfgSettings.AnimChangeForm'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimChangeForm, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimChangeForm, False);
-  AddOptionLabel('AnimMainFon', LocalizedText('FormCfgSettings.AnimMainFon'), False);
+  AddOptionLabel('AnimMainFon', LocalizedText('FormCfgSettings.AnimMainFon'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), AnimMainFon, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not AnimMainFon, False);
-  AddOptionLabel('BackgroundShade', LocalizedText('FormCfgSettings.BackgroundShade'), False);
+  AddOptionLabel('BackgroundShade', LocalizedText('FormCfgSettings.BackgroundShade'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), BackgroundShade, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not BackgroundShade, False);
-  AddOptionLabel('BackgroundGrayscale', LocalizedText('FormCfgSettings.BackgroundGrayscale'), False);
+  AddOptionLabel('BackgroundGrayscale', LocalizedText('FormCfgSettings.BackgroundGrayscale'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), BackgroundGrayscale, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not BackgroundGrayscale, False);
-  AddOptionLabel('DynamicTipsPos', LocalizedText('FormCfgSettings.DynamicTipsPos'), False);
+  AddOptionLabel('DynamicTipsPos', LocalizedText('FormCfgSettings.DynamicTipsPos'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), DynamicTipsPos, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not DynamicTipsPos, False);
-  AddOptionLabel('ShowFPS', LocalizedText('FormCfgSettings.ShowFPS'), False);
+  AddOptionLabel('ShowFPS', LocalizedText('FormCfgSettings.ShowFPS'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), ShowFrameRate, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not ShowFrameRate, False);
-  AddOptionLabel('ScreenShotType', LocalizedText('FormCfgSettings.ScreenShotType'), False);
+  AddOptionLabel('ScreenShotType', LocalizedText('FormCfgSettings.ScreenShotType'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.ShotBMP'), ScreenshotFormat = 0, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.ShotPNG'), ScreenshotFormat = 1, False);
   AddOptionChoice(2, LocalizedText('FormCfgSettings.ShotJPG'), ScreenshotFormat = 2, False);
-  ValueLabel := AddOptionLabel('ScreenShotQuality', LocalizedText('FormCfgSettings.ScreenShotQuality'), False);
-  AddOptionSlider(ValueLabel, 0, 100, ScreenshotJpegQuality, 1, FormatInteger);
-  AddOptionLabel('FontGalaxy', LocalizedText('FormCfgSettings.FontGalaxy'), True);
+  ValueLabel := AddOptionLabel('ScreenShotQuality', LocalizedText('FormCfgSettings.ScreenShotQuality'));
+  AddOptionSlider(ValueLabel, 0, 100, ScreenshotJpegQuality, FormatInteger);
+  AddOptionLabel('FontGalaxy', LocalizedText('FormCfgSettings.FontGalaxy'));
   AddOptionChoice(6, LocalizedText('FormCfgSettings.FontGalaxyNormalBold'), GalaxyMapFontChoice = gmfNormalBold, False);
   AddOptionChoice(5, LocalizedText('FormCfgSettings.FontGalaxyNormal'), GalaxyMapFontChoice = gmfNormal, False);
   AddOptionChoice(4, LocalizedText('FormCfgSettings.FontGalaxySmallBold'), GalaxyMapFontChoice = gmfSmallBold, False);
@@ -576,32 +570,32 @@ begin
   AddOptionChoice(2, LocalizedText('FormCfgSettings.FontGalaxyMini'), GalaxyMapFontChoice = gmfMini, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.FontGalaxyRanger'), GalaxyMapFontChoice = gmfRanger, False);
   BuildGroupIndex := 2;
-  AddOptionLabel('Sound', LocalizedText('FormCfgSettings.Sound'), True);
+  AddOptionLabel('Sound', LocalizedText('FormCfgSettings.Sound'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SoundEnabled, not IsInstallFeatureEnabled('Sound'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SoundEnabled, False);
-  AddOptionLabel('SoundInSpace', LocalizedText('FormCfgSettings.SoundInSpace'), False);
+  AddOptionLabel('SoundInSpace', LocalizedText('FormCfgSettings.SoundInSpace'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), SoundInSpaceEnabled, not IsInstallFeatureEnabled('SoundInSpace'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not SoundInSpaceEnabled, False);
-  ValueLabel := AddOptionLabel('SoundVolume', LocalizedText('FormCfgSettings.SoundVolume'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(SoundVolume * 100.0), 1, FormatInteger);
-  AddOptionLabel('Music', LocalizedText('FormCfgSettings.Music'), True);
+  ValueLabel := AddOptionLabel('SoundVolume', LocalizedText('FormCfgSettings.SoundVolume'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(SoundVolume * 100.0), FormatInteger);
+  AddOptionLabel('Music', LocalizedText('FormCfgSettings.Music'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), MusicEnabled, not IsInstallFeatureEnabled('Music'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not MusicEnabled, False);
-  AddOptionLabel('MusicInSpace', LocalizedText('FormCfgSettings.MusicInSpace'), False);
+  AddOptionLabel('MusicInSpace', LocalizedText('FormCfgSettings.MusicInSpace'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), MusicInSpaceEnabled, not IsInstallFeatureEnabled('MusicInSpace'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not MusicInSpaceEnabled, False);
-  ValueLabel := AddOptionLabel('MusicVolume', LocalizedText('FormCfgSettings.MusicVolume'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(MusicVolume * 100.0), 1, FormatInteger);
-  AddOptionLabel('MusicInHyper', LocalizedText('FormCfgSettings.MusicInHyper'), False);
+  ValueLabel := AddOptionLabel('MusicVolume', LocalizedText('FormCfgSettings.MusicVolume'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(MusicVolume * 100.0), FormatInteger);
+  AddOptionLabel('MusicInHyper', LocalizedText('FormCfgSettings.MusicInHyper'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), MusicInHyperEnabled, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not MusicInHyperEnabled, False);
-  AddOptionLabel('MusicInPlanet', LocalizedText('FormCfgSettings.MusicInPlanet'), False);
+  AddOptionLabel('MusicInPlanet', LocalizedText('FormCfgSettings.MusicInPlanet'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), MusicInPlanetEnabled, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not MusicInPlanetEnabled, False);
   BuildGroupIndex := 4;
   if AltResolutionSwitch or GameWindowUsesRenderResolution then
   begin
-    AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'), True);
+    AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'));
     I := High(RobotDisplayModes);
     while I >= 0 do
     begin
@@ -615,10 +609,10 @@ begin
   end
   else
   begin
-    ValueLabel := AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'), False);
-    AddOptionSlider(ValueLabel, 0, High(RobotDisplayModes), SelectedRobotDisplayMode, 1, FormatRobotResolution);
+    ValueLabel := AddOptionLabel('RobotResolution', LocalizedText('FormCfgSettings.Resolution'));
+    AddOptionSlider(ValueLabel, 0, High(RobotDisplayModes), SelectedRobotDisplayMode, FormatRobotResolution);
   end;
-  AddOptionLabel('RobotVSync', LocalizedText('FormCfgSettings.VSync'), False);
+  AddOptionLabel('RobotVSync', LocalizedText('FormCfgSettings.VSync'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotVSync, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotVSync, False);
   // The original slider indexes supported sample counts, not a linear range.
@@ -635,55 +629,54 @@ begin
     end;
   if High(RobotSampleLevels) > 0 then
   begin
-    ValueLabel := AddOptionLabel('RobotFSAASamples', LocalizedText('FormCfgSettings.RobotFSAA'), False);
-    AddOptionSlider(ValueLabel, 0, High(RobotSampleLevels), SampleIndex, 1, FormatRobotSamples);
+    ValueLabel := AddOptionLabel('RobotFSAASamples', LocalizedText('FormCfgSettings.RobotFSAA'));
+    AddOptionSlider(ValueLabel, 0, High(RobotSampleLevels), SampleIndex, FormatRobotSamples);
   end;
-  ValueLabel := AddOptionLabel('RobotAnisotropy', LocalizedText('FormCfgSettings.RobotAnisotropy'), False);
-  AddOptionSlider(ValueLabel, 0, 16, RobotAnisotropy, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('RobotMaxDistance', LocalizedText('FormCfgSettings.RobotMaxDistance'), False);
-  AddOptionSlider(ValueLabel, 0, 100, RobotMaxDistance, 1, FormatInteger);
-  ValueLabel := AddOptionLabel('RobotBrightness', LocalizedText('FormCfgSettings.Brightness'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(RobotBrightness * 50.0 + 50.0), 1, FormatInteger);
-  ValueLabel := AddOptionLabel('RobotContrast', LocalizedText('FormCfgSettings.Contrast'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(RobotContrast * 50.0 + 50.0), 1, FormatInteger);
-  AddOptionLabel('RobotShowStencilShadows', LocalizedText('FormCfgSettings.RobotShowStencilShadows'), True);
+  ValueLabel := AddOptionLabel('RobotAnisotropy', LocalizedText('FormCfgSettings.RobotAnisotropy'));
+  AddOptionSlider(ValueLabel, 0, 16, RobotAnisotropy, FormatInteger);
+  ValueLabel := AddOptionLabel('RobotMaxDistance', LocalizedText('FormCfgSettings.RobotMaxDistance'));
+  AddOptionSlider(ValueLabel, 0, 100, RobotMaxDistance, FormatInteger);
+  ValueLabel := AddOptionLabel('RobotBrightness', LocalizedText('FormCfgSettings.Brightness'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(RobotBrightness * 50.0 + 50.0), FormatInteger);
+  ValueLabel := AddOptionLabel('RobotContrast', LocalizedText('FormCfgSettings.Contrast'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(RobotContrast * 50.0 + 50.0), FormatInteger);
+  AddOptionLabel('RobotShowStencilShadows', LocalizedText('FormCfgSettings.RobotShowStencilShadows'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotShowStencilShadowsOn'), RobotSettings.ShowStencilShadows, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotShowStencilShadowsOff'), not RobotSettings.ShowStencilShadows, False);
-  AddOptionLabel('RobotShowProjShadows', LocalizedText('FormCfgSettings.RobotShowProjShadows'), True);
+  AddOptionLabel('RobotShowProjShadows', LocalizedText('FormCfgSettings.RobotShowProjShadows'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotShowProjShadowsOn'), RobotSettings.ShowProjShadows, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotShowProjShadowsOff'), not RobotSettings.ShowProjShadows, False);
-  AddOptionLabel('RobotRobotShadow', LocalizedText('FormCfgSettings.RobotRobotShadow'), True);
+  AddOptionLabel('RobotRobotShadow', LocalizedText('FormCfgSettings.RobotRobotShadow'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotRobotShadowStencil'), RobotSettings.RobotShadow = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotRobotShadowOff'), RobotSettings.RobotShadow = 0, False);
-  AddOptionLabel('RobotSelectEx', LocalizedText('FormCfgSettings.RobotSelectEx'), True);
+  AddOptionLabel('RobotSelectEx', LocalizedText('FormCfgSettings.RobotSelectEx'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotSelectExNormal'), not RobotSettings.SelectEx, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotSelectExSpecial'), RobotSettings.SelectEx, False);
-  AddOptionLabel('RobotLandTexturesGloss', LocalizedText('FormCfgSettings.RobotLandTexturesGloss'), True);
+  AddOptionLabel('RobotLandTexturesGloss', LocalizedText('FormCfgSettings.RobotLandTexturesGloss'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotSettings.LandTexturesGloss, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotSettings.LandTexturesGloss, False);
-  AddOptionLabel('RobotObjTexturesGloss', LocalizedText('FormCfgSettings.RobotObjTexturesGloss'), True);
+  AddOptionLabel('RobotObjTexturesGloss', LocalizedText('FormCfgSettings.RobotObjTexturesGloss'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotSettings.ObjTexturesGloss, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotSettings.ObjTexturesGloss, False);
-  AddOptionLabel('RobotSoftwareCursor', LocalizedText('FormCfgSettings.RobotSoftwareCursor'), True);
+  AddOptionLabel('RobotSoftwareCursor', LocalizedText('FormCfgSettings.RobotSoftwareCursor'));
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotSoftwareCursorHardware'), not RobotSettings.SoftwareCursor, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotSoftwareCursorSoftware'), RobotSettings.SoftwareCursor, False);
-  AddOptionLabel('RobotSky', LocalizedText('FormCfgSettings.RobotSky'), True);
+  AddOptionLabel('RobotSky', LocalizedText('FormCfgSettings.RobotSky'));
   AddOptionChoice(2, LocalizedText('FormCfgSettings.RobotSkyGood'), RobotSettings.Sky = 2, False);
   AddOptionChoice(1, LocalizedText('FormCfgSettings.RobotSkyLow'), RobotSettings.Sky = 1, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.RobotSkyOff'), RobotSettings.Sky = 0, False);
   BuildGroupIndex := 5;
-  AddOptionLabel('RobotMusic', LocalizedText('FormCfgSettings.RobotMusic'), True);
+  AddOptionLabel('RobotMusic', LocalizedText('FormCfgSettings.RobotMusic'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotMusic, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotMusic, False);
-  ValueLabel := AddOptionLabel('RobotMusicVolume', LocalizedText('FormCfgSettings.MusicVolume'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(RobotMusicVolume * 100.0), 1, FormatInteger);
-  AddOptionLabel('RobotSound', LocalizedText('FormCfgSettings.RobotSound'), True);
+  ValueLabel := AddOptionLabel('RobotMusicVolume', LocalizedText('FormCfgSettings.MusicVolume'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(RobotMusicVolume * 100.0), FormatInteger);
+  AddOptionLabel('RobotSound', LocalizedText('FormCfgSettings.RobotSound'));
   AddOptionChoice(1, LocalizedText('FormCfgSettings.Yes'), RobotSound, False);
   AddOptionChoice(0, LocalizedText('FormCfgSettings.No'), not RobotSound, False);
-  ValueLabel := AddOptionLabel('RobotSoundVolume', LocalizedText('FormCfgSettings.SoundVolume'), False);
-  AddOptionSlider(ValueLabel, 0, 100, Round(RobotSoundVolume * 100.0), 1, FormatInteger);
-  BuildGroupIndex := 3;
-  for I := 0 to 5 do
+  ValueLabel := AddOptionLabel('RobotSoundVolume', LocalizedText('FormCfgSettings.SoundVolume'));
+  AddOptionSlider(ValueLabel, 0, 100, Round(RobotSoundVolume * 100.0), FormatInteger);
+  for I in SettingsGroups do
     with GroupPanels[I] do
       SetSize(Classes.Point(ClientSize.X, GroupNextY[I]));
   Panel.VerticalScrollBar.SetSmallChange((GetByName('ButGroup0') as TGraphButtonGI).CaptionLabel.GetLineHeight * 2);
@@ -766,7 +759,6 @@ begin
   (GetByName('ButGroup0') as TGraphButtonGI).SetDown((Group = 0) or (Group = 4));
   (GetByName('ButGroup1') as TGraphButtonGI).SetDown((Group = 1) or (Group = 5));
   (GetByName('ButGroup2') as TGraphButtonGI).SetDown(Group = 2);
-  (GetByName('ButGroup3') as TGraphButtonGI).SetDown(Group = 3);
   if ActiveGroupIndex <> Group then
   begin
     ActiveGroupIndex := Group;
@@ -785,9 +777,7 @@ begin
     SetDown((ActiveGroupIndex = 1) or (ActiveGroupIndex = 4));
   with GetByName('ButGroup2') as TGraphButtonGI do
     SetDown((ActiveGroupIndex = 2) or (ActiveGroupIndex = 5));
-  with GetByName('ButGroup3') as TGraphButtonGI do
-    SetDown(ActiveGroupIndex = 3);
-  for I := 0 to 5 do
+  for I in SettingsGroups do
     with GroupPanels[I] do
       SetActive(I = ActiveGroupIndex);
   with GetByName('PanelSet') as TPanelScrollBarGI do
@@ -798,7 +788,7 @@ begin
   end;
 end;
 
-function TfCfgSettings.AddOptionLabel(OptionName, Caption: WideString; UnusedFlag: Boolean): TLabelGI;
+function TfCfgSettings.AddOptionLabel(OptionName, Caption: WideString): TLabelGI;
 begin
   CurrentOptionName := OptionName;
   MobileChoiceCount := 0;
@@ -1030,7 +1020,7 @@ end;
 
 procedure TfCfgSettings.AddOptionSlider(
     ValueLabel: TLabelGI;
-    Minimum, Maximum, Position, UnusedStep: Integer;
+    Minimum, Maximum, Position: Integer;
     Callback: TOptionSliderEvent
 );
 var
@@ -1309,7 +1299,6 @@ begin
   ActiveGroupIndex := 0;
   SetOptionValue('CountFilmSave', 30);
   SetOptionValue('ScrollSpeed', 20);
-  SetOptionValue('ScrollSense', 1);
   SetOptionValue('FilmSpeed', 2);
   SetOptionValue('BeginCalcNextTurn', 100);
   ActiveGroupIndex := 1;
@@ -1369,7 +1358,6 @@ begin
   ActiveGroupIndex := 0;
   SetOptionValue('CountFilmSave', 20);
   SetOptionValue('ScrollSpeed', 20);
-  SetOptionValue('ScrollSense', 1);
   SetOptionValue('FilmSpeed', 1);
   SetOptionValue('BeginCalcNextTurn', 100);
   ActiveGroupIndex := 1;
@@ -1428,7 +1416,6 @@ begin
   ActiveGroupIndex := 0;
   SetOptionValue('CountFilmSave', 1);
   SetOptionValue('ScrollSpeed', 20);
-  SetOptionValue('ScrollSense', 1);
   SetOptionValue('FilmSpeed', 0);
   SetOptionValue('BeginCalcNextTurn', 0);
   ActiveGroupIndex := 1;
@@ -1492,7 +1479,6 @@ begin
   ActiveGroupIndex := 0;
   SetOptionValue('CountFilmSave', 30);
   SetOptionValue('ScrollSpeed', 20);
-  SetOptionValue('ScrollSense', 1);
   if (ClockMHz < 1000) then
   begin
     SetOptionValue('FilmSpeed', 0);
@@ -1639,25 +1625,19 @@ end;
 
 procedure TfCfgSettings.RefreshModeUi;
 begin
+  GetByName('ButGroup3').SetActive(False);
+  GetByName('WarningMod').SetActive(False);
   if MobileDpScale > 0 then
   begin
     GetByName('ModeLeftPanel').SetActive(False);
     GetByName('ModeRightPanel').SetActive(False);
     GetByName('ModeLeft').SetActive(True);
     GetByName('ModeRight').SetActive(False);
-    GetByName('ButGroup3').SetActive(False);
-    GetByName('WarningMod').SetActive(False);
     GetByName('Warning').SetActive(False);
     Exit;
   end;
   if SettingsMode = 0 then
   begin
-    with GetByName('WarningMod') as TLabelGI do
-    begin
-      SetText('');
-      if ActiveGroupIndex = 3 then
-        SetText(LocalizedText('FormCfgSettings.WarningMod'));
-    end;
     with GetByName('Warning') as TLabelGI do
       SetText('');
     with GetByName('ButGroup0') as TGraphButtonGI do
@@ -1672,11 +1652,6 @@ begin
     with GetByName('ButGroup2') as TGraphButtonGI do
     begin
       SetPosition(Classes.Point(LocalPosition.X, GroupButtonTops[2]));
-    end;
-    with GetByName('ButGroup3') as TGraphButtonGI do
-    begin
-      SetActive(False);
-      SetPosition(Classes.Point(LocalPosition.X, GroupButtonTops[3]));
     end;
     GetByName('ModeLeft').SetActive(True);
     GetByName('ModeRight').SetActive(False);
@@ -1712,23 +1687,11 @@ begin
   end
   else
   begin
-    with GetByName('WarningMod') as TLabelGI do
-      SetText('');
     with GetByName('Warning') as TLabelGI do
     begin
       SetText('');
       CreateEmbeddedControl := CreateWarningImage;
-      if RobotAvailability = 1 then
-        SetText(
-            WideString('<Object=0,' + IntToStr(GiScalePixels(26)) + ',' + IntToStr(GiScalePixelsEx(24, 18)) + ',0>')
-                + LocalizedText('FormCfgSettings.WarningNoDX9')
-        )
-      else if RobotAvailability = 2 then
-        SetText(
-            WideString('<Object=0,' + IntToStr(GiScalePixels(26)) + ',' + IntToStr(GiScalePixelsEx(24, 18)) + ',0>')
-                + LocalizedText('FormCfgSettings.WarningDriverOld')
-        )
-      else if RobotAvailability = 3 then
+      if RobotAvailability = 3 then
         SetText(
             WideString('<Object=0,' + IntToStr(GiScalePixels(26)) + ',' + IntToStr(GiScalePixelsEx(24, 18)) + ',0>')
                 + LocalizedText('FormCfgSettings.WarningVideoUnsupported')
@@ -1745,8 +1708,6 @@ begin
       SetPosition(Classes.Point(LocalPosition.X, GroupButtonTops[0]));
     with GetByName('ButGroup2') as TGraphButtonGI do
       SetPosition(Classes.Point(LocalPosition.X, GroupButtonTops[1]));
-    with GetByName('ButGroup3') as TGraphButtonGI do
-      SetActive(False);
     GetByName('ModeLeft').SetActive(False);
     GetByName('ModeRight').SetActive(True);
     GetByName('ModeLeftPanel').SetDepth(-3);
@@ -2147,7 +2108,6 @@ begin
   RobotSoundVolume := GetOptionValue('RobotSoundVolume') / 100.0;
   UserSettingsConfig.SetOrAddParam('RobotSoundVolume', WideString(IntToStr(GetOptionValue('RobotSoundVolume'))));
 
-  ActiveGroupIndex := 3;
   Text := GetGameUserDirectory + 'cfg.txt';
   UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
   StarMapScreen.ConfigureMiddleButtonAction;

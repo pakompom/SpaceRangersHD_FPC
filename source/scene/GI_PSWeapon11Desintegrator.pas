@@ -221,7 +221,7 @@ var
   Target: TPoint;
   Intersection: TRect;
 begin
-  MessageLoop.UpdateRects.AddScreenClippedRect(HitTestBounds, Parent.ToAbsolutePoint(LocalPosition), Parent.ToAbsolutePoint(TargetPoint));
+  MessageLoop.UpdateRects.AddScreenClippedRect(HitTestBounds);
   Target := Parent.ToAbsolutePoint(TargetPoint);
   Rect.Left := Target.X - 32;
   Rect.Right := Target.X + 32;

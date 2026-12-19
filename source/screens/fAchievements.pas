@@ -16,7 +16,7 @@ type
 
   TfAchievementsSlot = record
     Key: WideString;
-    Data: PAchievementData;
+    Data: TAchievementData;
     Background: TImageGI;
   end;
 
@@ -27,11 +27,8 @@ type
     procedure SelectMusic; override;
     procedure ProcessMouseWheel(KeyState: Cardinal; Point: TPoint; Delta: Integer); override;
     procedure InitializeLayout; override;
-    constructor Create;
-    destructor Destroy; override;
     procedure CloseClicked(Sender: TObjectGI);
     procedure KeyDown(Sender: TObjectGI; Key: Cardinal);
-    function AppendRow(UnusedIndex: Integer): Integer;
     procedure RebuildAchievementList;
     procedure BuildRow(Owner: TObjectGI);
     procedure RefreshRowBackground(Index: Integer);
@@ -42,6 +39,7 @@ implementation
 
 uses
   GameDiagnostics,
+  LocalAchievements,
   GI_Main,
   GameInput,
   Classes,
@@ -58,16 +56,6 @@ uses
   GR_Main,
   GR_GraphBuf,
   GlobalsV;
-
-constructor TfAchievements.Create;
-begin
-  inherited Create;
-end;
-
-destructor TfAchievements.Destroy;
-begin
-  inherited Destroy;
-end;
 
 procedure TfAchievements.InitializeLayout;
 begin
@@ -95,12 +83,8 @@ begin
 end;
 
 procedure TfAchievements.OnClose;
-var
-  I: Integer;
 begin
-  for I := 0 to High(Rows) do
-    FreeAchievementData(Rows[I].Data);
-  SetLength(Rows, 0);
+  Rows := nil;
   if RequestedScreenId <> screenArcadeBattle then
     AuxRenderBuffer.Clear;
   inherited OnClose;
@@ -149,46 +133,28 @@ begin
   end;
 end;
 
-function TfAchievements.AppendRow(UnusedIndex: Integer): Integer;
-var
-  Index, I: Integer;
-begin
-  Index := High(Rows) + 1;
-  SetLength(Rows, High(Rows) + 2);
-  for I := High(Rows) downto Index + 1 do
-    Rows[I] := Rows[I - 1];
-  Result := Index;
-end;
-
 procedure TfAchievements.RebuildAchievementList;
 var
   I, Y: Integer;
   Panel: TPanelScrollBarGI;
   Row: TPanelGI;
-  Count, Index: Integer;
-  Data: PAchievementData;
 begin
   Panel := GetByName('PanelSlot') as TPanelScrollBarGI;
   Panel.FreeOwnedChildren;
-  SetLength(Rows, 0);
-  Count := GetAvailableAchievementCount;
-  for I := 1 to Count do
+  Rows := nil;
+  SetLength(Rows, GetAvailableAchievementCount);
+  for I := 0 to High(Rows) do
   begin
-    Index := AppendRow(0);
-    Data := GetAchievementData(WideString(AchievementDefinitionTable[I].Key));
-    Rows[Index].Key := WideString(AchievementDefinitionTable[I].Key);
-    Rows[Index].Data := Data;
-    if Data.HasProgress then
-      Data.Achieved := Data.Achieved or (Data.Value >= Data.MaxValue);
+    Rows[I].Key := WideString(AchievementDefinitionTable[I + 1].Key);
+    Rows[I].Data := GetAchievementData(Rows[I].Key);
+    if Rows[I].Data.HasProgress and (Rows[I].Data.Value >= Rows[I].Data.MaxValue) then
+      Rows[I].Data.Achieved := True;
   end;
   Y := 0;
   for I := 0 to High(Rows) do
   begin
-    if (AchievementDefinitionTable[I + 1].Key <> 'HULL') or Rows[I].Data.Achieved then
+    if (Rows[I].Key <> 'HULL') or Rows[I].Data.Achieved then
     begin
-      // The native row-spacing branch survives even though its spacing is zero.
-      if I <> 0 then
-        Inc(Y, 0);
       Row := TPanelGI.Create(Panel);
       Row.UserValue := I;
       Row.SetPosition(Classes.Point(0, Y));
@@ -232,7 +198,7 @@ begin
     SetFontName(NormalBoldFontName);
     SetTextAlignX(taxLeft);
     SetTextAlignY(tayTop);
-    SetText(Rows[Index].Data.Name^);
+    SetText(Rows[Index].Data.Name);
   end;
   with TLabelGI.Create(Owner) do
   begin
@@ -242,7 +208,7 @@ begin
     SetFontName(SmallFontName);
     SetTextAlignX(taxCenter);
     SetTextAlignY(tayCenterEx);
-    SetText(Rows[Index].Data.Description^);
+    SetText(Rows[Index].Data.Description);
     SetWordWrapEnabled(True);
     SetTextColor(CurrentPixelFormat.PackRgbBytes(0, 0, 0));
   end;

@@ -317,7 +317,7 @@ type
     LoadedShips: TList;
     ScoreScreenDismissed: Byte;
     Destroying: Boolean;
-    GenerationMachineHash: Cardinal;
+    GenerationMachineHash: Cardinal; // Preserve the legacy save field without collecting machine data.
     SpecialSimulationMode: Byte;
     CheatsDisabled: Boolean;
     constructor Create;
@@ -756,20 +756,11 @@ type
     property FactionStrengthCacheTurn: Integer read Status.FactionStrengthCacheTurn write Status.FactionStrengthCacheTurn;
   end;
 
-  {$Z1}
-  TModuleCrcStatus = (mcsUnchecked = 0, mcsAccepted = 1, mcsMismatch = 2);
-
 var
 
   TurnsSinceLastRequestToPlayer: Cardinal = 0;
 
   TurnsSinceLastShipMessage: Cardinal = 0;
-
-  ModuleSizeIntegrityStatus: Integer = 0;
-
-  ModuleCrcIntegrityStatus: TModuleCrcStatus = mcsUnchecked;
-
-  ModuleCrcFailureValue: Integer = 0;
 
   Galaxy: TGalaxy;
 
@@ -802,9 +793,6 @@ uses
 {$ENDIF}
 {$IFDEF NATIVE_SCRIPT_MODS}
   NativeModRuntime,
-{$ENDIF}
-{$IFDEF MSWINDOWS}
-  Windows,
 {$ENDIF}
   SE_Garbage,
   SE_Sputnik,
@@ -870,27 +858,9 @@ uses
 
 constructor TGalaxy.Create;
 var
-  ModuleName: WideString;
   Template: TScriptTemplUnit;
   TemplateCount, I: Integer;
-  DllSuffix, LibraryPrefix: WideString;
   Block: TBlockParEC;
-
-  procedure CheckModuleSize(
-      EncodedSize: Cardinal
-  ); { Caller-popped static link; filename at ParentFrame-4. Updates the startup integrity marker. }
-  var
-    Handle: THandle;
-    Size: Cardinal;
-  begin
-    Handle := FileOpen(AnsiString(ModuleName), 0);
-    Size := FileSeek(Handle, 0, fsFromEnd);
-    FileClose(Handle);
-    if 12345678 - Size <> EncodedSize then
-      ModuleSizeIntegrityStatus := RandomIntRange(996345752, 2014356243)
-    else if ModuleSizeIntegrityStatus <= 0 then
-      ModuleSizeIntegrityStatus := RandomIntRange(-2021352435, -1235457467);
-  end;
 
   function ParseCheatsDisabledFlag(
       Value: WideString
@@ -909,37 +879,7 @@ begin
   if Block.CountParams('CheatsDisabled') > 0 then
     if ParseCheatsDisabledFlag(TrimWideString(Block.GetParamByPathOrMarker('CheatsDisabled'))) then
       CheatsDisabled := True;
-  // These sizes identify the original Win32 DLL distribution. The FPC port
-  // builds its own libraries and uses the portable integrity marker instead.
-{$IF Defined(MSWINDOWS) and Defined(CPU386) and not Defined(FPC)}
-  // Preserve the native string construction and encoded module-size checks.
-  DllSuffix := 'll';
-  DllSuffix := '.d' + DllSuffix;
-  ModuleName := DecodeTextW('sotoenalm^_^aucah') + DllSuffix; // 'steam_ach'
-  if GetModuleHandleW(PWideChar(ModuleName)) <> 0 then
-    CheckModuleSize($BB554E);
-  ModuleName := DecodeTextW('sotoenalm^_^aupki') + DllSuffix; // 'steam_api'
-  if GetModuleHandleW(PWideChar(ModuleName)) <> 0 then
-    CheckModuleSize($BABDA6);
-  ModuleName := DecodeTextW('zoloimba') + DllSuffix; // 'zlib'
-  CheckModuleSize($BB734E);
-  ModuleName := DecodeTextW('MhastorhinxaGrakmae') + DllSuffix; // 'MatrixGame'
-  CheckModuleSize($A4CD4E);
-  ModuleName := DecodeTextW('ookogifa') + DllSuffix; // 'okgf'
-  CheckModuleSize($B3F14E);
-  ModuleName := DecodeTextW('xavriadeccomrie') + DllSuffix; // 'xvidcore'
-  CheckModuleSize($B09064);
-  LibraryPrefix := 'ib';
-  LibraryPrefix := 'l' + LibraryPrefix;
-  ModuleName := LibraryPrefix + DecodeTextW('osgaga-10a') + DllSuffix; // 'ogg-0'
-  CheckModuleSize($BB50FF);
-  ModuleName := LibraryPrefix + DecodeTextW('vrokrablius-->0') + DllSuffix; // 'vorbis-0'
-  CheckModuleSize($B99523);
-  ModuleName := LibraryPrefix + DecodeTextW('veohrablissufainlae') + DllSuffix; // 'vorbisfile'
-  CheckModuleSize($BB8916);
-{$ELSE}
-  ModuleSizeIntegrityStatus := RandomIntRange(-2021352435, -1235457467);
-{$ENDIF}
+  RandomIntRange(-2021352435, -1235457467); // Preserve the original startup draw.
   GameEndReason := gerDefault;
   PlayerRangerIndex := -1;
   for I := 0 to 8 do
@@ -2169,7 +2109,7 @@ begin
     if LoadedSaveVersion >= 56 then
       GenerationMachineHash := Buffer.GetUInt32
     else
-      GenerationMachineHash := ComputeMachineFingerprintCRC;
+      GenerationMachineHash := 0;
     Stage := 41;
     Count := Scripts.Count;
     for I := 0 to Count - 1 do
@@ -4901,7 +4841,6 @@ end;
 
 procedure TStar.SaveToBuffer(Buffer: TBufEC);
 var
-  FileName: WideString;
   I, Count: Integer;
   Planet: TPlanet;
   Asteroid: TAsteroid;
@@ -4909,62 +4848,7 @@ var
   Item: TItem;
   Drop: PMovingDropItemEntry;
   Missile: TMissile;
-  Extension, Prefix: WideString;
-
-  procedure CheckModuleCRC(
-      ExpectedCRC: Cardinal
-  ); { Caller-popped static link; filename at -4, star at -8. Updates global integrity status on mismatch. }
-  var
-    Data: TBufEC;
-  begin
-    Data := TBufEC.Create;
-    Data.LoadFromWideFilePath(PWideChar(FileName));
-    Data.AddIntegerValue(426333);
-    Data.AddIntegerValue(1052456);
-    Data.AddIntegerValue(-346336);
-    Data.AddIntegerValue(11111);
-    if Data.ComputeCrc32 <> ExpectedCRC then
-    begin
-      ModuleCrcIntegrityStatus := mcsMismatch;
-      if Id = 1 then
-        ModuleCrcFailureValue := 0;
-    end;
-    Data.Free;
-  end;
 begin
-  if ModuleCrcIntegrityStatus = mcsUnchecked then
-  begin
-    // FPC uses its own codecs/OKGF, including Pascal zlib. Their files cannot
-    // match the original game's DLL checksums, even on 32-bit Windows.
-{$IF Defined(MSWINDOWS) and Defined(CPU386) and not Defined(FPC)}
-    Extension := 'll';
-    Extension := '.d' + Extension;
-    FileName := DecodeTextW('sotoenalm^_^aucah') + Extension; // 'steam_ach'
-    if GetModuleHandleW(PWideChar(FileName)) <> 0 then
-      CheckModuleCRC($A5EA67A9);
-    FileName := DecodeTextW('sotoenalm^_^aupki') + Extension; // 'steam_api'
-    if GetModuleHandleW(PWideChar(FileName)) <> 0 then
-      CheckModuleCRC($FD0A392F);
-    FileName := DecodeTextW('zoloimba') + Extension; // 'zlib'
-    CheckModuleCRC($429862E3);
-    FileName := DecodeTextW('MhastorhinxaGrakmae') + Extension; // 'MatrixGame'
-    CheckModuleCRC($FAFF5F87);
-    FileName := DecodeTextW('ookogifa') + Extension; // 'okgf'
-    CheckModuleCRC($D027CDF5);
-    FileName := DecodeTextW('xavriadeccomrie') + Extension; // 'xvidcore'
-    CheckModuleCRC($B7C65763);
-    Prefix := 'ib';
-    Prefix := 'l' + Prefix;
-    FileName := Prefix + DecodeTextW('osgaga-10a') + Extension; // 'ogg-0'
-    CheckModuleCRC($3C9CD24C);
-    FileName := Prefix + DecodeTextW('vrokrablius-->0') + Extension; // 'vorbis-0'
-    CheckModuleCRC($E1CA75C7);
-    FileName := Prefix + DecodeTextW('veohrablissufainlae') + Extension; // 'vorbisfile'
-    CheckModuleCRC($D1ED59C5);
-{$ENDIF}
-    if ModuleCrcIntegrityStatus = mcsUnchecked then
-      ModuleCrcIntegrityStatus := mcsAccepted;
-  end;
   Buffer.AddDWord(Id);
   Buffer.AddIntegerValue(GenerationSeed);
   Buffer.AddDWord(RandomState);

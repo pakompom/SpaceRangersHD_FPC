@@ -210,8 +210,6 @@ end;
 procedure LoadCacheEntry(Data: TCacheDataEC; FromConfig: Boolean);
 begin
   try
-    if CacheLoadLoggingEnabled then
-      LogGameMessage(gllDebug, 'resources', 'Loading ' + Data.CacheKey);
     if FromConfig then
       LoadConfigData(Data)
     else
