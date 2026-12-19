@@ -39,8 +39,6 @@ type
 
   TWindowMessageCallbackGR = procedure(Message: Cardinal; WParam: Cardinal; LParam: Integer) of object;
 
-  TRuntimeCallbackGR = procedure;
-
   TDebugKeyCallbackGR = procedure(Key: Word);
 
   TMemoryStatusEx = TGameMemoryStatus;
@@ -114,8 +112,6 @@ type
   end;
 
 var
-
-  RuntimeActive: Boolean;
 
   VSyncEnabled: Boolean;
 
@@ -256,10 +252,6 @@ var
   SavePreviewGraph: TGraphBufGR;
 
   SecondarySavePreviewGraph: TGraphBufGR;
-
-  OnMessageIdle: TRuntimeCallbackGR;
-
-  OnMessageResume: TRuntimeCallbackGR;
 
   CCInterface: TCCInterface;
 
@@ -429,8 +421,6 @@ uses
 
 var
   DebugTextFileLock: TRTLCriticalSection;
-  LastWindowMessageTick: Cardinal;
-  MessageIdle: Boolean;
   PendingDisplayChange: Boolean;
   LastDisplayChangeTick: Cardinal;
   NormalGameLayoutSize, MobileHudLayoutSize: TPoint;
@@ -1787,16 +1777,9 @@ begin
         Result := 0;
         Exit;
       end;
-      Stage := 2;
-      if (GameTickCount - LastWindowMessageTick > 5000) and not MessageIdle then
-      begin
-        MessageIdle := True;
-        if Assigned(OnMessageIdle) then
-          OnMessageIdle;
-      end;
       Stage := 3;
       if LastMouseMessageTick <> 0 then
-        if (GameTickCount - LastMouseMessageTick > 100) and RuntimeActive then
+        if (GameTickCount - LastMouseMessageTick > 100) and GameWindowFocused then
         begin
           LastMouseMessageTick := GameTickCount;
           PostMouseMoveMessage;
@@ -1804,11 +1787,6 @@ begin
       Stage := 4;
       while PollGameMessage(Msg) do
       begin
-        Stage := 5;
-        if MessageIdle and Assigned(OnMessageResume) then
-          OnMessageResume;
-        MessageIdle := False;
-        LastWindowMessageTick := GameTickCount;
         Stage := 7;
         if Msg.message = WM_QUIT then
           ContinueLoop := 0;
@@ -1832,9 +1810,12 @@ begin
         end;
       end;
       Stage := 11;
-      if (ContinueLoop = 0) or RuntimeActive then
+      if ExitScreenLoop then
+        Exit(0);
+      if (ContinueLoop = 0) or CanRunScreenLoop then
         Break;
-      SysUtils.Sleep(1);
+      // Remain responsive to quit, resume and worker failures while paused.
+      WaitGameMessages(100);
     end;
     Result := ContinueLoop;
   except
@@ -1931,6 +1912,7 @@ end;
 procedure MainWindowProc(Message, WParam: Cardinal);
 var
   Index: Integer;
+  Activity: TGameWindowActivity;
 begin
   if (Message = WM_GAME_CANCEL_INPUT) or (Message = WM_GAME_DISPLAY_CHANGED) then
   begin
@@ -1964,22 +1946,25 @@ begin
   end
   else if Message = WM_ACTIVATEAPP then
   begin
-    if GameRenderer <> nil then
+    // SDL may already have superseded a queued gain with a loss.
+    Activity := GameWindowActivity;
+    if (WParam <> 0) and (Activity <> gwaActive) then
+      Exit;
+    if (GameRenderer <> nil) and (Activity <> gwaSuspended) then
       GameRenderer.PrepareTarget;
     if not WindowedModeRequested then
       SDL_SetWindowGrab(GameSDLWindow, Ord(WParam <> 0));
     if WParam <> 0 then
     begin
-      if Assigned(OnGameActivated) then
-        OnGameActivated(nil);
-    end
-    else
-    begin
-      if Assigned(OnGameDeactivated) then
-        OnGameDeactivated(nil);
-    end;
-    if WParam <> 0 then
-    begin
+      if SoundManager <> nil then
+        SoundManager.ApplyVolumes;
+      if RegisteredScreens[CurrentScreenId] <> nil then
+      begin
+        FullFrameRedrawRequested := True;
+        TMessageLoopGI(RegisteredScreens[CurrentScreenId]).InvalidateViewport;
+      end;
+      if MemorySnapshotActive and not RobotBattleActive then
+        RestoreGameFromMemorySnapshot;
       if CurrentScreenId = screenPlanetNO then
         TMessageLoopGI(RegisteredScreens[CurrentScreenId]).UpdateActionCursor(False)
       else if (CurrentScreenId = screenShip) or (CurrentScreenId = screenStarMap) then
@@ -1997,13 +1982,11 @@ begin
   end
   else if Message = WM_PAINT then
   begin
-    if WindowedModeRequested and (GameRenderer <> nil) then
+    if WindowedModeRequested and (GameRenderer <> nil) and (GameWindowActivity <> gwaSuspended) then
       PresentScreenBuffer;
   end
   else if Message = WM_CLOSE then
-    ExitScreenLoop := True
-  else if Message = WM_CANCELMODE then
-    RuntimeActive := False;
+    ExitScreenLoop := True;
 end;
 
 function BeginFramePresentation(Tick: Cardinal): Boolean;

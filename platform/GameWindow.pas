@@ -6,7 +6,6 @@ unit GameWindow;
 interface
 
 uses
-  Classes,
   Types,
   GameInput,
   SDL2;
@@ -14,6 +13,9 @@ uses
 type
   // Values are stored in CFG.TXT as MobileUI; missing preferences use Automatic.
   TGameUiMode = (gumAutomatic, gumDesktop, gumMobile);
+
+  // Only a visible desktop window can run without activation.
+  TGameWindowActivity = (gwaSuspended, gwaUnfocused, gwaActive);
 
   TGameDisplayMetrics = record
     // Window coordinates are SDL points; output and touch slop are physical
@@ -72,6 +74,7 @@ procedure LogGameVideoDiagnostics;
 // and key bindings. Lifecycle and platform notifications still use this pump.
 function PollGameMessage(out Message: TGameMessage; RawInput: PSDL_Event = nil): Boolean;
 function PostGameMessage(Message, WParam: Cardinal; LParam: Integer): Boolean;
+function GameWindowActivity: TGameWindowActivity;
 function GameWindowFocused: Boolean;
 function GameMouseInWindow: Boolean;
 function GamePointerAllowsEdgeScroll: Boolean;
@@ -95,7 +98,6 @@ procedure SetGameArcadeControls(Flags: Integer);
 var
   // Read by settings; apply changes through ConfigureGameUi at a tree rebuild.
   GameUiMode: TGameUiMode = gumAutomatic;
-  OnGameActivated, OnGameDeactivated: TNotifyEvent;
   GameSDLWindow: PSDL_Window;
   GameSDLRenderer: PSDL_Renderer;
   GameTextureGeneration, GameTargetGeneration: LongInt;
@@ -148,7 +150,8 @@ var
   LastVideoLog: TGameVideoLogSnapshot;
   DesktopMouseAvailable: Boolean;
   BrowserWindow: Boolean;
-  MobileWindow, FullscreenOnlyWindow, AppInBackground: Boolean;
+  MobileWindow, FullscreenOnlyWindow: Boolean;
+  HostState: (hsInactive, hsActive, hsBackground);
   MobileUiEnabled: Boolean;
   UiDisplayMetrics: TGameDisplayMetrics;
   MobileDensity: Double;
@@ -171,8 +174,7 @@ var
   PointerCursorActive: Boolean;
   TouchMode: Integer;
   TouchSlop: Integer;
-  HasPendingActivation: Boolean;
-  PendingActivation: Cardinal;
+  PendingDeactivation: Boolean;
   ArcadeControls: Cardinal;
 
 {$IFDEF ANDROID}
@@ -197,6 +199,11 @@ begin
 {$IFDEF SWITCH}
   Result := Result or SwitchMouseButtons;
 {$ENDIF}
+end;
+
+function AppInBackground: Boolean; inline;
+begin
+  Result := HostState = hsBackground;
 end;
 
 function GameMouseState(X, Y: PInteger): Cardinal;
@@ -974,9 +981,7 @@ begin
         SDL_ShowWindow(GameSDLWindow);
       // Resolve Auto again once the real surface and desktop decorations exist.
       HasPendingDisplayChange := True;
-      // Wayland maps the window only after a buffer is presented. The game waits
-      // for real focus before drawing its loading screen, so supply the first
-      // buffer here to avoid waiting for focus on an invisible surface.
+      // Wayland needs a buffer to map the window before the UI is ready.
 {$IFDEF MATRIX_HOSTED}
       if GameGpuActive then
         CheckGameSDL(GpuBlank, 'Presenting initial game frame')
@@ -1020,7 +1025,7 @@ begin
     CancelGamePointerInput;
     TouchMouseActive := False;
     PointerCursorActive := False;
-    HasPendingActivation := False;
+    PendingDeactivation := False;
     HasPendingDisplayChange := False;
     if VideoFaulted then
       Exit;
@@ -1210,11 +1215,11 @@ begin
       Message.Message := WM_GAME_DISPLAY_CHANGED;
       Exit;
     end;
-    if HasPendingActivation then
+    if PendingDeactivation then
     begin
-      HasPendingActivation := False;
+      PendingDeactivation := False;
       Message.Message := WM_ACTIVATEAPP;
-      Message.WParam := PendingActivation;
+      Message.WParam := 0;
       Exit;
     end;
     if (RawInput = nil) and (Touch <> nil) and Touch.Poll(Message) then
@@ -1355,15 +1360,14 @@ begin
       begin
         if AppInBackground then
           Continue;
-        AppInBackground := True;
+        HostState := hsBackground;
         CancelInput;
-        HasPendingActivation := True;
-        PendingActivation := 0;
+        PendingDeactivation := True;
         Exit;
       end;
       SDL_APP_DIDENTERFOREGROUND:
       begin
-        AppInBackground := False;
+        HostState := hsActive;
         Message.Message := WM_ACTIVATEAPP;
         Message.WParam := 1;
         Exit;
@@ -1402,13 +1406,19 @@ begin
           end;
           SDL_WINDOWEVENT_FOCUS_LOST:
           begin
+            if (BrowserWindow or FullscreenOnlyWindow) and not AppInBackground then
+              HostState := hsInactive;
             CancelInput;
-            HasPendingActivation := True;
-            PendingActivation := 0;
+            PendingDeactivation := True;
             Exit;
           end;
           SDL_WINDOWEVENT_FOCUS_GAINED:
           begin
+            // Only DIDENTERFOREGROUND can resume a withdrawn surface.
+            if AppInBackground then
+              Continue;
+            if BrowserWindow or FullscreenOnlyWindow then
+              HostState := hsActive;
             Message.Message := WM_ACTIVATEAPP;
             Message.WParam := 1;
             Exit;
@@ -1588,6 +1598,28 @@ begin
   Event.User.Data1 := Pointer(PtrUInt(WParam));
   Event.User.Data2 := Pointer(PtrInt(LParam));
   Result := SDL_PushEvent(Event) = 1;
+end;
+
+function GameWindowActivity: TGameWindowActivity;
+var
+  Flags: Cardinal;
+begin
+  if (GameSDLWindow = nil) or AppInBackground then
+    Exit(gwaSuspended);
+  // A host can resume a surface without giving it keyboard focus. Desktop
+  // focus, in contrast, is authoritative only after draining queued events.
+  if BrowserWindow or FullscreenOnlyWindow then
+  begin
+    if HostState = hsActive then
+      Exit(gwaActive);
+    Exit(gwaSuspended);
+  end;
+  Flags := SDL_GetWindowFlags(GameSDLWindow);
+  if Flags and (SDL_WINDOW_HIDDEN or SDL_WINDOW_MINIMIZED) <> 0 then
+    Exit(gwaSuspended);
+  if Flags and SDL_WINDOW_INPUT_FOCUS = 0 then
+    Exit(gwaUnfocused);
+  Result := gwaActive;
 end;
 
 function GameWindowFocused: Boolean;
@@ -1782,7 +1814,7 @@ function GameMessagesPending: Boolean;
 begin
   Result :=
       HasPendingEvent
-          or HasPendingActivation
+          or PendingDeactivation
           or HasPendingDisplayChange
           or ((Touch <> nil) and Touch.Pending)
           or (TextPosition > 0) and (TextPosition <= Length(TextInput))

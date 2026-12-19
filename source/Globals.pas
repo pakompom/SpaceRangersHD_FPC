@@ -650,6 +650,10 @@ procedure RecreateSpaceProcess(const ConfigName: WideString);
 
 procedure RunMainScreenStateLoop;
 
+function CanRunScreenLoop: Boolean;
+
+procedure PresentUiFrame(Screen: TMessageLoopGI);
+
 procedure CheckGalaxyWorkerFailures;
 
 procedure StopGalaxyWorkers;
@@ -1867,6 +1871,32 @@ begin
   end;
 end;
 
+var
+  // A visible desktop launch can finish loading even if its launcher keeps
+  // focus. Rebuilding the UI for a display change must preserve this state.
+  InitialMenuPending: Boolean = True;
+
+function CanRunScreenLoop: Boolean;
+begin
+  case GameWindowActivity of
+    gwaActive: Result := True;
+    gwaUnfocused:
+      Result := WindowedModeRequested or (InitialMenuPending and (MessageLoopStack <> nil) and (MessageLoopStack.Count = 1));
+  else
+    Result := False;
+  end;
+end;
+
+procedure PresentUiFrame(Screen: TMessageLoopGI);
+begin
+  // Both the regular draw and the shutter timer can submit the first
+  // uncovered menu frame. Window exposes only replay an existing buffer.
+  PresentScreenBuffer;
+  if InitialMenuPending and (Screen = MainMenuScreen) and (OffscreenTexture = nil)
+      and (MessageLoopStack.Count = 1) and not MainMenuScreen.LoadPanel.IsAnimatingShutters then
+    InitialMenuPending := False;
+end;
+
 procedure RunMainScreenStateLoop;
 var
   LastLoggedScreen: TGameScreenId;
@@ -1877,6 +1907,9 @@ begin
   begin
     CurrentScreenId := RequestedScreenId;
     RequestedScreenId := screenNone;
+    // A hotkey may leave the menu before the shutters finish opening.
+    if (CurrentScreenId <> screenMainMenu) and not ((CurrentScreenId = screenLoad) and (PostLoadScreenId = screenMainMenu)) then
+      InitialMenuPending := False;
     ScreenName := 'screen #' + IntToStr(Ord(CurrentScreenId));
     try
       if RegisteredScreens[CurrentScreenId] <> nil then

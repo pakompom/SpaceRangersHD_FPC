@@ -1885,7 +1885,7 @@ begin
             FinishQueuedDraw;
             Stage := 17;
             if PresentNow then
-              PresentScreenBuffer;
+              PresentUiFrame(Self);
           end
           else
             SysUtils.Sleep(1);
@@ -2148,7 +2148,8 @@ begin
   begin
     DrawQueuedUpdateRects;
     FinishQueuedDraw;
-    PresentFrameIfDue;
+    if BeginFramePresentation(GameTickCount) then
+      PresentUiFrame(Self);
   end;
 end;
 

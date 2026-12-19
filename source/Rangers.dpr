@@ -311,15 +311,7 @@ uses
   aGalaxyStruct,
   GI_PSWeapon17Kafacitor;
 
-type
-  TAD = class(TObject)
-  public
-    procedure ApplicationActivated(Sender: TObject);
-    procedure ApplicationDeactivated(Sender: TObject);
-  end;
-
 var
-  ApplicationEvents: TAD;
   ArgumentIndex: Integer;
   LanguageFileName: AnsiString;
   LanguageLine: AnsiString;
@@ -362,61 +354,6 @@ begin
   end;
 end;
 {$ENDIF}
-
-procedure HandleApplicationActivated;
-begin
-  RuntimeActive := True;
-  if SoundManager <> nil then
-    SoundManager.ApplyVolumes;
-  if RegisteredScreens[CurrentScreenId] <> nil then
-  begin
-    FullFrameRedrawRequested := True;
-    (TObject(RegisteredScreens[CurrentScreenId]) as TMessageLoopGI).InvalidateViewport;
-  end;
-  if MemorySnapshotActive and not RobotBattleActive then
-    RestoreGameFromMemorySnapshot;
-end;
-
-procedure TAD.ApplicationActivated(Sender: TObject);
-begin
-  HandleApplicationActivated;
-end;
-
-procedure HandleApplicationDeactivated;
-begin
-{$IFNDEF ANDROID}
-  if WindowedModeRequested then
-    Exit;
-{$ENDIF}
-  RuntimeActive := False;
-end;
-
-procedure TAD.ApplicationDeactivated(Sender: TObject);
-begin
-  HandleApplicationDeactivated;
-end;
-
-procedure HandleMessageIdle; { Checks background work, but this build performs no idle action. Assigned to GR_Main.OnMessageIdle. Removing the empty tests changes native behavior and bytes. }
-begin
-  if MemorySnapshotActive then
-    Exit;
-  if Galaxy = nil then
-    Exit;
-  if (NewGameGenerationThread <> nil) and NewGameGenerationThread.IsRunning then
-    Exit;
-  if (GameLoadScreen <> nil) and GameLoadScreen.IsLoading then
-    Exit;
-  if IsTurnCalculationRunning then
-    Exit;
-end;
-
-procedure HandleMessageResume; { Empty conditional callback assigned to GR_Main.OnMessageResume. }
-begin
-  if MemorySnapshotActive then
-    Exit;
-  if Galaxy = nil then
-    Exit;
-end;
 
 procedure PurgeCacheDirectoryFiles; { Nonrecursive; restores the previous working directory. }
 var
@@ -501,11 +438,6 @@ begin
   MainRuntimeThreadId := System.GetCurrentThreadID;
   GR_Main.CCInterface := TCCInterface.Create;
   DebugKeyCallback := HandleDebugKey;
-  OnMessageIdle := @HandleMessageIdle;
-  OnMessageResume := @HandleMessageResume;
-  ApplicationEvents := TAD.Create;
-  OnGameActivated := ApplicationEvents.ApplicationActivated;
-  OnGameDeactivated := ApplicationEvents.ApplicationDeactivated;
   for ArgumentIndex := 1 to ParamCount do
     if LowerCase(ParamStr(ArgumentIndex)) = 'savemergedcfg' then
       DumpLoadedConfig := True;

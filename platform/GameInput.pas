@@ -52,7 +52,6 @@ const
   VK_TAB = 9;
   VK_UP = 38;
   WM_ACTIVATEAPP = 28;
-  WM_CANCELMODE = 31;
   WM_CHAR = 258;
   WM_CLOSE = 16;
   WM_DESTROY = 2;
