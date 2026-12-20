@@ -93,8 +93,7 @@ type
     procedure ApplyVolumes(MusicOnly: Boolean = False);
     procedure UpdateFades;
     procedure PlaySound(const Path: WideString);
-    function PlayEffect(const Path: WideString; Group: Integer; Volume: Single; Pan: Single): TSoundBuffer;
-    function PlayLoop(const Path: WideString; Group: Integer; Volume: Single; Pan: Single): TSoundBuffer;
+    procedure PlayEffect(const Path: WideString; Group: Integer; Volume, Pan: Single; Controller: TSoundBufferControl = nil);
     procedure SignalStop;
   end;
 
@@ -186,11 +185,7 @@ begin
     begin
       Volume := Value;
       if Buffer = nil then
-      begin
-        Buffer := SoundManager.PlayLoop(SoundPath, SoundGroup, Volume, Pan);
-        if Buffer <> nil then
-          Buffer.Controller := Self;
-      end
+        SoundManager.PlayEffect(SoundPath, SoundGroup, Volume, Pan, Self)
       else
         Buffer.SetVolumeScale(Volume);
     end;
@@ -211,11 +206,7 @@ begin
   if Looping then
   begin
     if Buffer = nil then
-    begin
-      Buffer := SoundManager.PlayLoop(SoundPath, SoundGroup, Volume, Pan);
-      if Buffer <> nil then
-        Buffer.Controller := Self;
-    end
+      SoundManager.PlayEffect(SoundPath, SoundGroup, Volume, Pan, Self)
     else
       Buffer.SetPan(Pan);
   end
@@ -229,9 +220,7 @@ begin
     Exit;
   if Buffer <> nil then
     Clear;
-  Buffer := SoundManager.PlayEffect(SoundPath, SoundGroup, Volume, Pan);
-  if Buffer <> nil then
-    Buffer.Controller := Self;
+  SoundManager.PlayEffect(SoundPath, SoundGroup, Volume, Pan, Self);
 end;
 
 function TSoundBufferControl.IsPlaying: Boolean;
@@ -711,6 +700,10 @@ var
 begin
   Lock.Enter;
   try
+    // A barrage can retry thousands of grouped sounds between mixer
+    // blocks. Skip the per-voice status checks until something stops.
+    if (DirectSound <> nil) and not DirectSound.ConsumeBufferStops then
+      Exit;
     NextBuffer := FirstBuffer;
     while NextBuffer <> nil do
     begin
@@ -776,107 +769,54 @@ begin
 end;
 
 procedure TSoundControl.PlaySound(const Path: WideString);
-var
-  Control: TCSoundControlEC;
-  Sound: TCSoundEC;
-  Buffer: TSoundBuffer;
 begin
-  if Path = '' then
-    Exit;
-  if not SoundEnabled then
-    Exit;
-  Control := nil;
-  RemoveFinishedBuffers;
-  try
-    Control := TCSoundControlEC.Create;
-    Control.SetCacheKey(Path);
-    Sound := AcquireCachedSound(Control);
-    Buffer := AddBuffer;
-    Buffer.AutoRelease := True;
-    Buffer.Write(Sound.SampleData, Sound.SampleDataSize, @Sound.Format);
-    Buffer.SetVolume(SoundVolume);
-    Buffer.SetVolumeScale(1);
-    Buffer.Play(False);
-  finally
-    if Control <> nil then
-    begin
-      Control.Release;
-      Control.Free;
-    end;
-  end;
+  PlayEffect(Path, 0, 1, 0);
 end;
 
-function TSoundControl.PlayEffect(const Path: WideString; Group: Integer; Volume, Pan: Single): TSoundBuffer;
+procedure TSoundControl.PlayEffect(const Path: WideString; Group: Integer; Volume, Pan: Single; Controller: TSoundBufferControl);
 var
   Control: TCSoundControlEC;
   Sound: TCSoundEC;
   Buffer: TSoundBuffer;
 begin
-  Result := nil;
-  if Path = '' then
+  if (Path = '') or not SoundEnabled then
     Exit;
-  if not SoundEnabled then
-    Exit;
-  Control := nil;
   RemoveFinishedBuffers;
   if (Group <> 0) and SuppressGroup(Group, Volume) then
     Exit;
+  Control := TCSoundControlEC.Create;
   try
-    Control := TCSoundControlEC.Create;
     Control.SetCacheKey(Path);
     Sound := AcquireCachedSound(Control);
-    Buffer := AddBuffer;
-    Buffer.SoundGroup := Group;
-    Buffer.AutoRelease := True;
-    Buffer.Write(Sound.SampleData, Sound.SampleDataSize, @Sound.Format);
-    Buffer.SetVolume(SoundVolume);
-    Buffer.SetVolumeScale(Volume);
-    Buffer.SetPan(Pan);
-    Buffer.Play(False);
-    Result := Buffer;
-  finally
-    if Control <> nil then
-    begin
-      Control.Release;
-      Control.Free;
+    // Publish the voice and its controller together. A failed start
+    // cannot signal a playback stop, so unlink it here.
+    Lock.Enter;
+    try
+      Buffer := AddBuffer;
+      try
+        Buffer.SoundGroup := Group;
+        Buffer.AutoRelease := True;
+        Buffer.Write(Sound.SampleData, Sound.SampleDataSize, @Sound.Format);
+        Buffer.SetVolume(SoundVolume);
+        Buffer.SetVolumeScale(Volume);
+        if Pan <> 0 then
+          Buffer.SetPan(Pan);
+        Buffer.Play((Controller <> nil) and Controller.Looping);
+        if Controller <> nil then
+        begin
+          Buffer.Controller := Controller;
+          Controller.Buffer := Buffer;
+        end;
+      except
+        RemoveBuffer(Buffer);
+        raise;
+      end;
+    finally
+      Lock.Leave;
     end;
-  end;
-end;
-
-function TSoundControl.PlayLoop(const Path: WideString; Group: Integer; Volume, Pan: Single): TSoundBuffer;
-var
-  Control: TCSoundControlEC;
-  Sound: TCSoundEC;
-  Buffer: TSoundBuffer;
-begin
-  Result := nil;
-  if Path = '' then
-    Exit;
-  if not SoundEnabled then
-    Exit;
-  Control := nil;
-  RemoveFinishedBuffers;
-  if (Group <> 0) and SuppressGroup(Group, Volume) then
-    Exit;
-  try
-    Control := TCSoundControlEC.Create;
-    Control.SetCacheKey(Path);
-    Sound := AcquireCachedSound(Control);
-    Buffer := AddBuffer;
-    Buffer.SoundGroup := Group;
-    Buffer.AutoRelease := True;
-    Buffer.Write(Sound.SampleData, Sound.SampleDataSize, @Sound.Format);
-    Buffer.SetVolume(SoundVolume);
-    Buffer.SetVolumeScale(Volume);
-    Buffer.SetPan(Pan);
-    Buffer.Play(True);
-    Result := Buffer;
   finally
-    if Control <> nil then
-    begin
-      Control.Release;
-      Control.Free;
-    end;
+    Control.Release;
+    Control.Free;
   end;
 end;
 

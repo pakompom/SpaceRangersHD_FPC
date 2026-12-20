@@ -55,6 +55,7 @@ type
 
   IDirectSound = interface(IInterface)
     procedure CheckFailure;
+    function ConsumeBufferStops: Boolean;
     function CreateSoundBuffer(const Format: TSoundWaveFormat; ByteCount: Cardinal; out Buffer: IDirectSoundBuffer): LongInt; stdcall;
   end;
 

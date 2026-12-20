@@ -41,6 +41,7 @@ type
     LeftGain, RightGain: Single;
     Notifications: array of TDSPositionNotify;
     procedure UpdateGains;
+    procedure MarkStopped;
     function Sample(Frame, Channel: Integer): Single;
     procedure NotifyRange(FirstByte, AfterByte: Cardinal);
     procedure Mix(Output: PSingle; Frames: Integer);
@@ -72,7 +73,9 @@ type
     MixerLock: TRTLCriticalSection;
     MixerLockReady: Boolean;
     Mixer: TGameAudioMixer;
+    BufferStopped: Boolean;
     procedure CheckFailure;
+    function ConsumeBufferStops: Boolean;
     procedure Lock;
     procedure Unlock;
     procedure Mix(Samples: PSingle; Frames: Integer);
@@ -148,6 +151,19 @@ end;
 procedure TGameSound.Unlock;
 begin
   LeaveCriticalSection(MixerLock);
+end;
+
+function TGameSound.ConsumeBufferStops: Boolean;
+begin
+  // Take all stops from one mixer block together. A stop during the
+  // caller's cleanup pass stays pending for its next pass.
+  Lock;
+  try
+    Result := BufferStopped;
+    BufferStopped := False;
+  finally
+    Unlock;
+  end;
 end;
 
 constructor TGameSound.Create;
@@ -274,6 +290,17 @@ begin
   end;
 end;
 
+procedure TGameSoundBuffer.MarkStopped;
+begin
+  // Called with the mixer locked. Releasing a finished buffer calls
+  // Stop again and must not request another cleanup pass.
+  if Playing then
+  begin
+    Playing := False;
+    Owner.BufferStopped := True;
+  end;
+end;
+
 procedure TGameSoundBuffer.NotifyRange(FirstByte, AfterByte: Cardinal);
 var
   Notice: Integer;
@@ -285,7 +312,7 @@ begin
       // The decoder thread may not run until after this mixer block.
       if Notifications[Notice].StopPlayback then
       begin
-        Playing := False;
+        MarkStopped;
         Cursor := 0;
       end;
       SetGameEvent(Notifications[Notice].EventHandle);
@@ -345,7 +372,7 @@ begin
     begin
       if not Looping then
       begin
-        Playing := False;
+        MarkStopped;
         Cursor := 0;
         Break;
       end;
@@ -474,7 +501,7 @@ function TGameSoundBuffer.Stop: LongInt;
 begin
   Owner.Lock;
   try
-    Playing := False;
+    MarkStopped;
   finally
     Owner.Unlock;
   end;
