@@ -130,6 +130,16 @@ original behavior that the port preserves for compatibility.
 
 ## Drawing, presentation and desktop input
 
+- **Profile defaults and Auto.** New desktop and Android profiles match the
+  High preset's visual effects while keeping automatic resolution, 100% music
+  volume and the retail limit of 7 turn replays. Build 2.1.1880 shortened
+  replay history to reduce save size. Selecting High or Auto sets the limit
+  to 30. Existing profiles keep their settings.
+  Auto now selects High without measuring CPU speed. New profiles start
+  `Wind`, `SpaceImage` and `Comet` at 2, the values the old Auto selected on
+  fast PCs. Retail shipped all three at 1. Match `SpaceImage` when comparing
+  gameplay across profiles because denser backgrounds consume more draws
+  from the game's shared random number generator.
 - **Faster loading.** Skips artificial progress-bar delays and loading-screen
   shutters. Enabled by default; can be disabled in game settings.
 - **Software raster operations.** `source/graphics/GR_GraphBuf.pas`,

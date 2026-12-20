@@ -365,8 +365,6 @@ function FindCursorByName(const Name: WideString): TCursorUnit;
 
 procedure PostMouseMoveMessage;
 
-function MeasureCpuClockMHz: Double;
-
 {$IFDEF MSWINDOWS}
 function ReadRegistryText(Root: PtrUInt; KeyPath: WideString; ValueName: WideString; DefaultValue: WideString): WideString;
 
@@ -1183,9 +1181,6 @@ begin
   else
     DetailText := WideString(' (' + IntToStr(Count) + ' cores)');
   LogGameMessage(gllInfo, 'config', 'Processor=' + ExtraText + DetailText);
-{$IFDEF MSWINDOWS}
-  LogGameMessage(gllInfo, 'config', 'CPU clock estimate=' + IntToStr(Round(MeasureCpuClockMHz)) + ' MHz');
-{$ENDIF}
   MemoryStatus.Length := SizeOf(MemoryStatus);
   QueryGameMemory(MemoryStatus);
   LogGameMessage(
@@ -1224,6 +1219,10 @@ begin
     LogGameMessage(gllInfo, 'config', 'Creating user configuration: ' + Text);
     CopyGameFile('cfg.txt', Text);
     UserSettingsConfig.LoadFromTextFileWithEncodingProbe(PWideChar(Text), True);
+    // Match High's visual effects and keep the template's shorter replay history.
+    UserSettingsConfig.SetOrAddParam('Wind', '2');
+    UserSettingsConfig.SetOrAddParam('SpaceImage', '2');
+    UserSettingsConfig.SetOrAddParam('Comet', '2');
     UserSettingsConfig.AddParam('CurrentVersion', GameVersionText);
     UserSettingsConfig.AddParam('VideoMemSizeLimit', '256');
     UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
@@ -1240,10 +1239,6 @@ begin
     else if UserSettingsConfig.GetParamByPathOrMarker('CurrentVersion') <> GameVersionText then
     begin
       LogGameMessage(gllInfo, 'config', 'Updating user configuration to version ' + GameVersionText + ': ' + Text);
-      if (UserSettingsConfig.GetParam('CurrentVersion') = '2.1.1800')
-          and (UserSettingsConfig.CountParamsByPath('CountFilmSave') > 0)
-          and (UserSettingsConfig.GetParamByPathOrMarker('CountFilmSave') = '30') then
-        UserSettingsConfig.SetOrAddParam('CountFilmSave', '7');
       UserSettingsConfig.SetOrAddParam('CurrentVersion', GameVersionText);
       UserSettingsConfig.SaveTextFile(PWideChar(Text), True, False);
     end;
@@ -2282,11 +2277,6 @@ begin
   GetGameMouse(Point);
 
   PostGameMessage(WM_MOUSEMOVE, 0, Word(Point.X) or (Word(Point.Y) shl 16));
-end;
-
-function MeasureCpuClockMHz: Double;
-begin
-  Result := GameCpuClockMHz;
 end;
 
 {$IFDEF MSWINDOWS}

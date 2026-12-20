@@ -19,7 +19,6 @@ function LockGameInstance: Boolean;
 // Monotonic milliseconds since SDL started. The two widths share an epoch.
 function GameTickCount64: QWord;
 function GameTickCount: Cardinal;
-function GameCpuClockMHz: Double;
 function GameOperatingSystemDescription: UnicodeString;
 function GameUserDirectory: UnicodeString;
 function SameGamePathName(const Left, Right: UnicodeString): Boolean;
@@ -49,7 +48,6 @@ uses
 {$ENDIF}
 {$IFDEF MSWINDOWS}
   ,
-  Registry,
   Windows,
   WinDirs
 {$ENDIF}
@@ -533,67 +531,6 @@ begin
   Result := 'WebAssembly browser (host OS unavailable)';
 {$ELSE}
   Result := 'Operating system details unavailable';
-{$ENDIF}
-end;
-
-function GameCpuClockMHz: Double;
-{$IFDEF DARWIN}
-var
-  Frequency: QWord;
-  Size: size_t;
-{$ENDIF}
-{$IFDEF MSWINDOWS}
-var
-  Key: TRegistry;
-{$ENDIF}
-{$IFDEF LINUX}
-var
-  Lines: TStringList;
-  Line: string;
-  Split: Integer;
-  Format: TFormatSettings;
-  Value: Double;
-{$ENDIF}
-begin
-  // Used by logging and the graphics auto-preset, not by simulation timing.
-  // ARM's timer frequency is not its CPU clock. Keep the game's 1500 MHz
-  // fallback when the OS does not report a processor frequency.
-  Result := 1500;
-{$IFDEF DARWIN}
-  Size := SizeOf(Frequency);
-  if (FPsysctlbyname('hw.cpufrequency', @Frequency, @Size, nil, 0) = 0) and (Size = SizeOf(Frequency)) and (Frequency > 0) then
-    Result := Frequency / 1000000;
-{$ENDIF}
-{$IFDEF MSWINDOWS}
-  Key := TRegistry.Create(KEY_READ);
-  try
-    Key.RootKey := HKEY_LOCAL_MACHINE;
-    if Key.OpenKeyReadOnly('HARDWARE\DESCRIPTION\System\CentralProcessor\0') then
-      if Key.ValueExists('~MHz') then
-        Result := Key.ReadInteger('~MHz');
-  finally
-    Key.Free;
-  end;
-{$ENDIF}
-{$IFDEF LINUX}
-  if not FileExists('/proc/cpuinfo') then
-    Exit;
-  Lines := TStringList.Create;
-  try
-    if not LoadProcFile(Lines, '/proc/cpuinfo') then
-      Exit;
-    Format := DefaultFormatSettings;
-    Format.DecimalSeparator := '.';
-    for Line in Lines do
-    begin
-      Split := Pos(':', Line);
-      if (Split > 0) and (Trim(Copy(Line, 1, Split - 1)) = 'cpu MHz') then
-        if TryStrToFloat(Trim(Copy(Line, Split + 1, MaxInt)), Value, Format) and (Value > 0) then
-          Exit(Value);
-    end;
-  finally
-    Lines.Free;
-  end;
 {$ENDIF}
 end;
 

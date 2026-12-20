@@ -74,7 +74,6 @@ type
     procedure HighPresetClicked(Sender: TObjectGI);
     procedure MediumPresetClicked(Sender: TObjectGI);
     procedure LowPresetClicked(Sender: TObjectGI);
-    procedure AutoPresetClicked(Sender: TObjectGI);
     procedure CancelClicked(Sender: TObjectGI);
     procedure RefreshModeUi;
     procedure ModeMouseEnter(Sender: TObjectGI);
@@ -92,8 +91,6 @@ var
   SettingsModeColorNormal: Cardinal;
 
   SettingsModeColorHighlighted: Cardinal;
-
-function EstimateCpuClockMHz: Double;
 
 implementation
 
@@ -132,11 +129,6 @@ uses
 
 const
   SettingsGroups = [0, 1, 2, 4, 5]; // Original group numbers, including the two battle panels.
-
-function EstimateCpuClockMHz: Double;
-begin
-  Result := GameCpuClockMHz;
-end;
 
 function OptionCaption(const Key, English, Russian: WideString): WideString;
 begin
@@ -201,7 +193,7 @@ begin
   with GetByName('ButADown') as TGraphButtonGI do
     UpCallback := LowPresetClicked;
   with GetByName('ButAAuto') as TGraphButtonGI do
-    UpCallback := AutoPresetClicked;
+    UpCallback := HighPresetClicked;
   with GetByName('MainPanel') do
     KeyDownCallback := MainPanelKeyDown;
   with GetByName('ButGroup0') as TGraphButtonGI do
@@ -1462,156 +1454,6 @@ begin
   SetOptionValue('RobotMusicVolume', 75);
   ActiveGroupIndex := SavedGroup;
   ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMin'), mbgOK);
-end;
-
-procedure TfCfgSettings.AutoPresetClicked(Sender: TObjectGI);
-var
-  SavedGroup, ClockMHz, MemoryMB: Integer;
-  Memory: TGameMemoryStatus;
-begin
-  ClockMHz := Round(Min(Min(EstimateCpuClockMHz, EstimateCpuClockMHz), EstimateCpuClockMHz));
-  QueryGameMemory(Memory);
-  MemoryMB := Memory.TotalPhys shr 20;
-  SavedGroup := ActiveGroupIndex;
-  ActiveGroupIndex := 0;
-  SetOptionValue('CountFilmSave', 30);
-  SetOptionValue('ScrollSpeed', 20);
-  if (ClockMHz < 1000) then
-  begin
-    SetOptionValue('FilmSpeed', 0);
-  end
-  else if (ClockMHz < 2000) then
-  begin
-    SetOptionValue('FilmSpeed', 1);
-  end
-  else
-  begin
-    SetOptionValue('FilmSpeed', 2);
-  end;
-  SetOptionValue('BeginCalcNextTurn', 100);
-  ActiveGroupIndex := 1;
-  if not GameWindowIsFullscreenOnly then
-    SetOptionValue('Resolution', 2);
-  SetOptionValue('Brightness', 50);
-  SetOptionValue('Contrast', 50);
-  SetOptionValue('Video', Ord(ClockMHz >= 500));
-  SetOptionValue('BGImage', 1);
-  SetOptionValue('AnimCaptain', Ord(ClockMHz >= 500));
-  SetOptionValue('AnimShip', 1);
-  SetOptionValue('AnimItem', Ord(ClockMHz >= 300));
-  if ((ClockMHz < 700) or (MemoryMB < 200)) then
-  begin
-    SetOptionValue('AnimGov', 0);
-  end
-  else if ((ClockMHz < 1500) or ((MemoryMB < 300) and (ClockMHz < 2400))) then
-  begin
-    SetOptionValue('AnimGov', 1);
-  end
-  else
-  begin
-    SetOptionValue('AnimGov', 2);
-  end;
-  if ((ClockMHz < 1500) or ((MemoryMB < 300) and (ClockMHz < 2400))) then
-  begin
-    SetOptionValue('AnimMenuShip', 0);
-  end
-  else
-  begin
-    SetOptionValue('AnimMenuShip', 1);
-  end;
-  // The original only disabled this preset for hosts older than Windows XP.
-  SetOptionValue('SoftwareCursor', Ord(GameWindowHasSystemCursor));
-  SetOptionValue('AnimHangar', Ord((ClockMHz >= 2000) or ((ClockMHz >= 1400) and (MemoryMB > 500))));
-  SetOptionValue('AnimStar', Ord(ClockMHz >= 500));
-  if (ClockMHz < 500) then
-  begin
-    SetOptionValue('SpaceImage', 0);
-  end
-  else if (ClockMHz < 1900) then
-  begin
-    SetOptionValue('SpaceImage', 1);
-  end
-  else
-  begin
-    SetOptionValue('SpaceImage', 2);
-  end;
-  SetOptionValue('SputnikShow', Ord(ClockMHz >= 500));
-  SetOptionValue('CircleAction', 0);
-  if (ClockMHz < 500) then
-  begin
-    SetOptionValue('Tail', 0);
-  end
-  else if (ClockMHz < 1000) then
-  begin
-    SetOptionValue('Tail', 1);
-  end
-  else
-  begin
-    SetOptionValue('Tail', 2);
-  end;
-  if (ClockMHz < 500) then
-  begin
-    SetOptionValue('Comet', 0);
-  end
-  else if (ClockMHz < 1000) then
-  begin
-    SetOptionValue('Comet', 1);
-  end
-  else
-  begin
-    SetOptionValue('Comet', 2);
-  end;
-  if (ClockMHz < 500) then
-  begin
-    SetOptionValue('Wind', 0);
-  end
-  else if (ClockMHz < 1000) then
-  begin
-    SetOptionValue('Wind', 1);
-  end
-  else
-  begin
-    SetOptionValue('Wind', 2);
-  end;
-  SetOptionValue('PlanetClouds', Ord(ClockMHz >= 1900));
-  SetOptionValue('PlanetAtm', Ord(ClockMHz >= 1900));
-  SetOptionValue('AnimChangeForm', Ord(ClockMHz >= 1900));
-  SetOptionValue('AnimMainFon', Ord(ClockMHz >= 1500));
-  ActiveGroupIndex := 2;
-  SetOptionValue('Sound', Ord(ClockMHz >= 200));
-  SetOptionValue('SoundInSpace', Ord(ClockMHz >= 200));
-  SetOptionValue('SoundVolume', 100);
-  SetOptionValue('Music', Ord(ClockMHz >= 400));
-  SetOptionValue('MusicInSpace', Ord(ClockMHz >= 400));
-  SetOptionValue('MusicVolume', 75);
-  ActiveGroupIndex := 4;
-  SetOptionValue('RobotBrightness', 50);
-  SetOptionValue('RobotContrast', 50);
-  SetOptionValue('RobotShowStencilShadows', Ord(ClockMHz >= 2400));
-  SetOptionValue('RobotShowProjShadows', Ord(ClockMHz >= 2000));
-  SetOptionValue('RobotRobotShadow', Ord(ClockMHz >= 2400));
-  SetOptionValue('RobotLandTexturesGloss', Ord(ClockMHz >= 2000));
-  SetOptionValue('RobotObjTexturesGloss', Ord(ClockMHz >= 2000));
-  if (ClockMHz >= 2000) then
-  begin
-    SetOptionValue('RobotSky', 2);
-  end
-  else if (ClockMHz >= 1000) then
-  begin
-    SetOptionValue('RobotSky', 1);
-  end
-  else
-  begin
-    SetOptionValue('RobotSky', 0);
-  end;
-  SetOptionValue('RobotSoftwareCursor', 0);
-  ActiveGroupIndex := 5;
-  SetOptionValue('RobotSound', Ord(ClockMHz >= 700));
-  SetOptionValue('RobotSoundVolume', 100);
-  SetOptionValue('RobotMusic', Ord(ClockMHz >= 1500));
-  SetOptionValue('RobotMusicVolume', 75);
-  ActiveGroupIndex := SavedGroup;
-  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.Auto'), mbgOK);
 end;
 
 procedure TfCfgSettings.CancelClicked(Sender: TObjectGI);
