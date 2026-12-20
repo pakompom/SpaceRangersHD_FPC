@@ -2818,7 +2818,14 @@ var
 begin
   Slot := Timer.DueTick and High(TimerHeads);
   if TimerHeads[Slot] = Timer then
-    TimerHeads[Slot] := nil;
+  begin
+    // Cancelling one effect must not lose the insertion point for the
+    // thousands of other effects still due on the same tick.
+    if (Timer.Next <> nil) and (Timer.Next.DueTick = Timer.DueTick) then
+      TimerHeads[Slot] := Timer.Next
+    else
+      TimerHeads[Slot] := nil;
+  end;
   if Timer.Prev <> nil then
     Timer.Prev.Next := Timer.Next
   else
