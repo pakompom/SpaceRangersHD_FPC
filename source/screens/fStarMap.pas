@@ -62,6 +62,7 @@ type
     function TouchItemSelectionValid: Boolean;
     procedure ClearTouchItem;
     procedure DrawMapFrame(FromLoop: Boolean);
+    procedure BeginFilmPlayback;
   public
     LoadPanel: TfPanelLoad;
     Mode: TStarMapMode;
@@ -6615,28 +6616,8 @@ begin
   end;
   ContinueTurnCalculation := False;
   FilmProgressTimer := ScheduleCallbackTimer(50, 50, UpdateTurnCalculation);
-  NextFilmCommand := SecondaryFilm.FirstCommand;
   Mode := smmTurnFilm;
-  FilmFrameIntervalMs := GetTurnFilmFrameInterval(SecondaryFilm.InitialActivity);
-  if SecondaryFilm.InitialActivity = SecondaryFilm.FinalActivity then
-    FilmFrameIntervalDelta := 0
-  else
-    FilmFrameIntervalDelta :=
-        (GetTurnFilmFrameInterval(SecondaryFilm.FinalActivity) - GetTurnFilmFrameInterval(SecondaryFilm.InitialActivity)) / 180.0;
-  if FilmFrameTimer <> nil then
-  begin
-    CancelCallbackTimer(FilmFrameTimer);
-    FilmFrameTimer := nil;
-  end;
-  FilmFrameTimer := ScheduleCallbackTimer(Round(FilmFrameIntervalMs), Round(FilmFrameIntervalMs), AdvanceFilmFrame);
-  FilmCameraTargetUntilStep := 0;
-  FilmCameraEventIndex := 0;
-  FilmCameraTargetKind := 0;
-  FilmCameraPosition := PointToPointF(GetMapCenter);
-  FilmCameraTarget := FilmCameraPosition;
-  ReservedFilmState1E4 := 0;
-  FilmCameraMoving := False;
-  AdvanceFilmFrame(nil, 0);
+  BeginFilmPlayback;
   ReservedFilmState1A0 := 0;
   if not IsCursorImageSelected('Main') then
     SetCursorByName('Main');
@@ -6684,6 +6665,13 @@ begin
   (GetByName('PM_Break') as TGraphButtonGI).UpCallback := BreakTurnClicked;
   SwapTurnFilms;
   MainPanel.SetDateRange(SecondaryFilm.Turn, SecondaryFilm.Turn + 1);
+  BeginFilmPlayback;
+  if CenterShipButton.IsHovered then
+    CenterFilmShipMouseEnter(nil);
+end;
+
+procedure TfStarMap.BeginFilmPlayback;
+begin
   NextFilmCommand := SecondaryFilm.FirstCommand;
   FilmFrameIntervalMs := GetTurnFilmFrameInterval(SecondaryFilm.InitialActivity);
   if SecondaryFilm.InitialActivity = SecondaryFilm.FinalActivity then
@@ -6705,8 +6693,9 @@ begin
   ReservedFilmState1E4 := 0;
   FilmCameraMoving := False;
   AdvanceFilmFrame(nil, 0);
-  if CenterShipButton.IsHovered then
-    CenterFilmShipMouseEnter(nil);
+  // Recording the turn may have blocked the UI for longer than the
+  // first few frames. Playback starts now, with step zero on screen next.
+  ResetUpdateClock;
 end;
 
 procedure TfStarMap.ProcessTurnFilm;

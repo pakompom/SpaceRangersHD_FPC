@@ -241,7 +241,6 @@ type
     ExitCode: Integer;
     CaretBlinkOn: Boolean;
     TimerTick: Cardinal;
-    LastUpdateTick: QWord;
     FirstTimer: PCallbackTimerGI;
     LastTimer: PCallbackTimerGI;
     TimerHeads: array[0..127] of PCallbackTimerGI;
@@ -348,7 +347,11 @@ type
     procedure InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString);
     procedure QueueUiCode(Block: TBlockParEC; RefreshMouse: Boolean);
     procedure RefreshMouseDispatch;
+  protected
+    procedure ResetUpdateClock;
   private
+    LastUpdateTick: QWord;
+    PendingUpdateMs: Integer;
     procedure UnlinkCallbackTimer(Timer: PCallbackTimerGI);
     procedure InsertCallbackTimer(Timer: PCallbackTimerGI; DueTick: Cardinal);
   end;
@@ -423,7 +426,7 @@ begin
   // A continuous loop advances its simulation only while it is active.
   // Discard time spent in a modal or suspended in the event pump.
   if (MessageLoopStack <> nil) and (MessageLoopStack.Count > 0) then
-    TMessageLoopGI(MessageLoopStack.Last).LastUpdateTick := GameTickCount64;
+    TMessageLoopGI(MessageLoopStack.Last).ResetUpdateClock;
 end;
 
 constructor TObjectGI.Create(Owner: TObjectGI);
@@ -1986,13 +1989,13 @@ const
 var
   Point: TPoint;
   LastFpsTick, NowTick, LastPresentedFrames: QWord;
-  Index, Stage, FrameTime, WaitMs: Integer;
+  Index, Stage, WaitMs: Integer;
 
   procedure SampleFrameTime;
   begin
     // Count the entire active iteration, including callbacks and input.
     NowTick := GameTickCount64;
-    FrameTime := Min(NowTick - LastUpdateTick, QWord(MaxUpdateMs));
+    PendingUpdateMs := Min(NowTick - LastUpdateTick, QWord(MaxUpdateMs));
   end;
 
 begin
@@ -2024,7 +2027,7 @@ begin
       Stage := 11;
       if ExitCode = 0 then
         DrawFrame;
-      LastUpdateTick := GameTickCount64;
+      ResetUpdateClock;
       LastFpsTick := LastUpdateTick;
       LastPresentedFrames := GamePresentedFrames;
       Stage := 12;
@@ -2045,7 +2048,7 @@ begin
           // At low frame caps only the unused part of the simulation
           // budget is available for waiting. Input may wake us early.
           SampleFrameTime;
-          WaitMs := Min(FrameWaitMs, MaxUpdateMs - FrameTime);
+          WaitMs := Min(FrameWaitMs, MaxUpdateMs - PendingUpdateMs);
           if (WaitMs > 0) and (ExitCode = 0) then
           begin
             WaitGameMessages(WaitMs);
@@ -2064,9 +2067,10 @@ begin
             if ShowFrameRate then
               (GetByName('FPS') as TLabelGI).SetText('FPS: ' + IntToStr(FramesPerSecond));
           end;
-          for Index := 1 to FrameTime do
+          while PendingUpdateMs > 0 do
           begin
             Stage := 23;
+            Dec(PendingUpdateMs);
             AdvanceTimerTick;
             if PopupController <> nil then
               PopupController.AdvancePopups(TimerTick, Self);
@@ -2082,7 +2086,7 @@ begin
           end;
         end
         else
-          LastUpdateTick := GameTickCount64;
+          ResetUpdateClock;
       end;
       Stage := 27;
       CancelPointerInput;
@@ -2883,9 +2887,17 @@ begin
     LastTimer := Timer;
 end;
 
+procedure TMessageLoopGI.ResetUpdateClock;
+begin
+  // A timer callback can resume playback partway through a batch. Drop
+  // the old elapsed time without changing TimerTick or callback deadlines.
+  LastUpdateTick := GameTickCount64;
+  PendingUpdateMs := 0;
+end;
+
 procedure TMessageLoopGI.RefreshTimerTick;
 begin
-  LastUpdateTick := GameTickCount64;
+  ResetUpdateClock;
   TimerTick := Cardinal(LastUpdateTick);
 end;
 
