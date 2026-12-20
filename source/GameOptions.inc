@@ -10,6 +10,8 @@
 
 // Preserve Delphi arithmetic boundaries and evaluation order.
 {$LEGACYPC24 ON}
+// Share PC24 rounding helpers to avoid duplicating the correction code.
+{$PC24COMPACT ON}
 {$DELPHIORDER ON}
 {$DELPHIINTEGER32 ON}
 

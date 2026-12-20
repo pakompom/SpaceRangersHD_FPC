@@ -947,6 +947,7 @@ begin
   // pixels and output levels to 16 bits. All three channels share the curve.
   {$PUSH}
   {$LEGACYPC24 ON}
+  {$PC24COMPACT ON}
   Brightness := EnsureRange(Brightness, -1, 1) * 0.5;
   Contrast := EnsureRange(Contrast, -1, 1) * 0.4;
   LowInput := Max(0, -Brightness);
