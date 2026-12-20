@@ -51,6 +51,7 @@ type
   TObjectGI = class(TObjectEx)
     FirstChild: TObjectGI;
     LastChild: TObjectGI;
+    DepthHint: TObjectGI;
     PrevSibling: TObjectGI;
     NextSibling: TObjectGI;
     Parent: TObjectGI;
@@ -487,6 +488,8 @@ begin
   ClientSize.Y := 0;
   OriginPoint.X := 0;
   OriginPoint.Y := 0;
+  if (Parent <> nil) and (Depth <> 0) then
+    Parent.DepthHint := nil;
   Depth := 0;
   PositionModeW := False;
   Active := True;
@@ -513,6 +516,7 @@ procedure TObjectGI.InsertOwnedChildBefore(BeforeChild, Child: TObjectGI);
 begin
   if BeforeChild <> nil then
   begin
+    DepthHint := nil;
     Child.PrevSibling := BeforeChild.PrevSibling;
     Child.NextSibling := BeforeChild;
     if BeforeChild.PrevSibling <> nil then
@@ -532,18 +536,17 @@ var
   BeforeChild: TObjectGI;
 begin
   Child.Depth := NewDepth;
-  BeforeChild := FirstChild;
-  while BeforeChild <> nil do
+  // A salvo creates thousands of siblings on one layer. The last child
+  // inserted at that depth is already the first match for the same scan.
+  BeforeChild := DepthHint;
+  if (BeforeChild = nil) or (BeforeChild.Depth <> NewDepth) then
   begin
-    if BeforeChild.Depth <= NewDepth then
-    begin
-      InsertOwnedChildBefore(BeforeChild, Child);
-      Break;
-    end;
-    BeforeChild := BeforeChild.NextSibling;
+    BeforeChild := FirstChild;
+    while (BeforeChild <> nil) and not (BeforeChild.Depth <= NewDepth) do
+      BeforeChild := BeforeChild.NextSibling;
   end;
-  if BeforeChild = nil then
-    AttachOwnedChild(Child);
+  InsertOwnedChildBefore(BeforeChild, Child);
+  DepthHint := Child;
 end;
 
 procedure TObjectGI.FreeOwnedChild(Child: TObjectGI);
@@ -554,6 +557,8 @@ end;
 
 procedure TObjectGI.UnlinkOwnedChild(Child: TObjectGI);
 begin
+  if DepthHint = Child then
+    DepthHint := nil;
   if Child.PrevSibling <> nil then
     Child.PrevSibling.NextSibling := Child.NextSibling;
   if Child.NextSibling <> nil then
@@ -679,20 +684,14 @@ begin
 end;
 
 procedure TObjectGI.SetDepth(NewDepth: Double);
+var
+  Owner: TObjectGI;
 begin
-  if Depth = NewDepth then
+  Owner := Parent;
+  if (Owner = nil) or (Depth = NewDepth) then
     Exit;
-  if Parent = nil then
-    Exit;
-  if PrevSibling <> nil then
-    PrevSibling.NextSibling := NextSibling;
-  if NextSibling <> nil then
-    NextSibling.PrevSibling := PrevSibling;
-  if Parent.LastChild = Self then
-    Parent.LastChild := PrevSibling;
-  if Parent.FirstChild = Self then
-    Parent.FirstChild := NextSibling;
-  Parent.InsertOwnedChildByDepth(Self, NewDepth);
+  Owner.UnlinkOwnedChild(Self);
+  Owner.InsertOwnedChildByDepth(Self, NewDepth);
   Invalidate;
 end;
 
