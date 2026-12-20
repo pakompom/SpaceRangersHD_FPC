@@ -365,9 +365,12 @@ uses
   ab_MainForm;
 
 type
+  TSpaceMarkerKind = (smkPath, smkTarget);
+
   // A marker follows a world point, but its child draws in enlarged UI pixels.
   // Scaling the image directly would also scale its position and camera offset.
   TSpaceMarkerGI = class(TObjectGI)
+    Kind: TSpaceMarkerKind;
     ScreenOffset: TPoint;
     function GetChildAbsolutePosition(LocalPosition: TPoint; ModeW: Boolean): TPoint; override;
     procedure UpdateAutoGeometry; override;
@@ -399,7 +402,7 @@ begin
   );
 end;
 
-procedure ScaleSpaceMarker(Control: TObjectGI; OffsetX: Integer = 0; OffsetY: Integer = 0);
+procedure ScaleSpaceMarker(Control: TObjectGI; Kind: TSpaceMarkerKind; OffsetX: Integer = 0; OffsetY: Integer = 0);
 var
   Marker: TSpaceMarkerGI;
   Scale: Single;
@@ -410,7 +413,7 @@ begin
   Marker.SetPositionModeW(Control.PositionModeW);
   Marker.ScreenOffset := Classes.Point(OffsetX, OffsetY);
   Marker.SetPosition(SubtractPoints(Control.LocalPosition, Marker.ScreenOffset));
-  Marker.UserValue := Control.UserValue;
+  Marker.Kind := Kind;
   Marker.UserIndex := Control.UserIndex;
   Control.Reparent(Marker);
   Control.DisplayScale := Scale;
@@ -1825,7 +1828,7 @@ begin
     EndImage.SetOrigin(HalfPoint(ImageSize));
     EndImage.SetSize(ImageSize);
     EndImage.RestartPlayback;
-    ScaleSpaceMarker(EndImage);
+    ScaleSpaceMarker(EndImage, smkPath);
     LabelGI := TLabelGI.Create(Owner);
     if Ship = GetPlayer then
       LabelGI.SetDepth(UnitPathEndDepth)
@@ -1846,7 +1849,7 @@ begin
       LabelGI.SetText(IntToStr(LandingTurns));
     LabelGI.SetPositionModeW(True);
     LabelGI.SetPosition(AddPoints(EndPosition, Classes.Point(Round(20 * SpaceMarkerScale), Round(-32 * SpaceMarkerScale))));
-    ScaleSpaceMarker(LabelGI, Round(20 * SpaceMarkerScale), Round(-32 * SpaceMarkerScale));
+    ScaleSpaceMarker(LabelGI, smkPath, Round(20 * SpaceMarkerScale), Round(-32 * SpaceMarkerScale));
     if (Ship <> GetPlayer) or (GetPlayer = CursorObject) then
     begin
       Count := Ship.MovementPath.NodeCount;
@@ -6055,10 +6058,9 @@ begin
         Image.SetPosition(TruncatePointF(Point));
         Image.SetDepthByName('Weapon');
         Image.SetPositionModeW(True);
-        Image.UserValue := 100;
         Image.UserIndex := I;
         Image.MouseBlocking := True;
-        ScaleSpaceMarker(Image, Round(Point.X - TargetPoint.X), Round(Point.Y - TargetPoint.Y));
+        ScaleSpaceMarker(Image, smkTarget, Round(Point.X - TargetPoint.X), Round(Point.Y - TargetPoint.Y));
         if Weapon.Target is TShip then
           if GetPlayer.CanResolveObjectWithScanner(Weapon.Target) and ((Weapon.GetDamageFlags * TargetDamageFlags) <> NoDamageFlags) then
           begin
@@ -6071,10 +6073,9 @@ begin
             Image.SetPosition(TruncatePointF(BadgePoint));
             Image.SetDepthByName('Hit');
             Image.SetPositionModeW(True);
-            Image.UserValue := 100;
             Image.UserIndex := I;
             Image.MouseBlocking := True;
-            ScaleSpaceMarker(Image, Round(BadgePoint.X - TargetPoint.X), Round(BadgePoint.Y - TargetPoint.Y));
+            ScaleSpaceMarker(Image, smkTarget, Round(BadgePoint.X - TargetPoint.X), Round(BadgePoint.Y - TargetPoint.Y));
           end;
       end;
   end;
@@ -6097,10 +6098,9 @@ begin
       Image.SetPosition(TruncatePointF(Point));
       Image.SetDepthByName('Weapon');
       Image.SetPositionModeW(True);
-      Image.UserValue := 100;
       Image.UserIndex := 0;
       Image.MouseBlocking := True;
-      ScaleSpaceMarker(Image, Round(Point.X - Target.Position.X), Round(Point.Y - Target.Position.Y));
+      ScaleSpaceMarker(Image, smkTarget, Round(Point.X - Target.Position.X), Round(Point.Y - Target.Position.Y));
     end;
   end;
   if GetPlayer.PickupTargets <> nil then
@@ -6114,10 +6114,9 @@ begin
       Image.SetPosition(TruncatePointF(AddPointsF(Item.Position, MakePointF(-20 * SpaceMarkerScale, 20 * SpaceMarkerScale))));
       Image.SetDepthByName('Weapon');
       Image.SetPositionModeW(True);
-      Image.UserValue := 100;
       Image.MouseBlocking := True;
       Image.RestartPlayback;
-      ScaleSpaceMarker(Image, Round(-20 * SpaceMarkerScale), Round(20 * SpaceMarkerScale));
+      ScaleSpaceMarker(Image, smkTarget, Round(-20 * SpaceMarkerScale), Round(20 * SpaceMarkerScale));
     end;
 end;
 
@@ -6130,7 +6129,9 @@ begin
   begin
     Control := NextControl;
     NextControl := NextControl.NextSibling;
-    if Control.UserValue = 100 then
+    // Lingering explosions share this panel and store their X offset in
+    // UserValue. An offset of 100 used to make us free a weapon's animation.
+    if (Control is TSpaceMarkerGI) and (TSpaceMarkerGI(Control).Kind = smkTarget) then
     begin
       Control.SetActive(False);
       Control.Free;
