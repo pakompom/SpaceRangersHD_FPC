@@ -776,7 +776,8 @@ var
   procedure DrawPoints;
   var
     Batch: array[0..128 * 6 - 1] of TSDL_Vertex;
-    R, Bounds: TSDL_Rect;
+    R, Bounds, Run: TSDL_Rect;
+    RunColor: Cardinal;
     J, N: Integer;
     CX, CY: Single;
     Color: TSDL_Color;
@@ -790,7 +791,25 @@ var
       Inc(N);
     end;
 
+    procedure EmitRun; inline;
+    begin
+      Color := ColorValue(RunColor);
+      Emit(Run.X, Run.Y);
+      Emit(Run.X + Run.W, Run.Y);
+      Emit(Run.X, Run.Y + Run.H);
+      Emit(Run.X + Run.W, Run.Y);
+      Emit(Run.X, Run.Y + Run.H);
+      Emit(Run.X + Run.W, Run.Y + Run.H);
+      if N = Length(Batch) then
+      begin
+        Submit(@Batch, N);
+        N := 0;
+      end;
+    end;
+
   begin
+    Run := Default(TSDL_Rect);
+    RunColor := 0;
     Bounds := Default(TSDL_Rect);
     Bounds.W := RasterWidth;
     Bounds.H := RasterHeight;
@@ -801,7 +820,6 @@ var
     begin
       CX := (Vertices[J].X + 0.5) * Transform.ScaleX + Transform.OffsetX;
       CY := (Vertices[J].Y + 0.5) * Transform.ScaleY + Transform.OffsetY;
-      Color := ColorValue(Vertices[J].Color);
       R.X := Round(CX - Transform.ScaleX * 0.5);
       R.Y := Round(CY - Transform.ScaleY * 0.5);
       R.W := Max(1, Round(CX + Transform.ScaleX * 0.5) - R.X);
@@ -809,7 +827,7 @@ var
       if not Accelerated then
       begin
         // SDL software triangles blend differently from filled rectangles.
-        SetColor(Color);
+        SetColor(ColorValue(Vertices[J].Color));
         CheckGameSDL(SDL_RenderFillRect(GameSDLRenderer, @R), 'SDL_RenderFillRect');
         Continue;
       end;
@@ -818,19 +836,23 @@ var
       if (R.X >= Bounds.X + Bounds.W) or (R.Y >= Bounds.Y + Bounds.H)
           or (R.X + R.W <= Bounds.X) or (R.Y + R.H <= Bounds.Y) then
         Continue;
-      // Keep differently colored stars and antialiased edges in one ordered draw.
-      Emit(R.X, R.Y);
-      Emit(R.X + R.W, R.Y);
-      Emit(R.X, R.Y + R.H);
-      Emit(R.X + R.W, R.Y);
-      Emit(R.X, R.Y + R.H);
-      Emit(R.X + R.W, R.Y + R.H);
-      if N = Length(Batch) then
+      // Several weapons draw two pixels per particle. Only combine
+      // consecutive rectangles that touch after rounding. Overlapping
+      // pixels still need both alpha blends when zoomed out.
+      if (Run.W > 0) and (RunColor = Vertices[J].Color) and (R.Y = Run.Y) and (R.H = Run.H)
+          and ((R.X + R.W = Run.X) or (Run.X + Run.W = R.X)) then
       begin
-        Submit(@Batch, N);
-        N := 0;
+        Run.X := Min(Run.X, R.X);
+        Inc(Run.W, R.W);
+        Continue;
       end;
+      if Run.W > 0 then
+        EmitRun;
+      Run := R;
+      RunColor := Vertices[J].Color;
     end;
+    if Run.W > 0 then
+      EmitRun;
     if N <> 0 then
       Submit(@Batch, N);
   end;
