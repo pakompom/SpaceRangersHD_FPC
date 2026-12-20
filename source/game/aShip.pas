@@ -12603,7 +12603,7 @@ end;
 
 procedure TShip.RepelFollowingShips;
 var
-  I, Count: Integer;
+  I, Count, Roll: Integer;
   Other: TShip;
   Distance, Overlap, VectorLength, Angle, DeltaY, DeltaX, OffsetY, OffsetX, SelfWeight, OtherWeight, Fraction: Single;
 begin
@@ -12622,15 +12622,15 @@ begin
           Inc(I);
           Continue;
         end;
-        OtherWeight := Max(0.01, Other.CalculateSpeed / Max(0.01, PointDistance(Other.RepulsionPosition, Other.Position)));
-        Fraction :=
-            SeededRandomIntRange(95, 105, Cardinal(Galaxy.CurrentTurn) * (Other.Seed + Seed))
-                * (SelfWeight / (SelfWeight + OtherWeight))
-                * 0.01;
+        // Chaotic mode draws from the shared RNG even for pairs that never overlap.
+        Roll := SeededRandomIntRange(95, 105, Cardinal(Galaxy.CurrentTurn) * (Other.Seed + Seed));
         Distance := PointDistance(RepulsionPosition, Other.RepulsionPosition);
         Overlap := Distance - CollisionRadius - Other.CollisionRadius - 5;
         if Overlap < -0.01 then
         begin
+          // Only a push needs the other ship's speed, which scans its equipment.
+          OtherWeight := Max(0.01, Other.CalculateSpeed / Max(0.01, PointDistance(Other.RepulsionPosition, Other.Position)));
+          Fraction := Roll * (SelfWeight / (SelfWeight + OtherWeight)) * 0.01;
           Overlap := -Overlap;
           if Distance <= 1 then
           begin
