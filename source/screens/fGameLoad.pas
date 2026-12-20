@@ -65,13 +65,9 @@ procedure TfGameLoad.InitializeLayout;
 begin
   inherited;
   LogGameMessage(gllDebug, 'ui', 'Initializing layout fGameLoad');
-  ViewportRect :=
-      Classes.Rect(
-          ExtraScreenWidth div 2,
-          ExtraScreenHeight div 2,
-          ViewportRect.Left + ExtraScreenWidth div 2,
-          ViewportRect.Top + ExtraScreenHeight div 2
-      );
+  // The original HD layout used Left/Top for the far corner, leaving an empty
+  // viewport. Run then captured a dialog background even on fast loads.
+  ViewportRect := GameScreenRect;
   GetByName('PanelLoad').Parent.SetSize(Classes.Point(GameScreenWidth, GameScreenHeight));
   LoadPanel.InitializeLayout(Self);
 end;

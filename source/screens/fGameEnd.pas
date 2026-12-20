@@ -68,13 +68,9 @@ var
 begin
   inherited;
   LogGameMessage(gllDebug, 'ui', 'Initializing layout fGameEnd');
-  ViewportRect :=
-      Classes.Rect(
-          ExtraScreenWidth div 2,
-          ExtraScreenHeight div 2,
-          ViewportRect.Left + ExtraScreenWidth div 2,
-          ViewportRect.Top + ExtraScreenHeight div 2
-      );
+  // Like the save loader, the original HD layout had an empty viewport.
+  // This screen draws its own background, so Run can skip the dialog snapshot.
+  ViewportRect := GameScreenRect;
   with TFrameGI.Create(GetByName('MainPanel')) do
   begin
     SetName('FrameLoad');
