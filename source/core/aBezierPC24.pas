@@ -182,7 +182,11 @@ begin
       and ((Bits = 0) or (((Bits shr 52) >= 897) and ((Bits shr 52) <= 1150))) then
   begin
     A := Accumulator;
-    P := BezierValue(Product);
+    // Normalize left the significand in [1, 2) up to sign. The range
+    // check above lets us restore the Single exponent exactly, without
+    // scaling through Double. Zero carries an exponent adjustment of 0.
+    P := Product.Mantissa;
+    PCardinal(@P)^ := PCardinal(@P)^ + (Cardinal(Product.Exponent) shl 23);
     Sum := A + P;
     Result := Sum;
   end
