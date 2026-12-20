@@ -207,10 +207,6 @@ var
 begin
   if (GetPlayer = nil) or (GetPlayer.GetHull.HullPoints <= 0) then
   begin
-    if GetPlayer <> nil then
-      Galaxy.ScoreScreenDismissed := 1;
-    while GetPlayer <> nil do
-      SysUtils.Sleep(1);
     RequestedScreenId := screenGameEnd;
     RequestClose(1);
     Exit;

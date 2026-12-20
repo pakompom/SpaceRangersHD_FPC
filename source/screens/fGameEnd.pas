@@ -199,6 +199,8 @@ var
   CustomText, CustomPicture: WideString;
   CustomWin, CustomLoss, DefaultLoss: Boolean;
 begin
+  // Jump and arcade have released the player. Finish the turn (or report
+  // its failure) before inspecting the final player and score state.
   WaitForTurnCalculation;
   CustomText := '';
   CustomPicture := '';

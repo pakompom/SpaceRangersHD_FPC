@@ -1774,7 +1774,7 @@ procedure TfAB.WeaponSelect(Sender: TObjectGI);
 var
   Index: Integer;
 begin
-  if PlayerArcadeShip <> nil then
+  if (PlayerArcadeShip <> nil) and (ArcadeViewMode <> 5) then
   begin
     Index := Sender.UserValue;
     if (Index >= 0) and (PlayerArcadeShip.PrimaryWeapon <> Index) then
@@ -1789,7 +1789,9 @@ procedure TfAB.ToggleWeaponGroup(Sender: TObjectGI);
 var
   Index: Integer;
 begin
-  if PlayerArcadeShip <> nil then
+  // Hotkeys can still reach hidden buttons during the campaign transition.
+  // The integrity check would wait for a turn that may need this screen to close.
+  if (PlayerArcadeShip <> nil) and (ArcadeViewMode <> 5) then
   begin
     Index := Sender.UserValue;
     if Index >= 0 then
@@ -2914,10 +2916,6 @@ begin
     if Galaxy <> nil then
       if (GetPlayer = nil) or (GetPlayer.GetHull.HullPoints <= 0) then
       begin
-        if GetPlayer <> nil then
-          Galaxy.ScoreScreenDismissed := 1;
-        while GetPlayer <> nil do
-          SysUtils.Sleep(1);
         RequestedScreenId := screenGameEnd;
         if UpdateTimer <> nil then
         begin
@@ -3108,7 +3106,8 @@ begin
           and (GetPlayer <> nil)
           and CampaignLoadFinished
           and CampaignTransitionStarted
-          and (CampaignLoadProgress >= 1) then
+          and (CampaignLoadProgress >= 1)
+          and not IsTurnCalculationRunningUI then
       begin
         Stage := 11;
         if UpdateTimer <> nil then
@@ -3123,7 +3122,11 @@ begin
       if (CurrentArcadeSpace = EndArcadeSpace) and not CampaignLoadFinished and (ArcadeViewMode = 2) then
         BeginBattleExit;
       if (ArcadeViewMode = 5) and (GetPlayer <> nil) and not CampaignTransitionStarted then
+      begin
         FinishCampaignTransition;
+        if ExitCode <> 0 then
+          Exit;
+      end;
       if (GetPlayer <> nil) and CampaignTransitionStarted and not CampaignLoadStarted then
       begin
         Stage := 12;
@@ -3490,10 +3493,6 @@ var
 begin
   if (Galaxy <> nil) and ((GetPlayer = nil) or (GetPlayer.GetHull.HullPoints <= 0)) then
   begin
-    if GetPlayer <> nil then
-      Galaxy.ScoreScreenDismissed := 1;
-    while GetPlayer <> nil do
-      SysUtils.Sleep(1);
     RequestedScreenId := screenGameEnd;
     RequestClose(1);
   end
@@ -3546,10 +3545,6 @@ begin
       CancelCallbackTimer(UpdateTimer);
       UpdateTimer := nil;
     end;
-    if GetPlayer <> nil then
-      Galaxy.ScoreScreenDismissed := 1;
-    while GetPlayer <> nil do
-      SysUtils.Sleep(1);
     RequestedScreenId := screenGameEnd;
     RequestClose(1);
   end

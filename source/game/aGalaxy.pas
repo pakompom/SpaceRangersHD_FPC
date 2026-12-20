@@ -315,7 +315,6 @@ type
     InterfacePositionOverrides: TObjectList;
     InterfaceSizeOverrides: TObjectList;
     LoadedShips: TList;
-    ScoreScreenDismissed: Byte;
     Destroying: Boolean;
     GenerationMachineHash: Cardinal; // Preserve the legacy save field without collecting machine data.
     SpecialSimulationMode: Byte;
@@ -951,7 +950,6 @@ begin
   StasisModEnabled := 0;
   NextSpecialStationServiceTurn := 0;
   GalaxyEvents := TObjectList.Create;
-  ScoreScreenDismissed := 0;
   Destroying := False;
   InterfaceStateOverrides := TObjectList.Create;
   InterfaceTextOverrides := TObjectList.Create;
@@ -15462,14 +15460,7 @@ begin
         if GetPlayer = Ship then
         begin
           Globals.ScoreScreen.RecordPlayerResult(False);
-          // On exit the UI joins this worker and can no longer dismiss the score.
-          while (CurrentScreenId in [screenJump, screenArcadeBattle]) and (Galaxy.ScoreScreenDismissed = 0) do
-          begin
-            if (TurnCalculationThread <> nil) and TurnCalculationThread.IsStopRequested then
-              Break;
-            SysUtils.Sleep(1);
-          end;
-          Galaxy.ScoreScreenDismissed := 0;
+          WaitForPlayerRelease;
         end;
         Self.Ships.Delete(Index);
         Ship.Free;

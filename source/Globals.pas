@@ -658,6 +658,8 @@ procedure CheckGalaxyWorkerFailures;
 
 procedure StopGalaxyWorkers;
 
+procedure WaitForPlayerRelease;
+
 procedure SwapTurnFilms;
 
 procedure ClearPersistentPlayerMessages;
@@ -742,6 +744,9 @@ uses
   SysUtils,
   ab_Global;
 
+var
+  PlayerReleaseEvent: TGameEventHandle = 0;
+
 procedure InitializeScriptHostRuntime;
 begin
   PersistentPlayerMessageLock := TCriticalSection.Create;
@@ -750,6 +755,7 @@ begin
   FilmHistory := TFilmFile.Create;
   TalkRequestEvent := CreateGameEvent(False, False);
   TalkCompletedEvent := CreateGameEvent(False, False);
+  PlayerReleaseEvent := CreateGameEvent(True, True);
   ScriptUiRequestEvent := CreateGameEvent(True, False);
   ScriptUiAbortEvent := CreateGameEvent(True, False);
   TurnCalculationThread := TThreadCalc.Create('turn');
@@ -810,6 +816,8 @@ begin
     CloseGameEvent(TalkCompletedEvent);
     TalkCompletedEvent := 0;
   end;
+  CloseGameEvent(PlayerReleaseEvent);
+  PlayerReleaseEvent := 0;
   if ScriptUiRequestEvent <> 0 then
   begin
     CloseGameEvent(ScriptUiRequestEvent);
@@ -1871,6 +1879,20 @@ begin
   end;
 end;
 
+procedure WaitForPlayerRelease;
+var
+  Events: array[0..1] of TGameEventHandle;
+begin
+  if TurnCalculationThread = nil then
+    Exit;
+  // Jump and arcade timers can still use the dying player. On shutdown
+  // the UI may join this worker before it has left the screen.
+  Events[0] := PlayerReleaseEvent;
+  Events[1] := TurnCalculationThread.StopEvent;
+  if WaitGameEvents(Length(Events), @Events, False, INFINITE) = WAIT_FAILED then
+    raise Exception.Create('Cannot wait for the UI to release the player');
+end;
+
 var
   // A visible desktop launch can finish loading even if its launcher keeps
   // focus. Rebuilding the UI for a display change must preserve this state.
@@ -1901,6 +1923,7 @@ procedure RunMainScreenStateLoop;
 var
   LastLoggedScreen: TGameScreenId;
   ScreenName: string;
+  HoldsPlayer: Boolean;
 begin
   LastLoggedScreen := screenNone;
   while not ExitScreenLoop and (RequestedScreenId <> screenNone) do
@@ -1923,10 +1946,20 @@ begin
       end;
       if CurrentScreenId in [screenGameLoad, screenIntroduction] then
         EvictMainMenuCaches;
-      if CurrentScreenId in [screenStarMap, screenFilm, screenArcadeBattle] then
-        TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RunContinuous
-      else
-        TMessageLoopGI(RegisteredScreens[CurrentScreenId]).Run;
+      // Arm before OnOpen can queue a turn. Release on every way out,
+      // including a screen change before the worker reaches the death check.
+      HoldsPlayer := CurrentScreenId in [screenJump, screenArcadeBattle];
+      if HoldsPlayer then
+        ResetGameEvent(PlayerReleaseEvent);
+      try
+        if CurrentScreenId in [screenStarMap, screenFilm, screenArcadeBattle] then
+          TMessageLoopGI(RegisteredScreens[CurrentScreenId]).RunContinuous
+        else
+          TMessageLoopGI(RegisteredScreens[CurrentScreenId]).Run;
+      finally
+        if HoldsPlayer then
+          SetGameEvent(PlayerReleaseEvent);
+      end;
     except
       on E: EBreakMessageGI do
         raise;

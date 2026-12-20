@@ -99,8 +99,9 @@ begin
   // the UI loop is exiting, release any conversation the worker is waiting on.
   if ExitScreenLoop then
     TurnCalculationThread.RequestStop;
-  if TurnCalculationThread.IsRunning then
-    TurnCalculationThread.WaitForIdle(INFINITE);
+  // WaitForIdle checks for failure after observing completion. Testing
+  // IsRunning first can miss an exception published by a finishing worker.
+  TurnCalculationThread.WaitForIdle(INFINITE);
 end;
 
 procedure ProcessPlayerStarTurn;
