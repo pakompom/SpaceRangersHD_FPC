@@ -244,6 +244,7 @@ type
     LastUpdateTick: QWord;
     FirstTimer: PCallbackTimerGI;
     LastTimer: PCallbackTimerGI;
+    TimerHeads: array[0..127] of PCallbackTimerGI;
     NextTimerToProcess: PCallbackTimerGI;
     LastObservedTimerTick: Cardinal;
     PendingRedraw: Boolean;
@@ -327,7 +328,6 @@ type
     ): PCallbackTimerGI;
     procedure CancelCallbackTimer(Timer: PCallbackTimerGI);
     procedure UpdateCallbackTimer(Timer: PCallbackTimerGI; DelayMs: Integer; RepeatMs: Integer);
-    procedure ReinsertCallbackTimer(Timer: PCallbackTimerGI);
     procedure RefreshTimerTick;
     procedure SetCursorImage(const ImagePath: WideString; HotSpot: TPoint);
     procedure SetCursorByName(const Name: WideString);
@@ -348,6 +348,9 @@ type
     procedure InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString);
     procedure QueueUiCode(Block: TBlockParEC; RefreshMouse: Boolean);
     procedure RefreshMouseDispatch;
+  private
+    procedure UnlinkCallbackTimer(Timer: PCallbackTimerGI);
+    procedure InsertCallbackTimer(Timer: PCallbackTimerGI; DueTick: Cardinal);
   end;
 
 var
@@ -2127,9 +2130,9 @@ begin
       Stage := 3;
       Timer := NextTimerToProcess;
       NextTimerToProcess := NextTimerToProcess.Next;
-      Timer.DueTick := TimerTick + Cardinal(Timer.RepeatMs);
+      UnlinkCallbackTimer(Timer);
       Stage := 4;
-      ReinsertCallbackTimer(Timer);
+      InsertCallbackTimer(Timer, TimerTick + Cardinal(Timer.RepeatMs));
       Stage := 5;
       Timer.Callback(Timer, Timer.UserData);
       Stage := 6;
@@ -2764,8 +2767,8 @@ begin
       Break;
     Timer := NextTimerToProcess;
     NextTimerToProcess := NextTimerToProcess.Next;
-    Timer.DueTick := NowTick + Cardinal(Timer.RepeatMs);
-    ReinsertCallbackTimer(Timer);
+    UnlinkCallbackTimer(Timer);
+    InsertCallbackTimer(Timer, NowTick + Cardinal(Timer.RepeatMs));
     Timer.Callback(Timer, Timer.UserData);
   end;
   NextTimerToProcess := nil;
@@ -2785,97 +2788,84 @@ var
   Timer: PCallbackTimerGI;
 begin
   Timer := AllocEC(SizeOf(TCallbackTimerGI));
-  if LastTimer <> nil then
-    LastTimer.Next := Timer;
-  Timer.Prev := LastTimer;
-  Timer.Next := nil;
-  LastTimer := Timer;
-  if FirstTimer = nil then
-    FirstTimer := Timer;
-  Timer.DueTick := TimerTick + Cardinal(DelayMs);
   Timer.RepeatMs := RepeatMs;
   Timer.UserData := UserData;
   Timer.Callback := Callback;
-  ReinsertCallbackTimer(Timer);
+  InsertCallbackTimer(Timer, TimerTick + Cardinal(DelayMs));
   Result := Timer;
 end;
 
 procedure TMessageLoopGI.CancelCallbackTimer(Timer: PCallbackTimerGI);
-var
-  Current: PCallbackTimerGI;
 begin
-  Current := Timer;
-  if NextTimerToProcess = Current then
-    NextTimerToProcess := NextTimerToProcess.Next;
-  if Current.Prev <> nil then
-    Current.Prev.Next := Current.Next;
-  if Current.Next <> nil then
-    Current.Next.Prev := Current.Prev;
-  if LastTimer = Current then
-    LastTimer := Current.Prev;
-  if FirstTimer = Current then
-    FirstTimer := Current.Next;
-  FreeEC(Current);
+  if NextTimerToProcess = Timer then
+    NextTimerToProcess := Timer.Next;
+  UnlinkCallbackTimer(Timer);
+  FreeEC(Timer);
 end;
 
 procedure TMessageLoopGI.UpdateCallbackTimer(Timer: PCallbackTimerGI; DelayMs, RepeatMs: Integer);
-var
-  Current: PCallbackTimerGI;
 begin
-  Current := Timer;
-  if (TimerTick + Cardinal(DelayMs) = Current.DueTick) and (Current.RepeatMs = RepeatMs) then
+  if (TimerTick + Cardinal(DelayMs) = Timer.DueTick) and (Timer.RepeatMs = RepeatMs) then
     Exit;
-  Current.DueTick := TimerTick + Cardinal(DelayMs);
-  Current.RepeatMs := RepeatMs;
-  ReinsertCallbackTimer(Current);
+  Timer.RepeatMs := RepeatMs;
+  UnlinkCallbackTimer(Timer);
+  InsertCallbackTimer(Timer, TimerTick + Cardinal(DelayMs));
 end;
 
-procedure TMessageLoopGI.ReinsertCallbackTimer(Timer: PCallbackTimerGI);
+procedure TMessageLoopGI.UnlinkCallbackTimer(Timer: PCallbackTimerGI);
 var
-  Current, Before: PCallbackTimerGI;
+  Slot: Cardinal;
 begin
-  Current := Timer;
-  if Current.Prev <> nil then
-    Current.Prev.Next := Current.Next;
-  if Current.Next <> nil then
-    Current.Next.Prev := Current.Prev;
-  if LastTimer = Current then
-    LastTimer := Current.Prev;
-  if FirstTimer = Current then
-    FirstTimer := Current.Next;
-  if FirstTimer = nil then
+  Slot := Timer.DueTick and High(TimerHeads);
+  if TimerHeads[Slot] = Timer then
+    TimerHeads[Slot] := nil;
+  if Timer.Prev <> nil then
+    Timer.Prev.Next := Timer.Next
+  else
+    FirstTimer := Timer.Next;
+  if Timer.Next <> nil then
+    Timer.Next.Prev := Timer.Prev
+  else
+    LastTimer := Timer.Prev;
+end;
+
+procedure TMessageLoopGI.InsertCallbackTimer(Timer: PCallbackTimerGI; DueTick: Cardinal);
+var
+  Slot: Cardinal;
+  Previous: PCallbackTimerGI;
+begin
+  Timer.DueTick := DueTick;
+  // Thousands of animations can share a deadline. Remember the first
+  // match so each new tie still goes in front. A slot collision just
+  // costs a normal list search, including across a tick wrap.
+  Slot := DueTick and High(TimerHeads);
+  Previous := TimerHeads[Slot];
+  TimerHeads[Slot] := Timer;
+  if (Previous <> nil) and (Previous.DueTick = DueTick) then
+    Previous := Previous.Prev
+  else if (FirstTimer = nil) or (TimerDelta(FirstTimer.DueTick, DueTick) >= 0) then
+    Previous := nil
+  else
   begin
-    FirstTimer := Current;
-    LastTimer := Current;
-    Current.Prev := nil;
-    Current.Next := nil;
-    Exit;
+    Previous := LastTimer;
+    while TimerDelta(Previous.DueTick, DueTick) >= 0 do
+      Previous := Previous.Prev;
   end;
-  if TimerDelta(LastTimer.DueTick, Current.DueTick) < 0 then
+  Timer.Prev := Previous;
+  if Previous <> nil then
   begin
-    LastTimer.Next := Current;
-    Current.Prev := LastTimer;
-    Current.Next := nil;
-    LastTimer := Current;
-    Exit;
-  end;
-  if TimerDelta(FirstTimer.DueTick, Current.DueTick) >= 0 then
+    Timer.Next := Previous.Next;
+    Previous.Next := Timer;
+  end
+  else
   begin
-    Current.Prev := nil;
-    Current.Next := FirstTimer;
-    FirstTimer.Prev := Current;
-    FirstTimer := Current;
-    Exit;
+    Timer.Next := FirstTimer;
+    FirstTimer := Timer;
   end;
-  begin
-    Before := LastTimer.Prev;
-    while TimerDelta(Current.DueTick, Before.DueTick) <= 0 do
-      Before := Before.Prev;
-    Current.Prev := Before;
-    Current.Next := Before.Next;
-    Before.Next.Prev := Current;
-    Before.Next := Current;
-  end;
+  if Timer.Next <> nil then
+    Timer.Next.Prev := Timer
+  else
+    LastTimer := Timer;
 end;
 
 procedure TMessageLoopGI.RefreshTimerTick;
