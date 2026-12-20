@@ -185,11 +185,10 @@ begin
   LoadTemplate(GameDataConfig.GetBlockByPath('SE.' + ExtractDelimitedPartW(AGraphKey, 0, ',')));
 end;
 
-destructor TObjectSE.Destroy;
+procedure ReleaseSceneReferences(Destroyed: TObjectSE);
 var
   Obj: TObjectSE;
 begin
-  DetachFromSpace;
   if GetCurrentThreadId = MainRuntimeThreadId then
     if SpaceProcess <> nil then
       if SpaceProcess.Space <> nil then
@@ -199,25 +198,35 @@ begin
         begin
           if Obj is TWeaponSE then
             if Obj.IsAttachedToSpace then
-              if (TWeaponSE(Obj).SourceObject = Self) or (TWeaponSE(Obj).TargetObject = Self) then
+              if (TWeaponSE(Obj).SourceObject = Destroyed) or (TWeaponSE(Obj).TargetObject = Destroyed) then
                 Obj.DetachFromSpace;
           Obj := Obj.Next;
         end;
       end;
   if PrimaryFilm <> nil then
-    PrimaryFilm.ReleaseObjectReferences(Self);
+    PrimaryFilm.ReleaseObjectReferences(Destroyed);
   if SecondaryFilm <> nil then
-    SecondaryFilm.ReleaseObjectReferences(Self);
+    SecondaryFilm.ReleaseObjectReferences(Destroyed);
   if TrailingFilmEffects <> nil then
-    TrailingFilmEffects.ReleaseObjectReferences(Self);
+    TrailingFilmEffects.ReleaseObjectReferences(Destroyed);
+end;
+
+destructor TObjectSE.Destroy;
+begin
+  DetachFromSpace;
+  // Weapon endpoints and film entries all retain their objects. Scan for
+  // them only on a direct Free while references are still outstanding.
+  if RefCount <> 0 then
+    ReleaseSceneReferences(Self);
   inherited Destroy;
 end;
 
 procedure RetainSpaceObject(var Dest; Source: TObjectSE);
 begin
-  TObjectSE(Dest) := Source;
+  // Automatic travel can record the next film while the UI plays this one.
   if Source <> nil then
-    Inc(Source.RefCount);
+    InterlockedIncrement(Source.RefCount);
+  TObjectSE(Dest) := Source;
 end;
 
 procedure ReleaseSpaceObject(var Obj);
@@ -226,12 +235,8 @@ var
 begin
   Previous := TObjectSE(Obj);
   TObjectSE(Obj) := nil;
-  if Previous <> nil then
-  begin
-    Dec(Previous.RefCount);
-    if Previous.RefCount <= 0 then
-      Previous.Free;
-  end;
+  if (Previous <> nil) and (InterlockedDecrement(Previous.RefCount) <= 0) then
+    Previous.Free;
 end;
 
 procedure TObjectSE.CopyTo(Destination: TObjectSE);
