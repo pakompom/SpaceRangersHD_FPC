@@ -845,7 +845,6 @@ end;
 procedure InitializePlatformRuntimeAndMainWindow;
 begin
   InitializeGameVideo;
-  CopyGameFile('#ship_c.dbf', '#ship.dbf');
   LogGameMessage(gllInfo, 'startup', 'Game data compatibility version=' + GameVersionText);
   InitializePackageCollection;
   InstallConfig := TBlockParEC.Create;

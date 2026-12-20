@@ -355,26 +355,6 @@ begin
 end;
 {$ENDIF}
 
-procedure PurgeCacheDirectoryFiles; { Nonrecursive; restores the previous working directory. }
-var
-  FileName, OldDirectory: AnsiString;
-  Search: TSearchRec;
-begin
-  OldDirectory := GetCurrentDir;
-  SetCurrentDir(NativeGamePath(AnsiString(GetGameUserDirectory + 'Cache\')));
-  // Win32's *.* also included extensionless cache files.
-  if SysUtils.FindFirst('*', faAnyFile, Search) = 0 then
-  begin
-    repeat
-      FileName := Search.Name;
-      if (FileName <> '.') and (FileName <> '..') then
-        SysUtils.DeleteFile(NativeGamePath(AnsiString(GetGameUserDirectory + 'Cache\' + WideString(FileName))));
-    until SysUtils.FindNext(Search) <> 0;
-    SysUtils.FindClose(Search);
-  end;
-  SetCurrentDir(NativeGamePath(OldDirectory));
-end;
-
 function CollectInstallLanguageCodes: WideString; { Comma-separated lowercase names from INSTALL_*.txt in the current directory. }
 var
   FileName, LanguageCode: WideString;
@@ -564,7 +544,6 @@ begin
         FreeAllRandomSounds;
         FinalizeScriptHostRuntime;
         FinalizePlatformRuntime;
-        PurgeCacheDirectoryFiles;
       except
         // Own the original report before cleanup can raise another exception.
         FailureReport := CaptureGameException('Game session attempt ' + IntToStr(Attempt));
