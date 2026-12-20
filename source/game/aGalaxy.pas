@@ -12869,6 +12869,19 @@ var
   HitFlags: TDamageFlagSet;
   Stage: Integer;
 
+  procedure ReleaseInventoryGraphic(Entry: TItem);
+  begin
+    // A pickup can leave a film address in inventory long after its graphic
+    // was released. A later film can reuse that address for a different ship
+    // or effect. Check membership before reading the entry, then its owner.
+    if (Entry.GraphObject <> nil) and PrimaryFilm.ContainsObject(Entry.FilmObject)
+        and (Entry.FilmObject.SceneObject = Entry.GraphObject) then
+    begin
+      PrimaryFilm.ReleaseObject(StepIndex, Entry.FilmObject);
+      ReleaseSpaceObject(Entry.GraphObject);
+    end;
+  end;
+
   procedure CompleteItemPickup; { Caller-popped static link; item -4, ship -8, star -12, film flag -13. Transfers, merges or consumes the completed pickup; may free the item. }
   var
     Series: TDominatorSeries;
@@ -15394,24 +15407,10 @@ begin
         begin
           EntryCount := Ship.Inventory.Count;
           for EntryIndex := 0 to (EntryCount - 1) do
-          begin
-            Item := Ship.Inventory[EntryIndex];
-            if PrimaryFilm.ContainsObject(Item.FilmObject) then
-            begin
-              PrimaryFilm.ReleaseObject(StepIndex, Item.FilmObject);
-              ReleaseSpaceObject(Item.GraphObject);
-            end;
-          end;
+            ReleaseInventoryGraphic(Ship.Inventory[EntryIndex]);
           EntryCount := Ship.Artefacts.Count;
           for EntryIndex := 0 to (EntryCount - 1) do
-          begin
-            Item := Ship.Artefacts[EntryIndex];
-            if PrimaryFilm.ContainsObject(Item.FilmObject) then
-            begin
-              PrimaryFilm.ReleaseObject(StepIndex, Item.FilmObject);
-              ReleaseSpaceObject(Item.GraphObject);
-            end;
-          end;
+            ReleaseInventoryGraphic(Ship.Artefacts[EntryIndex]);
           if Ship.FilmObject = nil then
           begin
             Ship.FilmObject := PrimaryFilm.AddObject(Ship.Id, Ship.Graphic);
