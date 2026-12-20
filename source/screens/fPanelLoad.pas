@@ -5,6 +5,7 @@ unit fPanelLoad;
 interface
 
 uses
+  GameGraphics,
   EC_Struct,
   GI_GAI,
   GI_Image,
@@ -54,6 +55,22 @@ type
     function GetShutterDirection: Integer;
   end;
 
+  TLoadingScreenGI = class(TMessageLoopGI)
+  private
+    RevealAt: QWord;
+    HeldGeneration: LongInt;
+    PreviousFrame: IGameImage;
+  protected
+    procedure ShowLoadingPanel;
+    procedure RevealLoadingPanel;
+  public
+    LoadPanel: TfPanelLoad;
+    constructor Create;
+    destructor Destroy; override;
+    procedure DrawQueuedUpdateRects; override;
+    procedure OnClose; override;
+  end;
+
 var
 
   ActiveLoadPanel: TfPanelLoad;
@@ -62,13 +79,98 @@ implementation
 
 uses
   GameDiagnostics,
+  GameSystem,
+  GameWindow,
   Classes,
+  GR_DX,
   GR_Main,
   Globals,
   GlobalsV,
   SysUtils,
   aMyFunction,
   aPlayer;
+
+constructor TLoadingScreenGI.Create;
+begin
+  inherited Create;
+  LoadPanel := TfPanelLoad.Create;
+end;
+
+destructor TLoadingScreenGI.Destroy;
+begin
+  LoadPanel.Free;
+  inherited Destroy;
+end;
+
+procedure TLoadingScreenGI.ShowLoadingPanel;
+const
+  RevealDelayMs = 400;
+begin
+  LoadPanel.Show;
+  if FasterLoading then
+  begin
+    HeldGeneration := GameTargetGeneration;
+    RevealAt := GameTickCount64 + RevealDelayMs;
+  end;
+end;
+
+procedure TLoadingScreenGI.RevealLoadingPanel;
+begin
+  PreviousFrame := nil;
+  RevealAt := 0;
+  InvalidateViewport;
+end;
+
+procedure TLoadingScreenGI.DrawQueuedUpdateRects;
+const
+  FadeMs = 250;
+var
+  NowTick: QWord;
+  Fraction: Single;
+begin
+  // A device reset discards the retained image. Repaint before presenting.
+  if (RevealAt <> 0) and (HeldGeneration <> GameTargetGeneration) then
+    RevealLoadingPanel;
+  if RevealAt = 0 then
+  begin
+    inherited DrawQueuedUpdateRects;
+    Exit;
+  end;
+  // The renderer retains the previous frame. Keep processing input and
+  // progress timers, but avoid both a shutter flash and a readback on fast loads.
+  NowTick := GameTickCount64;
+  if NowTick < RevealAt then
+    Exit;
+  if PreviousFrame = nil then
+  begin
+    PreviousFrame := GameRenderer.CaptureScreen(True);
+    // Measure the fade from the first draw, even after a stalled frame.
+    RevealAt := GameTickCount64;
+    Exit;
+  end;
+  // Redraw the full panel under the fading snapshot on every frame. Otherwise
+  // unchanged areas would repeatedly blend with the previous fade step.
+  InvalidateViewport;
+  inherited DrawQueuedUpdateRects;
+  if NowTick - RevealAt >= FadeMs then
+  begin
+    PreviousFrame := nil;
+    RevealAt := 0;
+    Exit;
+  end;
+  Fraction := (NowTick - RevealAt) / FadeMs;
+  Fraction := Fraction * Fraction * (3 - 2 * Fraction);
+  DrawTextureSized(PreviousFrame, 0, 0, GameScreenWidth, GameScreenHeight, Round(255 * (1 - Fraction)), RgbWhite, @GameScreenRect, False);
+end;
+
+procedure TLoadingScreenGI.OnClose;
+begin
+  // A finished load goes straight to its destination, even halfway through a fade.
+  PreviousFrame := nil;
+  RevealAt := 0;
+  LoadPanel.OnClose;
+  inherited OnClose;
+end;
 
 constructor TfPanelLoad.Create;
 begin

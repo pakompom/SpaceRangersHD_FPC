@@ -12,12 +12,11 @@ type
 
   TfJump = class;
 
-  TfJump = class(TMessageLoopGI)
+  TfJump = class(TLoadingScreenGI)
     TransitionTimer: PCallbackTimerGI;
     LoadingStarted: Boolean;
     NoPendingLoads: Boolean;
     Progress: Single;
-    LoadPanel: TfPanelLoad;
     MovieStartTick: Cardinal;
     MovieTimer: PCallbackTimerGI;
     RestoreOrdersOnArrival: Boolean;
@@ -25,8 +24,6 @@ type
     procedure OnClose; override;
     procedure SelectMusic; override;
     procedure InitializeLayout; override;
-    constructor Create;
-    destructor Destroy; override;
     procedure AdvanceTravel(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure AdvanceLoading(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure AdvanceMovie(Timer: PCallbackTimerGI; UserData: PtrInt);
@@ -64,22 +61,6 @@ uses
   fStarMap,
   fRuinsTalk;
 
-constructor TfJump.Create;
-begin
-  inherited Create;
-  LoadPanel := TfPanelLoad.Create;
-end;
-
-destructor TfJump.Destroy;
-begin
-  if LoadPanel <> nil then
-  begin
-    LoadPanel.Free;
-    LoadPanel := nil;
-  end;
-  inherited Destroy;
-end;
-
 procedure TfJump.InitializeLayout;
 begin
   inherited InitializeLayout;
@@ -107,7 +88,7 @@ var
     end;
     TransitionTimer := ScheduleCallbackTimer(20, 20, AdvanceTravel);
     LoadPanel.SetProgress(0);
-    LoadPanel.Show;
+    ShowLoadingPanel;
   end;
 begin
   EvictStarAndBackgroundCaches;
@@ -125,7 +106,7 @@ begin
       AdvanceLoading(nil, 0);
     Progress := 0;
     LoadPanel.SetProgress(0);
-    LoadPanel.Show;
+    ShowLoadingPanel;
     Present;
   end
   else if GetPlayer.IsDockedToShip then
@@ -136,7 +117,8 @@ begin
     LoadingStarted := False;
     NoPendingLoads := False;
     Progress := 0;
-    Present;
+    if not FasterLoading then
+      Present;
     if SkipVideo then
     begin
       BeginTravel;
@@ -189,7 +171,7 @@ begin
     ImageClose;
     SetActive(False);
   end;
-  LoadPanel.OnClose;
+  inherited OnClose;
   if TransitionTimer <> nil then
   begin
     CancelCallbackTimer(TransitionTimer);

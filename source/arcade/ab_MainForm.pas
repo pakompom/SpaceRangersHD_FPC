@@ -69,7 +69,7 @@ type
     Position: TPoint;
   end;
 
-  TfAB = class(TMessageLoopGI)
+  TfAB = class(TLoadingScreenGI)
     MapPanel: TPanelGI;
     WorldPanel: TPanelGI;
     StarField: TStarFieldGI;
@@ -143,7 +143,6 @@ type
     SimulationPaused: Boolean;
     VictoryTimer: PCallbackTimerGI;
     ListedObjects: TList;
-    LoadPanel: TfPanelLoad;
     SelectedMapName: WideString;
     MobileHudScale: Single;
     MobileShipStatusPanel: TPanelGI;
@@ -301,7 +300,6 @@ constructor TfAB.Create;
 begin
   inherited Create;
   ListedObjects := TList.Create;
-  LoadPanel := TfPanelLoad.Create;
 end;
 
 destructor TfAB.Destroy;
@@ -310,11 +308,6 @@ begin
   begin
     ListedObjects.Free;
     ListedObjects := nil;
-  end;
-  if LoadPanel <> nil then
-  begin
-    LoadPanel.Free;
-    LoadPanel := nil;
   end;
   inherited Destroy;
 end;
@@ -866,7 +859,7 @@ var
   Index: Integer;
 begin
   CancelPointerInput;
-  LoadPanel.OnClose;
+  inherited OnClose;
   SelectedMapName := '';
   ClearShipPath;
   ClearBattle;
@@ -3196,6 +3189,9 @@ begin
       begin
         if CacheLoader.TotalLoadCount <= 0 then
           CampaignLoadProgress := 1
+        else if FasterLoading then
+          // Stage 11 still waits for both the cache and the turn worker.
+          CampaignLoadProgress := CacheLoader.CompletedLoadCount / CacheLoader.TotalLoadCount
         else
         begin
           CampaignLoadProgress := Min(CampaignLoadProgress + 0.004, CacheLoader.CompletedLoadCount / CacheLoader.TotalLoadCount);
@@ -4099,6 +4095,19 @@ begin
   UpdateMobileControls;
   if ExitCode <> 0 then
     Exit;
+  if (ArcadeViewMode = 5) and FasterLoading then
+  begin
+    // The battle has ended. Let the loading panel retain the last battle
+    // frame instead of repainting the world underneath it every tick.
+    if BeginFramePresentation then
+    begin
+      UpdateRectsEnabled := True;
+      InvalidateViewport;
+      inherited DrawFrame;
+      PresentScreenBuffer;
+    end;
+    Exit;
+  end;
   Inc(ArcadeFrameCount);
   if (ArcadeViewMode = 0) and (CargoPickupZone <> nil) and (PlayerArcadeShip <> nil) then
   begin
@@ -4511,7 +4520,7 @@ begin
     CacheLoader.SetPriority(ThreadPriorityNormal);
   LoadPanel.SetProgress(0);
   LoadPanel.SetShutterOpenFraction(0);
-  LoadPanel.Show;
+  ShowLoadingPanel;
   CampaignLoadProgress := 0;
 end;
 

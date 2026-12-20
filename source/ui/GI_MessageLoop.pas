@@ -309,7 +309,7 @@ type
     procedure RemoveMouseViewUpdateControl(Control: TObjectGI);
     procedure InvalidateMouseViewControls;
     procedure DrawWithPopups(Draw: TThreadMethod);
-    procedure DrawQueuedUpdateRects;
+    procedure DrawQueuedUpdateRects; virtual;
     procedure DrawQueuedControlRects;
     procedure FinishQueuedDraw;
     procedure RequestClose(ResultCode: Integer);

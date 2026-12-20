@@ -20,20 +20,17 @@ type
     procedure Execute; override;
   end;
 
-  TfGameLoad = class(TMessageLoopGI)
+  TfGameLoad = class(TLoadingScreenGI)
     LoadThread: TThreadGameLoad;
     ProgressTimer: PCallbackTimerGI;
     AssetPreloadStarted: Boolean;
     TargetProgress: Single;
     DisplayedProgress: Single;
     LoadingComplete: Boolean;
-    LoadPanel: TfPanelLoad;
     procedure OnOpen; override;
     procedure OnClose; override;
     procedure SelectMusic; override;
     procedure InitializeLayout; override;
-    constructor Create;
-    destructor Destroy; override;
     function IsLoading: Boolean;
     procedure UpdateLoadingProgress(Timer: PCallbackTimerGI; UserData: PtrInt);
   end;
@@ -64,22 +61,6 @@ begin
   Succeeded := LoadGameFromFile(PendingLoadFileName);
 end;
 
-constructor TfGameLoad.Create;
-begin
-  inherited Create;
-  LoadPanel := TfPanelLoad.Create;
-end;
-
-destructor TfGameLoad.Destroy;
-begin
-  if LoadPanel <> nil then
-  begin
-    LoadPanel.Free;
-    LoadPanel := nil;
-  end;
-  inherited Destroy;
-end;
-
 procedure TfGameLoad.InitializeLayout;
 begin
   inherited;
@@ -98,7 +79,7 @@ end;
 procedure TfGameLoad.OnOpen;
 begin
   LoadPanel.OnOpen;
-  LoadPanel.Show;
+  ShowLoadingPanel;
   if MusicManager.CategoryOverride = '' then
     MusicManager.RequestFadeOut;
   TargetProgress := 0;
@@ -121,7 +102,7 @@ end;
 
 procedure TfGameLoad.OnClose;
 begin
-  LoadPanel.OnClose;
+  inherited OnClose;
   if LoadThread <> nil then
   begin
     LoadThread.Free;
@@ -167,6 +148,9 @@ begin
   begin
     if not LoadThread.Succeeded then
     begin
+      // The dialog captures its parent. Don't leave a previous confirmation
+      // box or a partly faded frame behind the error or mod switch prompt.
+      RevealLoadingPanel;
       if SelectedMods <> LoadedSaveModSet then
       begin
         if ShowMessageBoxGI(

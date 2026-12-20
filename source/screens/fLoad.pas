@@ -26,7 +26,7 @@ type
     procedure SetPendingLoads(Loads: TList; StartImmediately: Boolean);
   end;
 
-  TfLoad = class(TMessageLoopGI)
+  TfLoad = class(TLoadingScreenGI)
     ProgressTimer: PCallbackTimerGI;
     LoadProgress: Single;
     DisplayedProgress: Single;
@@ -39,13 +39,10 @@ type
     IntroVideoFrameCount: Integer;
     IntroDurationMs: Integer;
     IntroImageKind: Integer;
-    LoadPanel: TfPanelLoad;
     BackgroundStyle: Integer;
     procedure OnOpen; override;
     procedure OnClose; override;
     procedure InitializeLayout; override;
-    constructor Create;
-    destructor Destroy; override;
     procedure UpdateLoadingProgress(Timer: PCallbackTimerGI; UserData: PtrInt);
     procedure IntroMouseDown(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
     procedure IntroKeyDown(Sender: TObjectGI; Key: Cardinal);
@@ -262,22 +259,6 @@ begin
     Start;
 end;
 
-constructor TfLoad.Create;
-begin
-  inherited Create;
-  LoadPanel := TfPanelLoad.Create;
-end;
-
-destructor TfLoad.Destroy;
-begin
-  if LoadPanel <> nil then
-  begin
-    LoadPanel.Free;
-    LoadPanel := nil;
-  end;
-  inherited Destroy;
-end;
-
 procedure TfLoad.InitializeLayout;
 var
   Root: TObjectGI;
@@ -335,7 +316,11 @@ begin
   begin
     CacheLoader.Start;
     LoadPanel.SetProgress(0);
-    LoadPanel.Show;
+    // A freshly created UI has no previous game frame to keep on screen.
+    if ScreenLoadMode in [0, 3] then
+      LoadPanel.Show
+    else
+      ShowLoadingPanel;
   end
   else
   begin
@@ -354,7 +339,7 @@ var
 begin
   with GetByName('Film') as TxvidGI do
     ImageClose;
-  LoadPanel.OnClose;
+  inherited OnClose;
   if CacheLoader.IsRunning then
     CacheLoader.WaitForIdle(INFINITE);
   if ProgressTimer <> nil then
@@ -443,8 +428,12 @@ begin
     Exit;
   if not IntroPlaying then
   begin
-    LoadPanel.SetProgress(1);
-    Present;
+    // A final forced draw can start a fade just as the destination is ready.
+    if not FasterLoading then
+    begin
+      LoadPanel.SetProgress(1);
+      Present;
+    end;
     RequestClose(1);
   end;
 end;
