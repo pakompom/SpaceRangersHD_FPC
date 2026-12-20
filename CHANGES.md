@@ -254,6 +254,10 @@ The HUD and radar scale independently of the camera zoom.
   still run when the artefact pass can inspect unusable weapons or an extra
   hull can affect slot counts. Dominators score loose equipment once. Evaluating
   an equipped weapon can trigger scripts, so both evaluations remain.
+- **Weapon selection.** During one search for a loose weapon, the ship reuses
+  the leading score until a better or protected weapon replaces it. Each slot
+  gets a fresh search. Chaotic random retains both evaluations per comparison
+  because some ship types draw from the shared random stream.
 - **Game scripts.** Repeated actions resolve names in one pass through the
   code and its nested declarations. Local names take priority over parent
   and shared names. Built-ins still shadow shared names on the call that

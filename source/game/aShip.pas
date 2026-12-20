@@ -7618,10 +7618,13 @@ var
   Index: Integer;
   Candidate: TEquipment;
   Weapon: TWeapon;
-  CandidateProtected, BestProtected: Boolean;
+  CandidateProtected, BestProtected, HaveBestScore: Boolean;
+  BestScore, Score: Single;
   PriceMode: Byte;
 begin
   Result := nil;
+  HaveBestScore := False;
+  BestScore := 0;
   if IsDocked then
     PriceMode := 3
   else
@@ -7629,24 +7632,54 @@ begin
   for Index := 1 to Inventory.Count - 1 do
   begin
     Candidate := Inventory[Index];
-    if (Candidate.ItemType in WeaponItemTypes) and (Candidate.EquippedFlag = 0) then
-      if Result = nil then
-        Result := Candidate as TWeapon
-      else
+    if not (Candidate.ItemType in WeaponItemTypes) or (Candidate.EquippedFlag <> 0) then
+      Continue;
+    if Result = nil then
+    begin
+      Result := Candidate as TWeapon;
+      Continue;
+    end;
+
+    // Protection takes priority even over weight. Neither this replacement
+    // nor the first weapon needs a score until a peer challenges it.
+    CandidateProtected :=
+        (Candidate.NoDropFlag > 0) or ((Candidate.ScriptItem <> nil) and (TScriptItem(Candidate.ScriptItem).Name <> ''));
+    BestProtected := (Result.NoDropFlag > 0) or ((Result.ScriptItem <> nil) and (TScriptItem(Result.ScriptItem).Name <> ''));
+    if CandidateProtected <> BestProtected then
+    begin
+      if CandidateProtected then
       begin
-        CandidateProtected :=
-            (Candidate.NoDropFlag > 0) or ((Candidate.ScriptItem <> nil) and (TScriptItem(Candidate.ScriptItem).Name <> ''));
-        BestProtected := (Result.NoDropFlag > 0) or ((Result.ScriptItem <> nil) and (TScriptItem(Result.ScriptItem).Name <> ''));
-        if CandidateProtected and not BestProtected then
-          Result := Candidate as TWeapon
-        else if (BestProtected = False) or (CandidateProtected <> False) then
-        begin
-          Weapon := Candidate as TWeapon;
-          if Weapon.Weight <= GetHull.Weight * 0.25 then
-            if EvaluateItem(Result, PriceMode) < EvaluateItem(Weapon, PriceMode) then
-              Result := Weapon;
-        end;
+        Result := Candidate as TWeapon;
+        HaveBestScore := False;
       end;
+      Continue;
+    end;
+    Weapon := Candidate as TWeapon;
+    if Weapon.Weight > GetHull.Weight * 0.25 then
+      Continue;
+
+    // Some AdjustItemEvaluation overrides draw from the global stream
+    // in chaotic mode. Preserve both evaluations and their draw order.
+    if Galaxy.IsChaoticRandomEnabled then
+    begin
+      if EvaluateItem(Result, PriceMode) < EvaluateItem(Weapon, PriceMode) then
+        Result := Weapon;
+      Continue;
+    end;
+
+    // Loose weapons score consistently until AutoEquipInventory equips
+    // the winner. Start fresh for the next slot because the loadout changed.
+    if not HaveBestScore then
+    begin
+      BestScore := EvaluateItem(Result, PriceMode);
+      HaveBestScore := True;
+    end;
+    Score := EvaluateItem(Weapon, PriceMode);
+    if BestScore < Score then
+    begin
+      Result := Weapon;
+      BestScore := Score;
+    end;
   end;
 end;
 
