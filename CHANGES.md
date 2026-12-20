@@ -254,8 +254,12 @@ The HUD and radar scale independently of the camera zoom.
   still run when the artefact pass can inspect unusable weapons or an extra
   hull can affect slot counts. Dominators score loose equipment once. Evaluating
   an equipped weapon can trigger scripts, so both evaluations remain.
-- **Game scripts.** In `source/script/EC_Expression.pas`, an empty scope leaves
-  existing bindings intact, so `LinkAll` skips the entire traversal.
+- **Game scripts.** Repeated actions resolve names in one pass through the
+  code and its nested declarations. Local names take priority over parent
+  and shared names. Built-ins still shadow shared names on the call that
+  links them. A miss keeps each slot's previous binding. The table expires before
+  execution so a nested action can supply a different parent.
+  In `source/script/EC_Expression.pas`, `LinkAll` skips empty scopes and
   `CopyFromFast` stops looking for a jump destination once it finds the matching
   instruction. Jumps outside the copied function keep their original targets.
 - **Missiles.** `source/game/aMissile.pas` skips irrelevant collision scans while

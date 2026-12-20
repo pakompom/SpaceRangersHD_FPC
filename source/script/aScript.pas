@@ -4701,17 +4701,24 @@ begin
 end;
 
 procedure RunScriptCode(ContextName: WideString; Code, ParentCode: TCodeEC);
+var
+  SharedScope, ParentScope: TVarArrayEC;
 begin
-  Code.LinkAll(SharedScriptVariables, False);
+  SharedScope := SharedScriptVariables;
   if not Code.ScriptFunLinked then
   begin
+    // Built-ins shadow shared names on the first call only. Don't let
+    // Run apply the shared scope again over those bindings this time.
+    Code.LinkAll(SharedScope, False);
     Code.LinkAll(ScriptFunctionScope, False);
     Code.ScriptFunLinked := True;
+    SharedScope := nil;
   end;
+  ParentScope := nil;
   if ParentCode <> nil then
-    Code.LinkAll(ParentCode.LocalVar, False);
+    ParentScope := ParentCode.LocalVar;
   try
-    Code.Run(ScriptProcess);
+    Code.Run(ScriptProcess, SharedScope, ParentScope);
   except
     on E: EBreakMessageGI do
       ;

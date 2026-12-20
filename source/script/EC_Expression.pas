@@ -468,7 +468,7 @@ type
     ): WideString;
     procedure LinkAll(Scope: TVarArrayEC; OnlyUnlinked: Boolean);
     procedure LinkLocalScopes;
-    procedure Run(Process: TCodeProcessEC);
+    procedure Run(Process: TCodeProcessEC; SharedScope: TVarArrayEC = nil; ParentScope: TVarArrayEC = nil);
     procedure RunDebug(Process: TCodeProcessEC; DebugContext: TScriptDebugState);
   end;
 
@@ -4705,24 +4705,72 @@ begin
   Compiler.Free;
 end;
 
-procedure TExpressionEC.Link(Scope: TVarArrayEC; OnlyUnlinked: Boolean);
+type
+  TBindingEntry = record
+    Key: TExpressionVarEC;
+    Cell: TVarEC;
+  end;
+
+  PActionBindings = ^TActionBindings;
+  TActionBindings = record
+    ParentScope, SharedScope: TVarArrayEC;
+    Entries: array[0..63] of TBindingEntry;
+    function Find(LocalScope: TVarArrayEC; Slot: TExpressionVarEC): TVarEC;
+  end;
+
+function TActionBindings.Find(LocalScope: TVarArrayEC; Slot: TExpressionVarEC): TVarEC;
+var
+  Entry: ^TBindingEntry;
+  Len, Index: Integer;
+begin
+  // Repeated names are common. Collisions only evict an entry, since we
+  // check the entire base name with the same comparison as GetVarNE.
+  Len := Length(Slot.Name);
+  Index := 0;
+  if Len > 0 then
+    Index := (Len * 31 + Ord(Slot.Name[1]) * 7 + Ord(Slot.Name[Len])) and High(Entries);
+  Entry := @Entries[Index];
+  if (Entry^.Key <> nil) and (CompareScriptNames(PWideChar(Entry^.Key.Name), PWideChar(Slot.Name)) = 0) then
+    Exit(Entry^.Cell);
+
+  // Each old pass overwrote hits and left misses alone. The last hit
+  // wins, so search in reverse order, even inside nested declarations.
+  Result := LocalScope.GetVarNE(Slot.Name);
+  if (Result = nil) and (ParentScope <> nil) then
+    Result := ParentScope.GetVarNE(Slot.Name);
+  if (Result = nil) and (SharedScope <> nil) then
+    Result := SharedScope.GetVarNE(Slot.Name);
+  Entry^.Key := Slot;
+  Entry^.Cell := Result;
+end;
+
+procedure LinkExpression(Expr: TExpressionEC; Scope: TVarArrayEC; OnlyUnlinked: Boolean; Bindings: PActionBindings);
 var
   i: Integer;
   Slot: TExpressionVarEC;
   Found: TVarEC;
 begin
-  for i := 0 to VariableCount - 1 do
+  for i := 0 to Expr.VariableCount - 1 do
   begin
-    Slot := GetVariable(i);
+    Slot := Expr.GetVariable(i);
     if OnlyUnlinked and (Slot.Value <> nil) then
       Continue;
     if Slot.Kind = evNamed then
     begin
-      Found := Scope.GetVarNE(Slot.Name);
+      if Bindings = nil then
+        Found := Scope.GetVarNE(Slot.Name)
+      else
+        Found := Bindings^.Find(Scope, Slot);
+      // Even on a cached miss, keep this slot's own previous binding.
       if Found <> nil then
         Slot.Value := Found;
     end;
   end;
+end;
+
+procedure TExpressionEC.Link(Scope: TVarArrayEC; OnlyUnlinked: Boolean);
+begin
+  LinkExpression(Self, Scope, OnlyUnlinked, nil);
 end;
 
 procedure TExpressionEC.Evaluate(Process: TCodeProcessEC; Code: TCodeEC; DebugContext: TScriptDebugState);
@@ -6517,34 +6565,47 @@ begin
   end;
 end;
 
-procedure TCodeEC.LinkAll(Scope: TVarArrayEC; OnlyUnlinked: Boolean);
+procedure LinkCode(Code: TCodeEC; Scope: TVarArrayEC; OnlyUnlinked: Boolean; Bindings: PActionBindings);
 var
   Item: TCodeUnitEC;
   i: Integer;
 begin
-  // A failed lookup leaves the previous binding intact, including in nested code.
-  if (Scope <> nil) and (Scope.Count = 0) then
-    Exit;
-  Item := First;
+  Item := Code.First;
   while Item <> nil do
   begin
     if Item.Expression <> nil then
-      Item.Expression.Link(Scope, OnlyUnlinked);
+      LinkExpression(Item.Expression, Scope, OnlyUnlinked, Bindings);
     Item := Item.Next;
   end;
-  for i := 0 to LocalVar.Count - 1 do
+  for i := 0 to Code.LocalVar.Count - 1 do
   begin
-    with LocalVar[i] do
+    with Code.LocalVar[i] do
     begin
       if (Kind = vkFunction) and (GetFunction <> nil) then
-        GetFunction.LinkAll(Scope, OnlyUnlinked)
-      else if Kind = vkClass then
-      begin
-        if GetClass <> nil then
-          GetClass.LinkAll(Scope, OnlyUnlinked);
-      end;
+        LinkCode(GetFunction, Scope, OnlyUnlinked, Bindings)
+      else if (Kind = vkClass) and (GetClass <> nil) then
+        LinkCode(GetClass, Scope, OnlyUnlinked, Bindings);
     end;
   end;
+end;
+
+procedure TCodeEC.LinkAll(Scope: TVarArrayEC; OnlyUnlinked: Boolean);
+begin
+  if (Scope <> nil) and (Scope.Count = 0) then
+    Exit;
+  LinkCode(Self, Scope, OnlyUnlinked, nil);
+end;
+
+procedure LinkActionScopes(Code: TCodeEC; SharedScope, ParentScope: TVarArrayEC);
+var
+  Bindings: TActionBindings;
+begin
+  // Share one table across the tree and discard it before execution.
+  // A script can reenter the same action with a different parent.
+  Bindings.SharedScope := SharedScope;
+  Bindings.ParentScope := ParentScope;
+  FillChar(Bindings.Entries, SizeOf(Bindings.Entries), 0);
+  LinkCode(Code, Code.LocalVar, False, @Bindings);
 end;
 
 procedure TCodeEC.LinkLocalScopes;
@@ -6568,7 +6629,7 @@ begin
   ScriptStepInterval := Interval;
 end;
 
-procedure TCodeEC.Run(Process: TCodeProcessEC);
+procedure TCodeEC.Run(Process: TCodeProcessEC; SharedScope, ParentScope: TVarArrayEC);
 var
   Item: TCodeUnitEC;
   Handler: PCodeExceptionHandler;
@@ -6578,7 +6639,10 @@ var
 begin
   ScriptCallTracePosition := 0;
   ScriptCallTraceCount := 0;
-  LinkAll(LocalVar, False);
+  if (SharedScope = nil) and (ParentScope = nil) then
+    LinkAll(LocalVar, False)
+  else
+    LinkActionScopes(Self, SharedScope, ParentScope);
   Caught := nil;
   Item := First;
   Steps := 0;
