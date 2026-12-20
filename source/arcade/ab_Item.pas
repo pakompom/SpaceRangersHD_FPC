@@ -117,9 +117,9 @@ begin
   HiddenBonus := Hidden;
   SpawnZone := Zone;
   if HiddenBonus then
-    RetainSpaceObject(Visual, CreateSpaceObjectByName('Container', 'ItemAB.Unknown', Classes.Point(0, 0)))
+    RetainSpaceObject(Visual, CreateSpaceObjectByName('Container', 'ItemAB.Unknown'))
   else
-    RetainSpaceObject(Visual, CreateSpaceObjectByName('Container', 'ItemAB.' + IntToStr(Kind), Classes.Point(0, 0)));
+    RetainSpaceObject(Visual, CreateSpaceObjectByName('Container', 'ItemAB.' + IntToStr(Kind)));
 end;
 
 procedure TabItem.AttachVisual;
@@ -337,7 +337,6 @@ begin
               Distance,
               Origin.Longitude,
               Origin.PolarAngle,
-              0,
               Obj.State.LongitudeDegrees,
               Obj.State.PolarAngleDegrees,
               SphereRadius
@@ -373,7 +372,6 @@ begin
               Distance,
               Origin.Longitude,
               Origin.PolarAngle,
-              0,
               Obj.State.LongitudeDegrees,
               Obj.State.PolarAngleDegrees,
               SphereRadius
@@ -413,7 +411,6 @@ begin
           Distance,
           Origin.Longitude,
           Origin.PolarAngle,
-          0,
           Obj.State.LongitudeDegrees,
           Obj.State.PolarAngleDegrees,
           SphereRadius

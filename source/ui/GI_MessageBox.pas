@@ -32,7 +32,6 @@ type
   TMessageBoxGI = class(TMessageLoopGI)
     MessageText: WideString;
     Options: Cardinal;
-    UnusedOption: Integer;
     OffsetX: Integer;
     OffsetY: Integer;
     procedure OnOpen; override;
@@ -46,7 +45,6 @@ function ShowMessageBoxGI(
     Parent: TMessageLoopGI;
     const Text: WideString;
     Options: Cardinal;
-    UnusedOption: Integer = 0;
     OffsetX: Integer = 0;
     OffsetY: Integer = 0
 ): Cardinal;
@@ -273,12 +271,7 @@ begin
     RequestClose(255);
 end;
 
-function ShowMessageBoxGI(
-    Parent: TMessageLoopGI;
-    const Text: WideString;
-    Options: Cardinal;
-    UnusedOption, OffsetX, OffsetY: Integer
-): Cardinal;
+function ShowMessageBoxGI(Parent: TMessageLoopGI; const Text: WideString; Options: Cardinal; OffsetX, OffsetY: Integer): Cardinal;
 var
   Dialog: TMessageBoxGI;
   CursorState: TCursorStateGI;
@@ -293,7 +286,6 @@ begin
   try
     Dialog.MessageText := Text;
     Dialog.Options := Options;
-    Dialog.UnusedOption := UnusedOption;
     Dialog.OffsetX := OffsetX;
     Dialog.OffsetY := OffsetY;
     Result := Dialog.Run;

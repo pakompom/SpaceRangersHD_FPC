@@ -431,7 +431,7 @@ begin
   Dialog := TfCount2.Create;
   Dialog.ParentLoop := Parent;
   Parent.ChildLoop := Dialog;
-  Dialog.InitializeFromConfig(UiStyleConfig, 'Count', True);
+  Dialog.InitializeFromConfig(UiStyleConfig, 'Count');
   Dialog.InitializeLayout;
   try
     Dialog.ImagePath := ImagePath;

@@ -91,7 +91,7 @@ end;
 procedure TAsteroid.Init(Star: TStar; const GraphKey: WideString);
 begin
   CurrentStar := Star;
-  RetainSpaceObject(GraphObject, CreateSpaceObjectByName('Asteroid', GraphKey, Classes.Point(0, 0)));
+  RetainSpaceObject(GraphObject, CreateSpaceObjectByName('Asteroid', GraphKey));
   Respawn;
 end;
 
@@ -112,7 +112,7 @@ begin
   Id := Buffer.GetUInt32;
   if Galaxy.NextAsteroidId <= Id then
     Galaxy.NextAsteroidId := Id + 1;
-  RetainSpaceObject(GraphObject, TAsteroidSE.Create(Buffer.ReadWideString, Classes.Point(0, 0)));
+  RetainSpaceObject(GraphObject, TAsteroidSE.Create(Buffer.ReadWideString));
   PhysicsPosition.X := Buffer.GetSingle;
   PhysicsPosition.Y := Buffer.GetSingle;
   Velocity.X := Buffer.GetSingle;

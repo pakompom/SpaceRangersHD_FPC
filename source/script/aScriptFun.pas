@@ -9937,7 +9937,7 @@ begin
     raise Exception.Create('Error.Script StarSetGraph');
   Star := TStar(av[1].AsDword);
   ReleaseSpaceObject(Star.Graphic);
-  RetainSpaceObject(Star.Graphic, CreateSpaceObjectByName('Star', av[2].AsString, Point(0, 0)));
+  RetainSpaceObject(Star.Graphic, CreateSpaceObjectByName('Star', av[2].AsString));
   Star.SystemProcessName := 'Process.Normal';
   Star.Graphic.SetPosition(MakePointF(0, 0));
 end;
@@ -9985,7 +9985,7 @@ begin
     Planet.GraphName := av[2].AsString;
     RotationInterval := Planet.Graphic.RotationTimerInterval;
     ReleaseSpaceObject(TObjectSE(Planet.Graphic));
-    RetainSpaceObject(TObjectSE(Planet.Graphic), CreateSpaceObjectByName('Planet', Planet.GraphName, Point(0, 0)));
+    RetainSpaceObject(TObjectSE(Planet.Graphic), CreateSpaceObjectByName('Planet', Planet.GraphName));
     Planet.Graphic.SetRotationTimerInterval(RotationInterval);
   end
   else
@@ -10663,7 +10663,7 @@ begin
     begin
       if Hole.Graphic <> nil then
         ReleaseSpaceObject(Hole.Graphic);
-      RetainSpaceObject(Hole.Graphic, CreateSpaceObjectByName('Hole', av[2].AsString, Point(0, 0)));
+      RetainSpaceObject(Hole.Graphic, CreateSpaceObjectByName('Hole', av[2].AsString));
       Hole.Graphic.SetPosition(MakePointF(0, 0));
     end;
   end
@@ -11095,10 +11095,7 @@ begin
   if High(av) > 1 then
   begin
     ReleaseSpaceObject(Asteroid.GraphObject);
-    RetainSpaceObject(
-        Asteroid.GraphObject,
-        CreateSpaceObjectByName(ExtractDelimitedPartW(av[2].AsString, 0, '.'), av[2].AsString, Point(0, 0))
-    );
+    RetainSpaceObject(Asteroid.GraphObject, CreateSpaceObjectByName(ExtractDelimitedPartW(av[2].AsString, 0, '.'), av[2].AsString));
   end;
 end;
 
@@ -12366,7 +12363,7 @@ begin
       Exit;
     end;
     ReleaseSpaceObject(Ship.Graphic);
-    RetainSpaceObject(Ship.Graphic, CreateSpaceObjectByName(ExtractDelimitedPartW(av[2].AsString, 0, '.'), av[2].AsString, Point(0, 0)));
+    RetainSpaceObject(Ship.Graphic, CreateSpaceObjectByName(ExtractDelimitedPartW(av[2].AsString, 0, '.'), av[2].AsString));
     Ship.GraphName := av[2].AsString;
     Ship.Graphic.SetPosition(Ship.Position);
     Ship.Graphic.SetAngle(HeadingDegreesToByte(Ship.MovementDirection));
@@ -12469,7 +12466,7 @@ begin
     Ship := GetPlayer;
   if Ship.ScriptChameleon and (av[2].ValueKind = vkString) then
   begin
-    Mirror := CreateSpaceObjectByName('Ship2', av[2].AsString, Point(0, 0)) as TShip2SE;
+    Mirror := CreateSpaceObjectByName('Ship2', av[2].AsString) as TShip2SE;
     Mirror.CopyDataFromMirrorImage(Ship.Graphic);
     Mirror.Free;
     Ship.GraphName := Ship.Graphic.GraphKey;
@@ -12481,7 +12478,7 @@ begin
   Hull.SpecialModuleIndex := av[2].AsInteger + 1;
   if Ship.ScriptChameleon or Ship.ChameleonActive or Ship.GraphDominator then
     Exit;
-  Mirror := CreateSpaceObjectByName('Ship2', 'Ship.Akrin.' + Hull.GetSpecialKindGraph, Point(0, 0)) as TShip2SE;
+  Mirror := CreateSpaceObjectByName('Ship2', 'Ship.Akrin.' + Hull.GetSpecialKindGraph) as TShip2SE;
   Mirror.CopyDataFromMirrorImage(Ship.Graphic);
   Mirror.Free;
   Ship.GraphName := Ship.Graphic.GraphKey;
@@ -13934,7 +13931,7 @@ begin
   Variant := -1;
   if High(av) >= 11 then
     Variant := av[11].AsInteger;
-  Effect := TWeaponSE.Create(Name, Point(0, 0), ShotVisual, Variant);
+  Effect := TWeaponSE.Create(Name, ShotVisual, Variant);
   if (PlayerStar <> nil) and PlayerStar.RecordingTurnFilm then
   begin
     if PrimaryFilm <> nil then
@@ -14095,7 +14092,7 @@ begin
   begin
     if PrimaryFilm <> nil then
     begin
-      Effect := TGAIEffectSE.Create('Effect.' + Name, Point(0, 0));
+      Effect := TGAIEffectSE.Create('Effect.' + Name);
       Step := PlayerStar.CurrentStepIndex;
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetEffectImagePosition(Step, Film, Point(X, Y));
@@ -14105,7 +14102,7 @@ begin
   end
   else
   begin
-    Effect := TGAIEffectSE.Create('Effect.' + Name, Point(0, 0));
+    Effect := TGAIEffectSE.Create('Effect.' + Name);
     Effect.SetImagePosition(Point(X, Y));
     Effect.SetDurationScale(Scale);
     if GetInnermostScreenLoop = StarMapScreen then
@@ -14238,7 +14235,7 @@ begin
   else if Target is TMissile then
   begin
     Missile := TMissile(Target);
-    Hit := Missile.CanBeHit(Ship, Weapon);
+    Hit := Missile.CanBeHit(Ship);
     Hit := Ship.ScriptItemsAct(satOnWeaponShot, Missile, Weapon, Ord(Hit)) <> 0;
     if Hit then
     begin
@@ -16303,7 +16300,7 @@ begin
     OffsetY := 0
   else
     OffsetY := av[4].AsInteger;
-  ShowMessageBoxGI(GetInnermostScreenLoop, av[1].AsString, Options, 0, OffsetX, OffsetY);
+  ShowMessageBoxGI(GetInnermostScreenLoop, av[1].AsString, Options, OffsetX, OffsetY);
 end;
 
 procedure SF_MessageBoxYesNo(av: array of TVarEC; code: TCodeEC);
@@ -16326,7 +16323,7 @@ begin
   else
     OffsetY := av[4].AsInteger;
   av[0].AsInteger := 0;
-  if ShowMessageBoxGI(GetInnermostScreenLoop, av[1].AsString, Options, 0, OffsetX, OffsetY) = mbgResultOK then
+  if ShowMessageBoxGI(GetInnermostScreenLoop, av[1].AsString, Options, OffsetX, OffsetY) = mbgResultOK then
     av[0].AsInteger := 1;
 end;
 

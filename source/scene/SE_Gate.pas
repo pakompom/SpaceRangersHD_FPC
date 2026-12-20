@@ -42,7 +42,7 @@ type
     procedure LoadTemplate(Block: TBlockParEC); override;
     procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
-    constructor Create(GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(GraphKey: WideString);
     destructor Destroy; override;
     procedure Open;
     procedure Close;
@@ -65,7 +65,7 @@ type
     procedure LoadTemplate(Block: TBlockParEC); override;
     procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
-    constructor Create(GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(GraphKey: WideString);
     destructor Destroy; override;
     procedure RebuildStateGraphics;
     procedure AdvanceAnimation(UnusedTimer: Pointer; UnusedData: Integer);
@@ -80,9 +80,9 @@ uses
   GR_GraphBuf,
   GlobalsV;
 
-constructor TGateSE.Create(GraphKey: WideString; UnusedPosition: TPoint);
+constructor TGateSE.Create(GraphKey: WideString);
 begin
-  inherited Create(GraphKey, UnusedPosition);
+  inherited Create(GraphKey);
   State := gsClosed;
   TextRed := 1;
   TextGreen := 1;
@@ -333,9 +333,9 @@ begin
 
 end;
 
-constructor TGateEffectSE.Create(GraphKey: WideString; UnusedPosition: TPoint);
+constructor TGateEffectSE.Create(GraphKey: WideString);
 begin
-  inherited Create(GraphKey, UnusedPosition);
+  inherited Create(GraphKey);
 end;
 
 destructor TGateEffectSE.Destroy;

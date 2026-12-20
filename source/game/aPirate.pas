@@ -68,7 +68,7 @@ type
     procedure InitGenerated(Planet: TPlanet; InitialMoney: Integer; Kind: Byte);
     function NavigateToServicePlanet(Absolute: Boolean): Boolean;
     function SelectServicePlanet: TPlanet;
-    procedure TryJumpToNearbyBattle(UnusedMode: Byte);
+    procedure TryJumpToNearbyBattle;
     function TryDockAtStation(Types: TShipTypeMask): Boolean;
     procedure SelectNearestReachableDestination;
     procedure SellAllCargoGoods;
@@ -520,7 +520,7 @@ begin
             SelectEnemyShipInStar;
             EngageEnemyShip;
             if (Order = soNone) and not InFear then
-              TryJumpToNearbyBattle(0);
+              TryJumpToNearbyBattle;
             if Order = soNone then
               NavigateToServicePlanet(False);
           end;
@@ -691,7 +691,7 @@ begin
   Result := (Planet.OwnerId <> oiDominator) and ((PirateType = 0) or (Planet.OwnerId = OwnerId));
 end;
 
-procedure TPirate.TryJumpToNearbyBattle(UnusedMode: Byte);
+procedure TPirate.TryJumpToNearbyBattle;
 var
   I: Integer;
   Star: TStar;

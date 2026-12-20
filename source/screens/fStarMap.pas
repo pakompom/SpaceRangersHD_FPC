@@ -4814,7 +4814,7 @@ begin
           or ((Obj as TShip).TypeId = stTranclucator) then
       begin
         Text := WrapTextInColor(IntToStr((Obj as TShip).GetHull.HullPoints), ColorTag) + '/' + IntToStr((Obj as TShip).GetHull.Weight);
-        if GetPlayer.HasScannerArtefact(Obj as TShip) then
+        if GetPlayer.HasScannerArtefact then
         begin
           (GetByName('InfoShipDamage') as TLabelGI).SetText((Obj as TShip).GetWeaponDamageSummary);
           Text := Text + ' + ' + WrapTextInColor((Obj as TShip).GetRepairPointsSummary, '');
@@ -4830,7 +4830,7 @@ begin
           or ((Obj as TShip).TypeId = stTranclucator) then
       begin
         Text := Text + ' + ' + WrapTextInColor(IntToStr((Obj as TShip).GetArmor), '');
-        if GetPlayer.HasScannerArtefact(Obj as TShip) then
+        if GetPlayer.HasScannerArtefact then
           Text := (Obj as TShip).GetManeuverabilitySummary + Text;
       end;
       (GetByName('InfoShipDef') as TLabelGI).SetText(Text);
@@ -4891,7 +4891,7 @@ begin
       end;
       DamageName := GetByName('ISDamage') as TLabelGI;
       DamageValue := GetByName('InfoShipDamage') as TLabelGI;
-      if GetPlayer.HasScannerArtefact(Obj as TShip) then
+      if GetPlayer.HasScannerArtefact then
       begin
         DamageName.SetActive(True);
         DamageValue.SetActive(True);
@@ -4909,7 +4909,7 @@ begin
         (GetByName('ISEffects') as TLabelGI).SetActive(True);
         with GetByName('InfoShipEffects') as TLabelGI do
         begin
-          if GetPlayer.HasScannerArtefact(Obj as TShip) then
+          if GetPlayer.HasScannerArtefact then
             SetText((Obj as TShip).GetCombatStatusDescription(StatusCount, True))
           else
             SetText(Text);
@@ -8568,7 +8568,7 @@ begin
       end;
       TerronShip.CurrentStar.Graphic.DetachFromSpace;
       ReleaseSpaceObject(TerronShip.CurrentStar.Graphic);
-      RetainSpaceObject(TerronShip.CurrentStar.Graphic, CreateSpaceObjectByName('Star', 'Star.TerronAfter', Classes.Point(0, 0)));
+      RetainSpaceObject(TerronShip.CurrentStar.Graphic, CreateSpaceObjectByName('Star', 'Star.TerronAfter'));
       TerronShip.CurrentStar.Graphic.AttachToSpace(SpaceProcess.Space);
     end
     else

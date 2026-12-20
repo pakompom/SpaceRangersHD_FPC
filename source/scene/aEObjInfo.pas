@@ -269,7 +269,7 @@ begin
       begin
         Stage := 25;
         Ships[Index].DefenseText := Ships[Index].DefenseText + ' + ' + WrapTextInColor(IntToStr(Ship.GetArmor), '');
-        if GetPlayer.HasScannerArtefact(Ship) then
+        if GetPlayer.HasScannerArtefact then
         begin
           if Ship.GetRepairRobot <> nil then
             Ships[Index].RepairPoints := Ship.CalculateRepairPoints(Ship.GetRepairRobot)
@@ -279,7 +279,7 @@ begin
           Ships[Index].DefenseText := Ship.GetManeuverabilitySummary + Ships[Index].DefenseText;
         end;
       end;
-      if not GetPlayer.HasScannerArtefact(Ship) then
+      if not GetPlayer.HasScannerArtefact then
         Ships[Index].DamageText := '';
       Stage := 26;
       Relation := Ship.GetRelationLevelToShip(GetPlayer);
@@ -304,7 +304,7 @@ begin
       Stage := 28;
       Ships[Index].PortraitImage := Ship.GetShipPortraitImagePath;
       Stage := 29;
-      if not GetPlayer.HasScannerArtefact(Ship) then
+      if not GetPlayer.HasScannerArtefact then
         Ships[Index].CombatStatusText := Ship.GetCombatStatusDescription(StatusCount, False)
       else
         Ships[Index].CombatStatusText := Ship.GetCombatStatusDescription(StatusCount, True);

@@ -653,15 +653,15 @@ begin
   WorldCenterY := MapPanel.ClientSize.Y div 2;
   if GetPlayer = nil then
   begin
-    RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ship2', 'Ship.People.Ranger', Classes.Point(0, 0)));
+    RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ship2', 'Ship.People.Ranger'));
     PlayerVisual.SetSize(Classes.Point(GiScalePixels(64), GiScalePixels(64)));
   end
   else
   begin
     if GetPlayer.Graphic is TShip2SE then
-      RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ship2', GetPlayer.Graphic.GraphKey, Classes.Point(0, 0)))
+      RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ship2', GetPlayer.Graphic.GraphKey))
     else
-      RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ruins', GetPlayer.Graphic.GraphKey, Classes.Point(0, 0)));
+      RetainSpaceObject(PlayerVisual, CreateSpaceObjectByName('Ruins', GetPlayer.Graphic.GraphKey));
     PlayerVisual.SetSize(Classes.Point(GetPlayer.Graphic.Size.X, GetPlayer.Graphic.Size.Y));
   end;
   PlayerVisual.SetAlpha(255);

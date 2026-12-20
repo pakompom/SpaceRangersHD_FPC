@@ -255,7 +255,7 @@ end;
 
 procedure TabShip.CreateShipVisual(const GraphKey: WideString; Diameter: Integer);
 begin
-  RetainSpaceObject(Visual, CreateSpaceObjectByName('Ship2', GraphKey, Classes.Point(0, 0)));
+  RetainSpaceObject(Visual, CreateSpaceObjectByName('Ship2', GraphKey));
   (Visual as TShip2SE).TailEmitIntervalMs := 10;
   Visual.SetAlpha(255);
   if (Self = PlayerArcadeShip) and (ShipTail <> 0) and (ArcadeSpaceProcess.Space.AlphaShift = 0) then
@@ -274,7 +274,7 @@ end;
 
 procedure TabShip.CreateRuinsVisual(const GraphKey: WideString; Diameter: Integer);
 begin
-  RetainSpaceObject(Visual, CreateSpaceObjectByName('Ruins', GraphKey, Classes.Point(0, 0)));
+  RetainSpaceObject(Visual, CreateSpaceObjectByName('Ruins', GraphKey));
   TRuinsSE(Visual).KeepSize := True;
   VisualDiameter := Diameter;
   EffectOriginSpread := GiScalePixels(VisualDiameter);

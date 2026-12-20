@@ -102,7 +102,7 @@ type
     procedure DetachFromSpace; override;
     procedure Advance; override;
     procedure LoadTemplate(Block: TBlockParEC); override;
-    constructor Create(const GraphKey: WideString; UnusedPosition: TPoint; ShotVisual: Integer; Variant: Integer);
+    constructor Create(const GraphKey: WideString; ShotVisual: Integer; Variant: Integer);
     destructor Destroy; override;
     procedure SetHit(Color: Integer; Damage: Integer; Destroyed: Boolean; PlaySound: Boolean);
     procedure SetEndpoints(Source: TObjectSE; Target: TObjectSE);
@@ -147,11 +147,11 @@ uses
   GI_PDTurretWeapon,
   GI_PSEyes;
 
-constructor TWeaponSE.Create(const GraphKey: WideString; UnusedPosition: TPoint; ShotVisual, Variant: Integer);
+constructor TWeaponSE.Create(const GraphKey: WideString; ShotVisual, Variant: Integer);
 begin
   Self.ShotVisual := ShotVisual;
   HitVariant := Variant;
-  inherited Create(GraphKey, UnusedPosition);
+  inherited Create(GraphKey);
   if Variant >= 0 then
     Self.GraphKey := Self.GraphKey + ',' + IntToStr(ShotVisual) + ',' + IntToStr(Variant)
   else if ShotVisual > 0 then

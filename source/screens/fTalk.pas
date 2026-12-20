@@ -3681,7 +3681,7 @@ begin
   Inc(GetPlayer.GetHull.HullPoints, RepairAmount);
   GetPlayer.AddCombatStatusStrength(cseBWRepairDebuff, RepairAmount, nil);
   GetPlayer.RefreshDerivedStats(True);
-  Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+  Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
   Effect.SetEndpoints(GetPlayer.Graphic, GetPlayer.Graphic);
   Effect.SetHit(OwnerToFilmColor(RaceToOwner(GetPlayer.PilotRace)), -RepairAmount, False, False);
   StarMapScreen.PendingSceneObjects.Add(Effect);

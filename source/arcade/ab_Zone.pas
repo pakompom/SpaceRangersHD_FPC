@@ -561,7 +561,7 @@ begin
     begin
       if Zone.Kind < 5 then
       begin
-        ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, 0, Longitude, PolarAngle, SphereRadius);
+        ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, Longitude, PolarAngle, SphereRadius);
         if Distance < Zone.Radius then
         begin
           Result := True;
@@ -591,7 +591,7 @@ begin
   begin
     if Zone.Kind <= 1 then
     begin
-      ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, 0, Longitude, PolarAngle, SphereRadius);
+      ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, Longitude, PolarAngle, SphereRadius);
       if (Distance > Zone.Radius) and (Distance < BestDistance) then
       begin
         BestDistance := Distance;
@@ -643,7 +643,7 @@ begin
   begin
     if Zone.Kind = 10 then
     begin
-      ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, 0, Longitude, PolarAngle, SphereRadius);
+      ComputeSphericalDistance(Distance, Zone.Longitude, Zone.PolarAngle, Longitude, PolarAngle, SphereRadius);
       if Distance < Zone.Radius then
       begin
         Result := True;
@@ -810,7 +810,7 @@ begin
   begin
     if (Zone <> Source) and (Zone.Kind < 5) then
     begin
-      ComputeSphericalDistance(Distance, Source.Longitude, Source.PolarAngle, 0, Zone.Longitude, Zone.PolarAngle, SphereRadius);
+      ComputeSphericalDistance(Distance, Source.Longitude, Source.PolarAngle, Zone.Longitude, Zone.PolarAngle, SphereRadius);
       if (Distance < BestDistance) and not ab_StopLine_IsBlocked(Source.Longitude, Source.PolarAngle, Zone.Longitude, Zone.PolarAngle) then
       begin
         Result := Zone;

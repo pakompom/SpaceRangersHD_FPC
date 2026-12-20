@@ -138,7 +138,7 @@ type
     function OrderBestQueuedTradePlanet: Boolean;
     function SelectBestTradePlanetFromQueue: TPlanet;
     function SelectRandomPlanetFromQueue: TPlanet;
-    procedure SelectIdleFreeFlightDestination(UnusedMode: Byte);
+    procedure SelectIdleFreeFlightDestination;
     function TryOrderTravelToShipTypeLocation(ShipType: TShipType): Boolean;
     procedure SelectNearestReachableDestination;
     procedure SelectAlternateReachableDestination;
@@ -968,7 +968,7 @@ begin
           SelectNearestReachableDestination;
       end;
       if (Order = soNone) and not InFear then
-        SelectIdleFreeFlightDestination(0);
+        SelectIdleFreeFlightDestination;
       if Order = soNone then
       begin
         Location := SelectBestTradePlanetFromQueue;
@@ -1731,7 +1731,7 @@ begin
   Result := (Planet.OwnerId <> oiDominator) and (InFear or (Planet.GetRelationLevelToShip(Self) > rlHostile));
 end;
 
-procedure TRanger.SelectIdleFreeFlightDestination(UnusedMode: Byte);
+procedure TRanger.SelectIdleFreeFlightDestination;
 const
   CoalitionShipTypes = [stRanger..stTranclucator];
   DominatorShipType = [stKling];

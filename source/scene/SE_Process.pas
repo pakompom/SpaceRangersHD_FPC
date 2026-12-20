@@ -47,7 +47,7 @@ type
     function SelectBackgroundAnimation: WideString;
   end;
 
-function CreateSpaceObjectByName(const ClassName: WideString; const GraphKey: WideString; UnusedPosition: TPoint): TObjectSE;
+function CreateSpaceObjectByName(const ClassName: WideString; const GraphKey: WideString): TObjectSE;
 
 function ClassSEtoName(Obj: TObjectSE): WideString;
 
@@ -243,7 +243,7 @@ begin
     Count := Round(RemapClamped(Radius, MinRadius, MaxRadius, 0.5, 2.0) * Count);
     for Index := 1 to Count do
     begin
-      CometObj := TCometSE.Create('Anim.BGO_HS.Comet', Classes.Point(0, 0));
+      CometObj := TCometSE.Create('Anim.BGO_HS.Comet');
       VariantIndex := NextRandomIntRange(0, VariantCount - 1, Seed);
       if VariantIndex < 10 then
         CometObj.ImagePath := 'Bm.Comet.' + Text + '0' + WideString(IntToStr(VariantIndex))
@@ -260,7 +260,7 @@ begin
   end;
   for Index := 1 to Count do
   begin
-    AngelObj := TAngelSE.Create('Anim.BGO_HS.Angel', Classes.Point(0, 0));
+    AngelObj := TAngelSE.Create('Anim.BGO_HS.Angel');
     AddObject(AngelObj);
   end;
   CountRange := GetPointGI(GameDataConfig.GetParamByPathOrMarker('SE.Anim.BGO_HS.Objects.MeteoriteCount'));
@@ -270,7 +270,7 @@ begin
   for Index := 0 to Count - 1 do
   begin
     BlockIndex := RandomIntRange(0, BlockCount - 1);
-    MeteoriteObj := TMeteoriteSE.Create('Meteorite.' + Block.GetBlockNameByIndex(BlockIndex), Classes.Point(0, 0));
+    MeteoriteObj := TMeteoriteSE.Create('Meteorite.' + Block.GetBlockNameByIndex(BlockIndex));
     AddObject(MeteoriteObj);
   end;
 end;
@@ -328,7 +328,7 @@ begin
   if BGOCount > RetainedObjects.Count then
     if RandomIntRange(0, BGOCount - 1) >= RetainedObjects.Count - 1 then
     begin
-      RetainSpaceObject(Obj, TAnimSE.Create(SelectBackgroundAnimation, Classes.Point(0, 0)));
+      RetainSpaceObject(Obj, TAnimSE.Create(SelectBackgroundAnimation));
       Position.X := RandomIntRange(ViewRect.Left, ViewRect.Right);
       Position.Y := RandomIntRange(ViewRect.Top, ViewRect.Bottom);
       Obj.SetPosition(Position);
@@ -374,12 +374,7 @@ begin
   Count := Objects.GetBlockCount;
   for Index := 0 to Count - 1 do
   begin
-    Obj :=
-        CreateSpaceObjectByName(
-            Objects.GetBlockNameByIndex(Index),
-            Objects.GetBlockByIndex(Index).GetParam('Type'),
-            GetPointGI(Objects.GetBlockByIndex(Index).GetParam('Size'))
-        );
+    Obj := CreateSpaceObjectByName(Objects.GetBlockNameByIndex(Index), Objects.GetBlockByIndex(Index).GetParam('Type'));
     if Obj <> nil then
     begin
       AddObject(Obj);
@@ -388,42 +383,42 @@ begin
   end;
 end;
 
-function CreateSpaceObjectByName(const ClassName, GraphKey: WideString; UnusedPosition: TPoint): TObjectSE;
+function CreateSpaceObjectByName(const ClassName, GraphKey: WideString): TObjectSE;
 begin
   if ClassName = 'Star' then
-    Result := TStarSE.Create(GraphKey, UnusedPosition)
+    Result := TStarSE.Create(GraphKey)
   else if ClassName = 'StarsField' then
-    Result := TStarsFieldSE.Create(GraphKey, UnusedPosition)
+    Result := TStarsFieldSE.Create(GraphKey)
   else if ClassName = 'Planet' then
-    Result := TPlanetSE.CreateFromGraph(GraphKey, UnusedPosition)
+    Result := TPlanetSE.CreateFromGraph(GraphKey)
   else if ClassName = 'Sputnik' then
-    Result := TSputnikSE.Create(GraphKey, UnusedPosition)
+    Result := TSputnikSE.Create(GraphKey)
   else if ClassName = 'Asteroid' then
-    Result := TAsteroidSE.Create(GraphKey, UnusedPosition)
+    Result := TAsteroidSE.Create(GraphKey)
   else if ClassName = 'Hole' then
-    Result := THoleSE.Create(GraphKey, UnusedPosition)
+    Result := THoleSE.Create(GraphKey)
   else if ClassName = 'Ruins' then
-    Result := TRuinsSE.Create(GraphKey, UnusedPosition)
+    Result := TRuinsSE.Create(GraphKey)
   else if (ClassName = 'Ship2') or (ClassName = 'Ship') then
-    Result := TShip2SE.Create(GraphKey, UnusedPosition)
+    Result := TShip2SE.Create(GraphKey)
   else if ClassName = 'Container' then
-    Result := TContainerSE.Create(GraphKey, UnusedPosition)
+    Result := TContainerSE.Create(GraphKey)
   else if ClassName = 'Laser' then
-    Result := TLaserSE.Create(GraphKey, UnusedPosition)
+    Result := TLaserSE.Create(GraphKey)
   else if ClassName = 'Anim' then
-    Result := TAnimSE.Create(GraphKey, UnusedPosition)
+    Result := TAnimSE.Create(GraphKey)
   else if ClassName = 'BGObj' then
-    Result := TBGObjSE.Create(GraphKey, UnusedPosition)
+    Result := TBGObjSE.Create(GraphKey)
   else if ClassName = 'Weapon' then
-    Result := TWeaponSE.Create(GraphKey, UnusedPosition, 0, -1)
+    Result := TWeaponSE.Create(GraphKey, 0, -1)
   else if ClassName = 'Effect' then
-    Result := TGAIEffectSE.Create(GraphKey, UnusedPosition)
+    Result := TGAIEffectSE.Create(GraphKey)
   else if ClassName = 'Gate' then
-    Result := TGateSE.Create(GraphKey, UnusedPosition)
+    Result := TGateSE.Create(GraphKey)
   else if ClassName = 'GateEffect' then
-    Result := TGateEffectSE.Create(GraphKey, UnusedPosition)
+    Result := TGateEffectSE.Create(GraphKey)
   else if ClassName = 'Missile' then
-    Result := TMissileSE.Create(GraphKey, UnusedPosition)
+    Result := TMissileSE.Create(GraphKey)
   else
     Result := nil;
 end;

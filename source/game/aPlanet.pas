@@ -177,7 +177,7 @@ type
     function GenerateHullOffer(Ship: Pointer): THull;
     function GenerateWeaponOffer(Ship: Pointer): TWeapon;
     function GenerateEquipmentOffer(Ship: Pointer; ItemType: TItemType): TEquipment;
-    function BuildEquipmentOfferBatch(Ship: Pointer; UnusedForceGeneratedOffers: Boolean): TObjectList;
+    function BuildEquipmentOfferBatch(Ship: Pointer): TObjectList;
     function CalculateEquipmentShopTargetCount: Integer;
     function CountEquipmentShopItemsInBucket(ItemType: TItemType): Integer;
     function RemoveSimilarEquipmentShopItem(Item: TEquipment): Boolean;
@@ -269,7 +269,7 @@ begin
   Id := Buffer.GetUInt32;
   if Galaxy.NextSputnikId <= Id then
     Galaxy.NextSputnikId := Id + 1;
-  RetainSpaceObject(TObjectSE(Graphic), TSputnikSE.Create(Buffer.ReadWideString, Classes.Point(0, 0)));
+  RetainSpaceObject(TObjectSE(Graphic), TSputnikSE.Create(Buffer.ReadWideString));
   State := TBufEC.Create;
   Buffer.ReadLengthPrefixedBuffer(State);
   Graphic.LoadStateBuffer(State);
@@ -402,7 +402,7 @@ begin
         Satellite := TSputnik.Create;
         Satellites.Add(Satellite);
         MinOrbitRadius := Round(Radius * 1.3);
-        RetainSpaceObject(TObjectSE(Satellite.Graphic), TSputnikSE.Create('Sputnik.Moon', Classes.Point(0, 0)));
+        RetainSpaceObject(TObjectSE(Satellite.Graphic), TSputnikSE.Create('Sputnik.Moon'));
         Satellite.Graphic.DepthOrder := 0;
         Satellite.Graphic.OrbitCenter := GetPosition;
         Satellite.Graphic.OrbitRadius := MinOrbitRadius;
@@ -436,7 +436,7 @@ begin
           Satellites.Add(Satellite);
           MinOrbitRadius := Round(Radius * 1.3);
           MaxOrbitRadius := Radius * 2;
-          RetainSpaceObject(TObjectSE(Satellite.Graphic), TSputnikSE.Create('Sputnik.Mars' + IntToStr(I), Classes.Point(0, 0)));
+          RetainSpaceObject(TObjectSE(Satellite.Graphic), TSputnikSE.Create('Sputnik.Mars' + IntToStr(I)));
           Satellite.Graphic.DepthOrder := I;
           Satellite.Graphic.OrbitCenter := GetPosition;
           Satellite.Graphic.OrbitRadius := Round(RemapClamped(I, 0, 3, MinOrbitRadius, MaxOrbitRadius));
@@ -477,8 +477,7 @@ begin
                       + GameDataConfig
                           .GetBlockByPath('SE.Sputnik')
                           .GetBlockNameByIndex(
-                              NextRandomIntRange(0, GameDataConfig.GetBlockByPath('SE.Sputnik').GetBlockCount - 1, RandomState)),
-                  Classes.Point(0, 0)
+                              NextRandomIntRange(0, GameDataConfig.GetBlockByPath('SE.Sputnik').GetBlockCount - 1, RandomState))
               )
           );
           Satellite.Graphic.DepthOrder := I;
@@ -545,8 +544,7 @@ begin
                       + GameDataConfig
                           .GetBlockByPath('SE.Sputnik')
                           .GetBlockNameByIndex(
-                              NextRandomIntRange(0, GameDataConfig.GetBlockByPath('SE.Sputnik').GetBlockCount - 1, RandomState)),
-                  Classes.Point(0, 0)
+                              NextRandomIntRange(0, GameDataConfig.GetBlockByPath('SE.Sputnik').GetBlockCount - 1, RandomState))
               )
           );
           Satellite.Graphic.DepthOrder := I;
@@ -709,7 +707,7 @@ begin
       OrbitalVelocity := (NextRandomIntRange(0, 1, RandomState) * 2 - 1) * (4.5 - Star.Planets.Count / 2);
       Orbit.AngleDegrees := NextRandomIntRange(0, 359, RandomState);
       GraphicRadius := 80;
-      RetainSpaceObject(TObjectSE(Graphic), TPlanetSE.CreateFromGraph('Ruins.RG', Classes.Point(0, 0)));
+      RetainSpaceObject(TObjectSE(Graphic), TPlanetSE.CreateFromGraph('Ruins.RG'));
       GraphName := Graphic.GraphKey;
       Radius := GraphicRadius;
       Graphic.SetPosition(PolarToPoint(Orbit));
@@ -1269,8 +1267,7 @@ begin
         RetainSpaceObject(
             TObjectSE(Satellite.Graphic),
             TSputnikSE.Create(
-                'Sputnik.' + SatelliteConfig.GetBlockNameByIndex(NextRandomIntRange(0, SatelliteConfig.GetBlockCount - 1, RandomState)),
-                Classes.Point(0, 0)
+                'Sputnik.' + SatelliteConfig.GetBlockNameByIndex(NextRandomIntRange(0, SatelliteConfig.GetBlockCount - 1, RandomState))
             )
         );
         Satellite.Graphic.DepthOrder := I;
@@ -1567,7 +1564,7 @@ begin
     Stage := 7;
     GraphicRadius := Buffer.GetWord;
     GraphName := Buffer.ReadWideString;
-    RetainSpaceObject(TObjectSE(Graphic), CreateSpaceObjectByName('Planet', GraphName, Classes.Point(0, 0)));
+    RetainSpaceObject(TObjectSE(Graphic), CreateSpaceObjectByName('Planet', GraphName));
     Graphic.SetPosition(PolarToPoint(Orbit));
     Graphic.SetRotationTimerInterval(Buffer.GetWord);
     Stage := 8;
@@ -5060,7 +5057,7 @@ begin
   end;
 end;
 
-function TPlanet.BuildEquipmentOfferBatch(Ship: Pointer; UnusedForceGeneratedOffers: Boolean): TObjectList;
+function TPlanet.BuildEquipmentOfferBatch(Ship: Pointer): TObjectList;
 var
   Offers: TObjectList;
   i, j: Integer;

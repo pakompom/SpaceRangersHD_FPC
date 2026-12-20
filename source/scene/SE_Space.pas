@@ -73,7 +73,7 @@ type
     procedure ApplyConfig(Block: TBlockParEC); virtual;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); virtual;
     constructor CreateEmpty;
-    constructor Create(const AGraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(const AGraphKey: WideString);
     destructor Destroy; override;
     function IsAttachedToSpace: Boolean;
     procedure ConfigureLoopSound(const Name: WideString);
@@ -178,7 +178,7 @@ begin
   inherited Create;
 end;
 
-constructor TObjectSE.Create(const AGraphKey: WideString; UnusedPosition: TPoint);
+constructor TObjectSE.Create(const AGraphKey: WideString);
 begin
   inherited Create;
   GraphKey := AGraphKey;

@@ -261,7 +261,6 @@ procedure ComputeSphericalDistance(
     var Distance: Double;
     SourceLongitudeDegrees: Double;
     SourcePolarAngleDegrees: Double;
-    UnusedSourceBearingDegrees: Double;
     TargetLongitudeDegrees: Double;
     TargetPolarAngleDegrees: Double;
     SphereRadius: Double
@@ -455,12 +454,7 @@ end;
 
 procedure ComputeSphericalDistance(
     var Distance: Double;
-    SourceLongitudeDegrees,
-    SourcePolarAngleDegrees,
-    UnusedSourceBearingDegrees,
-    TargetLongitudeDegrees,
-    TargetPolarAngleDegrees,
-    SphereRadius: Double
+    SourceLongitudeDegrees, SourcePolarAngleDegrees, TargetLongitudeDegrees, TargetPolarAngleDegrees, SphereRadius: Double
 );
 var
   ArcAngle, TargetPolar, SourcePolar, LongitudeDelta, Value: Double;

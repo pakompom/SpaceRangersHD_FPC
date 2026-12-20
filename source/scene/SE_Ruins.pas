@@ -55,7 +55,7 @@ type
     procedure LoadTemplate(Block: TBlockParEC); override;
     procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
-    constructor Create(GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(GraphKey: WideString);
     procedure SetState(Value: Integer);
     procedure AnimationCycleComplete(Sender: TObjectGI);
     procedure AdvanceFade(Timer: PCallbackTimerGI; UserData: PtrInt);
@@ -73,16 +73,16 @@ uses
   GR_Main,
   SE_Process;
 
-constructor TRuinsSE.Create(GraphKey: WideString; UnusedPosition: TPoint);
+constructor TRuinsSE.Create(GraphKey: WideString);
 begin
   if CountDelimitedPartsW(GraphKey, ',') > 1 then
   begin
-    inherited Create(ExtractDelimitedPartW(GraphKey, 0, ','), UnusedPosition);
+    inherited Create(ExtractDelimitedPartW(GraphKey, 0, ','));
     AlphaLimit := ExtractDigitsToIntW(ExtractDelimitedPartW(GraphKey, 1, ','));
   end
   else
   begin
-    inherited Create(GraphKey, UnusedPosition);
+    inherited Create(GraphKey);
     AlphaLimit := 255;
   end;
   HasTransitionImages := CacheDataRoot.FileExistsByPath(ImagePath + 'To') and CacheDataRoot.FileExistsByPath(ImagePath + 'From');

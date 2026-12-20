@@ -88,7 +88,7 @@ type
     procedure RetargetTorpedo;
     function GetDisplayName: WideString;
     function GetInfoText: WideString;
-    function CanBeHit(Attacker: TShip; UnusedWeapon: TWeapon): Boolean;
+    function CanBeHit(Attacker: TShip): Boolean;
     procedure ClearReferencesTo(Obj: TObject);
     function GetShotVisual: Integer;
   end;
@@ -522,7 +522,7 @@ function TMissile.GetGraphObject: TObjectSE;
 begin
   if Graphic = nil then
   begin
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Missile', 'Missile.w' + GetGraphSuffix, Classes.Point(0, 0)));
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Missile', 'Missile.w' + GetGraphSuffix));
     Graphic.SetPosition(Position);
     Graphic.SetAngle(HeadingDegreesToByte(Direction));
     Graphic.SetAlpha(255);
@@ -764,7 +764,7 @@ begin
           Stage := 19;
           if RecordFilm then
           begin
-            Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
             EffectFilm := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
             PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -850,7 +850,7 @@ begin
     begin
       if RecordFilm then
       begin
-        Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+        Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
         EffectFilm := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
         PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -867,7 +867,7 @@ begin
       begin
         if RecordFilm then
         begin
-          Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+          Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
           EffectFilm := PrimaryFilm.AddObject(0, Effect);
           PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
           PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -929,7 +929,7 @@ begin
       end;
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+      Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
       EffectFilm := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Position);
       PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -1025,7 +1025,7 @@ begin
   else
     Result := Result + LocalizedText('Items.Weapon.Missile.TextNoTarget') + #13#10;
   if OwnerShip <> nil then
-    if GetPlayer.HasScannerArtefact(OwnerShip) then
+    if GetPlayer.HasScannerArtefact then
     begin
       if GetPlayer.CanResolveObjectWithScanner(OwnerShip)
           or (GetPlayer = OwnerShip)
@@ -1050,7 +1050,7 @@ begin
     end;
 end;
 
-function TMissile.CanBeHit(Attacker: TShip; UnusedWeapon: TWeapon): Boolean;
+function TMissile.CanBeHit(Attacker: TShip): Boolean;
 var
   Roll: Integer;
 begin

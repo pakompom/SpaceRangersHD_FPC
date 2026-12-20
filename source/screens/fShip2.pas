@@ -5547,7 +5547,7 @@ begin
         Item.GetGraphObject.SetPosition(Item.Position);
         if DamageRadius * DamageRadius > Sqr(Item.Position.X) + Sqr(Item.Position.Y) then
         begin
-          Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+          Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
           Effect.SetEndpoints(nil, Item.GetGraphObject);
           Effect.SetHit(0, 0, True, True);
           if TrailingFilmEffects = nil then
@@ -5687,7 +5687,7 @@ begin
           SelectedHoldItem.GetGraphObject.SetPosition(SelectedHoldItem.Position);
           if DamageRadius * DamageRadius > Sqr(SelectedHoldItem.Position.X) + Sqr(SelectedHoldItem.Position.Y) then
           begin
-            Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
             Effect.SetEndpoints(nil, SelectedHoldItem.GetGraphObject);
             Effect.SetHit(0, 0, True, True);
             if TrailingFilmEffects = nil then

@@ -405,7 +405,7 @@ begin
   Dialog := TfCount1.Create;
   Dialog.ParentLoop := Parent;
   Parent.ChildLoop := Dialog;
-  Dialog.InitializeFromConfig(UiStyleConfig, 'Number', True);
+  Dialog.InitializeFromConfig(UiStyleConfig, 'Number');
   Dialog.InitializeLayout;
   try
     Dialog.ImagePath := ImagePath;

@@ -136,7 +136,7 @@ begin
       GlobalCache.QueueNamedLoadIfMissing(PendingLoads, 'PlanetTempl', Template.MaskName);
     end;
   end;
-  Gate := TGateSE.Create('Gate', Classes.Point(0, 0));
+  Gate := TGateSE.Create('Gate');
   Gate.QueueImageLoad(PendingLoads, Owner);
   Gate.Free;
   for I := 0 to High(SpaceImageTemplates) do

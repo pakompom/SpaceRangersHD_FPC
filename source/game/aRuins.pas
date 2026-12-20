@@ -126,7 +126,7 @@ type
     function GenerateHullOffer(Ship: TObject; Planet: TPlanet): THull;
     function GenerateWeaponOffer(Ship: TObject; Planet: TPlanet): TWeapon;
     function GenerateEquipmentOffer(Ship: TObject; Planet: TPlanet; ItemType: TItemType): TEquipment;
-    function GenerateEquipmentOfferBatch(Ship: TShip; UnusedForceGeneratedOffers: Boolean): TObjectList;
+    function GenerateEquipmentOfferBatch(Ship: TShip): TObjectList;
     procedure UpdateGoodsMarketState;
     function CalculateRepairCost(Ship: TShip; out EquipmentCost: Integer): Integer;
     function GetRepairCost(Ship: TShip): Integer;
@@ -2406,7 +2406,7 @@ begin
     until Attempts > 50;
 end;
 
-function TRuins.GenerateEquipmentOfferBatch(Ship: TShip; UnusedForceGeneratedOffers: Boolean): TObjectList;
+function TRuins.GenerateEquipmentOfferBatch(Ship: TShip): TObjectList;
 var
   Item: TEquipment;
   I, J: Integer;

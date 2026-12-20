@@ -80,7 +80,7 @@ begin
   Dialog := TfCustomLoop.Create;
   Dialog.ParentLoop := Parent;
   Parent.ChildLoop := Dialog;
-  Dialog.InitializeFromConfig(UiStyleConfig, ScreenName, True);
+  Dialog.InitializeFromConfig(UiStyleConfig, ScreenName);
   Block := UiStyleConfig.GetBlock(ScreenName).FindBlock('CodeBeforeRun');
   if Block <> nil then
     BeforeCode := Block.ConcatenateValues

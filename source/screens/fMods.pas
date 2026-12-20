@@ -1667,7 +1667,7 @@ begin
   if ModsManagerScreen = nil then
   begin
     ModsManagerScreen := TfModsManager.Create;
-    ModsManagerScreen.InitializeFromConfig(UiStyleConfig, 'ModsManager', True);
+    ModsManagerScreen.InitializeFromConfig(UiStyleConfig, 'ModsManager');
     ModsManagerScreen.InitializeLayout;
   end;
   ModsManagerScreen.ParentLoop := Parent;

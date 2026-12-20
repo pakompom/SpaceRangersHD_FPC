@@ -382,7 +382,7 @@ type
     function GetWeaponDamageSummary: WideString;
     function GetManeuverabilitySummary: WideString;
     function GetRepairPointsSummary: WideString;
-    function HasScannerArtefact(UnusedTarget: TShip): Boolean;
+    function HasScannerArtefact: Boolean;
     function GetWeaponActionRange(Weapon: TWeapon): Integer;
     function GetWeaponSlotRange(SlotIndex: Integer): Integer;
     function GetWeaponMinDamage(Weapon: TWeapon): Integer;
@@ -579,7 +579,7 @@ type
     function GetMovementPathTurnCount: Integer;
     procedure PrepareTurnMovement(StartStepIndex: Integer; RecordFilm: Boolean);
     function ProcessMovementStep(StepIndex: Integer; RecordFilm: Boolean): Boolean;
-    procedure ClearCompletedTakeoffOrHoleOrder(UnusedStepIndex: Integer; UnusedRecordFilm: Boolean);
+    procedure ClearCompletedTakeoffOrHoleOrder;
     function IsTravelCompletionPathReady: Boolean;
     procedure RepelFollowingShips;
     procedure RebuildMovePath;
@@ -686,7 +686,7 @@ type
     procedure ClearCombatStatusEffects;
     procedure DecayCombatStatusEffects;
     function GetShockStatusDecay(Strength: Single): Single;
-    function GetAcidStatusDecay(UnusedStrength: Single): Single;
+    function GetAcidStatusDecay: Single;
     function GetMagneticStatusDecay(Strength: Single): Single;
     function GetWeaponBlockStatusDecay(Strength: Single): Single;
     function GetDroidBlockStatusDecay(Strength: Single): Single;
@@ -1538,7 +1538,7 @@ begin
   GraphDominator := Buffer.GetBoolean;
   GraphName := Buffer.ReadWideString;
   if GraphName[1] = 'R' then
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', GraphName, Classes.Point(0, 0)))
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', GraphName))
   else
   begin
     if LoadedSaveVersion <= 66 then
@@ -1546,7 +1546,7 @@ begin
       GraphName := ReplaceAllWideString(GraphName, 'Adon', 'Akrin');
       GraphName := ReplaceAllWideString(GraphName, 'Custom.1', 'AkrinFemale.J');
     end;
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', GraphName, Classes.Point(0, 0)));
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', GraphName));
   end;
   Graphic.SetPosition(Position);
   Graphic.SetAngle(HeadingDegreesToByte(MovementDirection));
@@ -1642,9 +1642,9 @@ begin
     if InterceptorPassesRemaining > 0 then
     begin
       if PWideChar(PAnsiChar(Buffer.Data) + Buffer.Position)^ = 'R' then
-        RetainSpaceObject(InterceptorGraphic, CreateSpaceObjectByName('Ruins', Buffer.ReadWideString, Classes.Point(0, 0)))
+        RetainSpaceObject(InterceptorGraphic, CreateSpaceObjectByName('Ruins', Buffer.ReadWideString))
       else
-        RetainSpaceObject(InterceptorGraphic, CreateSpaceObjectByName('Ship2', Buffer.ReadWideString, Classes.Point(0, 0)));
+        RetainSpaceObject(InterceptorGraphic, CreateSpaceObjectByName('Ship2', Buffer.ReadWideString));
       InterceptorGraphic.SetAlpha(255);
       InterceptorGraphic.SetPosition(Position);
       InterceptorGraphic.SetAngle(HeadingDegreesToByte(MovementDirection));
@@ -2000,9 +2000,9 @@ begin
   ReleaseSpaceObject(Graphic);
   GraphName := Block.GetParam('Skin');
   if GraphName[1] = 'R' then
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', GraphName, Classes.Point(0, 0)))
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', GraphName))
   else
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', GraphName, Classes.Point(0, 0)));
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', GraphName));
   RefreshDerivedStats(True);
   RefreshGraphicSize;
 end;
@@ -3095,15 +3095,15 @@ begin
   CollisionRadius := 32;
   if (GetPlayer = Self) and (Galaxy <> nil) and (Galaxy.SpecialSimulationMode <> 0) then
   begin
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Tranclucator', Classes.Point(0, 0)));
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Tranclucator'));
     Graphic.SetAlpha(0);
   end
   else if GetHull.HullType = htSpecial then
   begin
     if IsFemaleHumanPilot and (TypeId = stRanger) and (GetHull.HullType = htSpecial) and (GetHull.GetSpecialKindGraph = 'J') then
-      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.AkrinFemale.' + GetHull.GetSpecialKindGraph, Classes.Point(0, 0)))
+      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.AkrinFemale.' + GetHull.GetSpecialKindGraph))
     else
-      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Akrin.' + GetHull.GetSpecialKindGraph, Classes.Point(0, 0)));
+      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Akrin.' + GetHull.GetSpecialKindGraph));
     Graphic.SetAlpha(0);
   end
   else if not (Self is TNormalShip) then
@@ -3113,9 +3113,9 @@ begin
       if (Self as TKling).KlingType = ktBoss then
       begin
         case (Self as TKling).DominatorSeries of
-          dsBlazer: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Blazer', Classes.Point(0, 0)));
-          dsKeller: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Keller', Classes.Point(0, 0)));
-          dsTerron: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Terron', Classes.Point(0, 0)));
+          dsBlazer: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Blazer'));
+          dsKeller: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Keller'));
+          dsTerron: RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.Terron'));
         end;
         CollisionRadius := 74;
         Graphic.SetAlpha(255);
@@ -3134,15 +3134,15 @@ begin
     else if Self is TRuins then
     begin
       if TypeNameOverrideKey <> '' then
-        RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.' + TypeNameOverrideKey, Classes.Point(0, 0)))
+        RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.' + TypeNameOverrideKey))
       else
-        RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.' + ShipTypeNames[TypeId].Name, Classes.Point(0, 0)));
+        RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', 'Ruins.' + ShipTypeNames[TypeId].Name));
       CollisionRadius := 0;
       Graphic.SetAlpha(255);
     end
     else if Self is TTranclucator then
     begin
-      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Tranclucator', Classes.Point(0, 0)));
+      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.Tranclucator'));
       Graphic.SetAlpha(255);
     end;
   end
@@ -3154,15 +3154,12 @@ begin
   end
   else if (Self is TWarrior) and ((Self as TWarrior).WarriorType = wtFlagship) then
   begin
-    RetainSpaceObject(
-        Graphic,
-        CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[OwnerId].InternalName + '.WarriorBig', Classes.Point(0, 0))
-    );
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[OwnerId].InternalName + '.WarriorBig'));
     Graphic.SetAlpha(0);
   end
   else if (TypeId = stRanger) and UsesVeteranHumanRangerAppearance then
   begin
-    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.People.RangerOldFag', Classes.Point(0, 0)));
+    RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ship2', 'Ship.People.RangerOldFag'));
     Graphic.SetAlpha(0);
   end
   else
@@ -4091,7 +4088,7 @@ begin
   begin
     if CurrentStar.RecordingTurnFilm and not (Self as TKling).AuraEffectShownThisTurn then
     begin
-      SceneObject := TWeaponSE.Create('Weapon.AuraEffect', Classes.Point(0, 0), 1, -1);
+      SceneObject := TWeaponSE.Create('Weapon.AuraEffect', 1, -1);
       Effect := PrimaryFilm.AddObject(0, SceneObject);
       PrimaryFilm.SetWeaponEndpoints(CurrentStar.CurrentStepIndex, Effect, FilmObject, FilmObject);
       PrimaryFilm.SetWeaponHit(CurrentStar.CurrentStepIndex, Effect, 0, 0, False, True);
@@ -4500,7 +4497,7 @@ begin
       begin
         if CurrentStar.RecordingTurnFilm and not (Source as TKling).AuraEffectShownThisTurn then
         begin
-          Effect := TWeaponSE.Create('Weapon.AuraEffect', Classes.Point(0, 0), 0, -1);
+          Effect := TWeaponSE.Create('Weapon.AuraEffect', 0, -1);
           Film := PrimaryFilm.AddObject(0, Effect);
           PrimaryFilm.SetWeaponEndpoints(CurrentStar.CurrentStepIndex, Film, Source.FilmObject, Source.FilmObject);
           PrimaryFilm.SetWeaponHit(CurrentStar.CurrentStepIndex, Film, 0, 0, False, True);
@@ -4650,12 +4647,12 @@ begin
     Shot := TMissile(Target);
     Star := CurrentStar;
     StepIndex := Star.CurrentStepIndex;
-    Hit := Shot.CanBeHit(Self, Weapon);
+    Hit := Shot.CanBeHit(Self);
     Hit := ScriptItemsAct(satOnWeaponShot, Shot, Weapon, Byte(Hit)) <> 0;
     Info := Weapon.GetWeaponInfo;
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Shot.FilmObject);
       PrimaryFilm.SetObjectPosition(StepIndex, Film, Shot.Position);
@@ -4664,7 +4661,7 @@ begin
       PrimaryFilm.AttachObject(StepIndex, Film);
       if Hit then
       begin
-        Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+        Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
         Film := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetObjectPosition(StepIndex, Film, Shot.Position);
         PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -4682,13 +4679,13 @@ begin
           Continue;
         if PointDistanceSquared(Shot.Position, Other.Position) > Sqr(Info.SecondaryDamageRadius) then
           Continue;
-        OtherHit := Other.CanBeHit(Self, Weapon);
+        OtherHit := Other.CanBeHit(Self);
         OtherHit := ScriptItemsAct(satOnWeaponShot, Other, Weapon, Byte(OtherHit)) <> 0;
         if OtherHit then
         begin
           if RecordFilm then
           begin
-            Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
             Film := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetObjectPosition(StepIndex, Film, Other.Position);
             PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -4718,13 +4715,13 @@ begin
             and (Other.OwnerShip.TypeId = stKling)
             and ((Self as TKling).DominatorSeries = (Other.OwnerShip as TKling).DominatorSeries) then
           Continue;
-        OtherHit := Other.CanBeHit(Self, Weapon);
+        OtherHit := Other.CanBeHit(Self);
         OtherHit := ScriptItemsAct(satOnWeaponShot, Other, Weapon, Byte(OtherHit)) <> 0;
         if OtherHit then
         begin
           if RecordFilm then
           begin
-            Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
             Film := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetObjectPosition(StepIndex, Film, Other.Position);
             PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -4799,7 +4796,7 @@ var
               Inc(Result, Damage);
               if RecordFilm then
               begin
-                Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+                Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
                 Film := PrimaryFilm.AddObject(0, Effect);
                 PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, ExplodingShip.FilmObject, Ship.FilmObject);
                 Ships.Add(Ship);
@@ -4812,7 +4809,7 @@ var
                 GraphKey := Info.AreaSE;
                 if GraphKey <> '' then
                 begin
-                  Effect := TWeaponSE.Create(GraphKey, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+                  Effect := TWeaponSE.Create(GraphKey, Weapon.GetShotPalette, -1);
                   Film := PrimaryFilm.AddObject(0, Effect);
                   PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, ExplodingShip.FilmObject, ExplodingShip.FilmObject);
                   PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -4883,7 +4880,7 @@ begin
     begin
       if (GetPlayer = Self) and RecordFilm then
         PrimaryFilm.AddCameraEvent(StepIndex, GetPlayer.Position, Target.Position, 1);
-      Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Target.FilmObject);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Target.IsHullDestroyed, True);
@@ -4961,14 +4958,14 @@ begin
     end;
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Target.FilmObject);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Integer(Damages[1]), Target.IsHullDestroyed, True);
       PrimaryFilm.AttachObject(StepIndex, Film);
       for ShotIndex := 2 to Damages.Count - 1 do
       begin
-        Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+        Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
         Film := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, TShip(Ships[ShotIndex - 1]).FilmObject, TShip(Ships[ShotIndex]).FilmObject);
         PrimaryFilm.SetWeaponHit(
@@ -5007,7 +5004,7 @@ begin
     PrimaryDamage := Damage;
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Target.FilmObject);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Target.IsHullDestroyed, True);
@@ -5027,7 +5024,7 @@ begin
             Inc(DrainedDamage, Damage);
           if RecordFilm then
           begin
-            Effect := TWeaponSE.Create(Info.SecondarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+            Effect := TWeaponSE.Create(Info.SecondarySE, Weapon.GetShotPalette, -1);
             Film := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, Target.FilmObject, Ship.FilmObject);
             PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Ship.IsHullDestroyed, True);
@@ -5047,7 +5044,7 @@ begin
     PrimaryDamage := Damage;
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create(Info.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Info.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Target.FilmObject);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Target.IsHullDestroyed, True);
@@ -5061,7 +5058,7 @@ begin
         GraphKey := Info.AreaSE;
         if GraphKey <> '' then
         begin
-          Effect := TWeaponSE.Create(GraphKey, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+          Effect := TWeaponSE.Create(GraphKey, Weapon.GetShotPalette, -1);
           Film := PrimaryFilm.AddObject(0, Effect);
           PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, Target.FilmObject, Target.FilmObject);
           PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -5100,7 +5097,7 @@ begin
       GraphKey := Info.AreaSE;
       if GraphKey <> '' then
       begin
-        Effect := TWeaponSE.Create(GraphKey, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+        Effect := TWeaponSE.Create(GraphKey, Weapon.GetShotPalette, -1);
         Film := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, FilmObject);
         PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -5122,7 +5119,7 @@ begin
             Inc(DrainedDamage, Damage);
           if RecordFilm then
           begin
-            Effect := TWeaponSE.Create(Info.SecondarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+            Effect := TWeaponSE.Create(Info.SecondarySE, Weapon.GetShotPalette, -1);
             Film := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Ship.FilmObject);
             PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Ship.IsHullDestroyed, PlaySound);
@@ -5134,7 +5131,7 @@ begin
   end;
   if RecordFilm and (DrainedDamage > 0) then
   begin
-    Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+    Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
     Film := PrimaryFilm.AddObject(0, Effect);
     PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, FilmObject);
     if GetPlayer = Self then
@@ -5161,7 +5158,7 @@ begin
       Damage := ApplyWeaponHit(Target, Weapon, -1, Color, Flags, 1, Abs(PrimaryDamage));
       if RecordFilm then
       begin
-        Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+        Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
         Film := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, Target.FilmObject, FilmObject);
         PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, IsHullDestroyed, True);
@@ -5206,13 +5203,13 @@ begin
   begin
     if Weapon <> nil then
     begin
-      Effect := TWeaponSE.Create(Weapon.GetWeaponInfo.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Weapon.GetWeaponInfo.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, Target.FilmObject);
     end
     else
     begin
-      Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+      Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, Target.FilmObject, Target.FilmObject);
     end;
@@ -5245,7 +5242,7 @@ begin
           Color := CurrentPixelFormat.PackRgbBytes(255, 0, 0);
           if RecordFilm and (Damage > 0) then
           begin
-            Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
             Film := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, Ship.FilmObject, Ship.FilmObject);
             PrimaryFilm.SetWeaponHit(StepIndex, Film, Word(Color), Damage, Ship.IsHullDestroyed, True);
@@ -5312,14 +5309,14 @@ begin
     ScriptItemsAct(satOnWeaponShot, Asteroid, Weapon, 0);
     if RecordFilm then
     begin
-      Effect := TWeaponSE.Create(Weapon.GetWeaponInfo.PrimarySE, Classes.Point(0, 0), Weapon.GetShotPalette, -1);
+      Effect := TWeaponSE.Create(Weapon.GetWeaponInfo.PrimarySE, Weapon.GetShotPalette, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetWeaponEndpoints(StepIndex, Film, FilmObject, nil);
       PrimaryFilm.SetObjectPosition(StepIndex, Film, Asteroid.Position);
       PrimaryFilm.SetDestructionEffect(StepIndex, Film, 2);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
       PrimaryFilm.AttachObject(StepIndex, Film);
-      Effect := TWeaponSE.Create('Weapon.Asteroid', Classes.Point(0, 0), 0, -1);
+      Effect := TWeaponSE.Create('Weapon.Asteroid', 0, -1);
       Film := PrimaryFilm.AddObject(0, Effect);
       PrimaryFilm.SetObjectPosition(StepIndex, Film, Asteroid.Position);
       PrimaryFilm.SetWeaponHit(StepIndex, Film, 0, 0, False, True);
@@ -5702,7 +5699,7 @@ begin
     Result := IntToStr(CalculateRepairPoints(GetRepairRobot));
 end;
 
-function TShip.HasScannerArtefact(UnusedTarget: TShip): Boolean;
+function TShip.HasScannerArtefact: Boolean;
 begin
   Result := CountActiveArtefacts(t_ArtefactScaner) > 0;
 end;
@@ -9648,7 +9645,7 @@ begin
       Item.GetGraphObject.SetPosition(Item.Position);
       if Star.DamageRadius * Star.DamageRadius > Sqr(Item.Position.X) + Sqr(Item.Position.Y) then
       begin
-        Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+        Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
         Effect.SetEndpoints(nil, Item.GetGraphObject);
         Effect.SetHit(0, 0, True, True);
         if TrailingFilmEffects = nil then
@@ -10654,7 +10651,7 @@ begin
       Offers := CurrentPlanet.EquipmentShop
     else
     begin
-      Offers := CurrentPlanet.BuildEquipmentOfferBatch(Self, ForceGeneratedOffers);
+      Offers := CurrentPlanet.BuildEquipmentOfferBatch(Self);
       GeneratedBatch := True;
     end;
   end
@@ -10671,7 +10668,7 @@ begin
       Offers := TRuins(DockedTo).EquipmentShop
     else
     begin
-      Offers := TRuins(DockedTo).GenerateEquipmentOfferBatch(Self, ForceGeneratedOffers);
+      Offers := TRuins(DockedTo).GenerateEquipmentOfferBatch(Self);
       GeneratedBatch := True;
     end;
   end
@@ -11769,7 +11766,7 @@ begin
           PrimaryFilm.SetRuinsState(StartStepIndex, FilmObject, 2)
         else
         begin
-          Effect := TGAIEffectSE.Create('Effect.TeleportOut', Classes.Point(0, 0));
+          Effect := TGAIEffectSE.Create('Effect.TeleportOut');
           EffectFilm := PrimaryFilm.AddObject(0, Effect);
           PrimaryFilm.SetEffectImagePosition(StartStepIndex, EffectFilm, Classes.Point(Round(Position.X), Round(Position.Y)));
           FilmAlpha := 510;
@@ -11819,7 +11816,7 @@ begin
           end
           else
           begin
-            Effect := TGAIEffectSE.Create('Effect.TeleportIn', Classes.Point(0, 0));
+            Effect := TGAIEffectSE.Create('Effect.TeleportIn');
             EffectFilm := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetEffectImagePosition(StartStepIndex, EffectFilm, Classes.Point(Round(Position.X), Round(Position.Y)));
             PrimaryFilm.SetEffectDurationScale(StartStepIndex, EffectFilm, 1);
@@ -11971,7 +11968,7 @@ begin
           MovementDirection := -RadiansToHeadingDegrees(Angle);
           if RecordFilm and (SimulationContext = 0) then
           begin
-            Effect := TGAIEffectSE.Create('Effect.CBAbductEffect', Classes.Point(0, 0));
+            Effect := TGAIEffectSE.Create('Effect.CBAbductEffect');
             EffectFilm := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetEffectImagePosition(StartStepIndex, EffectFilm, Classes.Point(Round(Position.X), Round(Position.Y)));
             PrimaryFilm.SetEffectDurationScale(StartStepIndex, EffectFilm, 0.5);
@@ -12430,7 +12427,7 @@ begin
       begin
         FilmAlpha := -255;
         FilmAlphaStep := 7.65;
-        Effect := TGAIEffectSE.Create('Effect.TeleportIn', Classes.Point(0, 0));
+        Effect := TGAIEffectSE.Create('Effect.TeleportIn');
         EffectFilm := PrimaryFilm.AddObject(0, Effect);
         PrimaryFilm.SetEffectImagePosition(StepIndex, EffectFilm, Classes.Point(Round(Position.X), Round(Position.Y)));
         PrimaryFilm.SetEffectDurationScale(StepIndex, EffectFilm, 0.5);
@@ -12546,7 +12543,7 @@ begin
   end;
 end;
 
-procedure TShip.ClearCompletedTakeoffOrHoleOrder(UnusedStepIndex: Integer; UnusedRecordFilm: Boolean);
+procedure TShip.ClearCompletedTakeoffOrHoleOrder;
 begin
   if IsHullDestroyed then
     Exit;
@@ -16035,7 +16032,7 @@ begin
   Target.InterceptorPassesRemaining := GetInterceptorPassCount;
   if Target.InterceptorGraphic = nil then
   begin
-    RetainSpaceObject(Target.InterceptorGraphic, CreateSpaceObjectByName('Ruins', 'Ruins.FighterSwarm', Classes.Point(0, 0)));
+    RetainSpaceObject(Target.InterceptorGraphic, CreateSpaceObjectByName('Ruins', 'Ruins.FighterSwarm'));
     Target.InterceptorGraphic.SetPosition(Target.Position);
     Target.InterceptorGraphic.SetAngle(HeadingDegreesToByte(Target.MovementDirection));
     Target.InterceptorGraphic.SetAlpha(0);
@@ -16277,7 +16274,7 @@ begin
     Entry := CombatStatusEffects[I];
     case Entry.EffectType of
       cseShock: Amount := GetShockStatusDecay(Entry.Strength);
-      cseAcid: Amount := GetAcidStatusDecay(Entry.Strength);
+      cseAcid: Amount := GetAcidStatusDecay;
       cseMagnetic: Amount := GetMagneticStatusDecay(Entry.Strength);
       cseWeaponBlock: Amount := GetWeaponBlockStatusDecay(Entry.Strength);
       cseDroidBlock: Amount := GetDroidBlockStatusDecay(Entry.Strength);
@@ -16308,7 +16305,7 @@ begin
     Result := Result * 2;
 end;
 
-function TShip.GetAcidStatusDecay(UnusedStrength: Single): Single;
+function TShip.GetAcidStatusDecay: Single;
 var
   I: Integer;
 begin

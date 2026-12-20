@@ -332,7 +332,7 @@ type
     procedure ReapplyInterfaceOverrides;
     procedure BindScriptImports;
     procedure NextDay;
-    procedure CompleteDay(UnusedRecordFilm: Boolean);
+    procedure CompleteDay;
     procedure TransferShipsInTransit;
     procedure RebuildStarDistances;
     procedure RefreshAllShipDerivedState;
@@ -2190,7 +2190,7 @@ begin
     if (TerronToStarTurn and TerronTransformationFlag <> 0) and (TerronShip <> nil) then
     begin
       ReleaseSpaceObject(TerronShip.CurrentStar.Graphic);
-      RetainSpaceObject(TerronShip.CurrentStar.Graphic, CreateSpaceObjectByName('Star', 'Star.TerronAfter', Classes.Point(0, 0)));
+      RetainSpaceObject(TerronShip.CurrentStar.Graphic, CreateSpaceObjectByName('Star', 'Star.TerronAfter'));
     end;
     Stage := 48;
     GetPlayer.CurrentStar.RefreshMovementStepParameters;
@@ -2785,7 +2785,7 @@ begin
     end;
 end;
 
-procedure TGalaxy.CompleteDay(UnusedRecordFilm: Boolean);
+procedure TGalaxy.CompleteDay;
 var
   Hole: THole;
   Ship: TShip;
@@ -3655,9 +3655,9 @@ begin
   Entry := AllocClearEC(SizeOf(TJumpGateEntry));
   JumpGates.Add(Entry);
   Entry.UsedThisTurn := False;
-  RetainSpaceObject(Entry.Gate, TGateSE.Create('Gate', Classes.Point(0, 0)));
+  RetainSpaceObject(Entry.Gate, TGateSE.Create('Gate'));
   if WithEffect then
-    RetainSpaceObject(Entry.Effect, TGateEffectSE.Create('Effect.GateEffect', Classes.Point(0, 0)))
+    RetainSpaceObject(Entry.Effect, TGateEffectSE.Create('Effect.GateEffect'))
   else
     Entry.Effect := nil;
   Result := Entry;
@@ -4496,7 +4496,7 @@ begin
     Block := GameDataConfig.GetBlockByPath('SE.Hole');
     Key := 'Hole.' + Block.GetBlockNameByIndex(SeededRandomIntRange(0, Block.GetBlockCount - 1, Id + Galaxy.CurrentTurn));
   end;
-  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Hole', Key, Classes.Point(0, 0)));
+  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Hole', Key));
   Graphic.SetPosition(MakePointF(0, 0));
   ArcadeMapName := '';
 end;
@@ -4529,7 +4529,7 @@ begin
   Position2.Y := Buffer.GetSingle;
   CreatedTurn := Buffer.GetInt32;
   HoleType := Buffer.GetInt32;
-  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Hole', Buffer.ReadWideString, Classes.Point(0, 0)));
+  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Hole', Buffer.ReadWideString));
   Graphic.SetPosition(MakePointF(0, 0));
   ArcadeMapName := Buffer.ReadWideString;
 end;
@@ -4719,7 +4719,7 @@ begin
   SafeRadius := ExtractDecimalToSingleW(Definition.GetParam('SafeRadius'));
   DamageRadius := ExtractDecimalToSingleW(Definition.GetParam('DamageRadius'));
   SystemRadius := Radius;
-  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Definition.GetParam('SEGraph'), Classes.Point(0, 0)));
+  RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Definition.GetParam('SEGraph')));
   SystemProcessName := Definition.GetParam('SEProcess');
   Graphic.SetPosition(MakePointF(0, 0));
   if Galaxy.Stars.IndexOf(Self) = 2 then
@@ -5070,11 +5070,11 @@ begin
     Radius := Buffer.GetWord;
     Stage := 14;
     if LoadedSaveVersion >= 154 then
-      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Buffer.ReadWideString, Classes.Point(0, 0)))
+      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Buffer.ReadWideString))
     else
     begin
       Definition := GameDataConfig.GetBlockByPath(Buffer.ReadWideString);
-      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Definition.GetParam('SEGraph'), Classes.Point(0, 0)));
+      RetainSpaceObject(Graphic, CreateSpaceObjectByName('Star', Definition.GetParam('SEGraph')));
     end;
     Graphic.SetPosition(MakePointF(0, 0));
     Stage := 15;
@@ -12785,7 +12785,7 @@ end;
 { Constant arguments preserve evaluation order; computed arguments stay at their call sites. }
 procedure CreateFilmEffect(const GraphKey: WideString; ShotVisual: Integer; out Effect: TObjectSE; out EffectFilm: TEFilmObj); inline;
 begin
-  Effect := TWeaponSE.Create(GraphKey, Classes.Point(0, 0), ShotVisual, -1);
+  Effect := TWeaponSE.Create(GraphKey, ShotVisual, -1);
   EffectFilm := PrimaryFilm.AddObject(0, Effect);
 end;
 
@@ -13779,7 +13779,7 @@ begin
             end;
             if RecordFilm then
             begin
-              Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Classes.Point(0, 0), Missile.GetShotVisual, -1);
+              Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Missile.GetShotVisual, -1);
               EffectFilm := PrimaryFilm.AddObject(0, Effect);
               PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Item.Position);
               PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -13839,7 +13839,7 @@ begin
               begin
                 if RecordFilm then
                 begin
-                  Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Classes.Point(0, 0), Missile.GetShotVisual, -1);
+                  Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Missile.GetShotVisual, -1);
                   EffectFilm := PrimaryFilm.AddObject(0, Effect);
                   PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Item.Position);
                   PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, (Item.ItemType = t_ArtefactBomb) and (Item.DestroyFlag >= 0), True);
@@ -13954,7 +13954,7 @@ begin
             begin
               if RecordFilm then
               begin
-                Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Classes.Point(0, 0), Missile.GetShotVisual, -1);
+                Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Missile.GetShotVisual, -1);
                 EffectFilm := PrimaryFilm.AddObject(0, Effect);
                 PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, Asteroid.Position);
                 PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -13995,7 +13995,7 @@ begin
                   DrainedDamage := DrainedDamage + Integer(Damage);
                 if RecordFilm then
                 begin
-                  Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Classes.Point(0, 0), Missile.GetShotVisual, -1);
+                  Effect := TWeaponSE.Create(Missile.GetWeaponInfo^.AreaSE, Missile.GetShotVisual, -1);
                   EffectFilm := PrimaryFilm.AddObject(0, Effect);
                   PrimaryFilm.SetObjectPosition(StepIndex, EffectFilm, HitShip.Position);
                   PrimaryFilm.SetWeaponEndpoints(StepIndex, EffectFilm, nil, HitShip.FilmObject);
@@ -14826,7 +14826,7 @@ begin
         begin
           if RecordFilm and (((Ship as TKling).KlingType = ktBertor) and (StepIndex div (Count div 9) in [1, 3])) then
           begin
-            Effect := TWeaponSE.Create('Weapon.RadialEffect', Classes.Point(0, 0), Integer((Ship as TKling).DominatorSeries), -1);
+            Effect := TWeaponSE.Create('Weapon.RadialEffect', Integer((Ship as TKling).DominatorSeries), -1);
             EffectFilm := PrimaryFilm.AddObject(0, Effect);
             PrimaryFilm.SetWeaponEndpoints(StepIndex, EffectFilm, Ship.FilmObject, Ship.FilmObject);
             PrimaryFilm.SetWeaponHit(StepIndex, EffectFilm, 0, 0, False, True);
@@ -15255,7 +15255,7 @@ begin
     for Index := 0 to (Self.Ships.Count - 1) do
     begin
       Ship := Self.Ships[Index];
-      Ship.ClearCompletedTakeoffOrHoleOrder(StepIndex, RecordFilm);
+      Ship.ClearCompletedTakeoffOrHoleOrder;
       if (Ship.InterceptorGraphic <> nil) and (Ship.InterceptorPassesRemaining = 0)
           or not Ship.InNormalSpace and (Ship.InterceptorPassesRemaining > 0) then
       begin

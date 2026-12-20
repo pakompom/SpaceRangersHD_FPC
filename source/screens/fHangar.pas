@@ -1453,7 +1453,7 @@ begin
       or (Ship.TypeId = stTranclucator) then
   begin
     Text := WrapTextInColor(IntToStr(Ship.GetHull.HullPoints), ColorTag) + '/' + IntToStr(Ship.GetHull.Weight);
-    if GetPlayer.HasScannerArtefact(Ship) then
+    if GetPlayer.HasScannerArtefact then
     begin
       (GetByName('InfoShipDamage') as TLabelGI).SetText(Ship.GetWeaponDamageSummary);
       Text := Text + ' + ' + WrapTextInColor(Ship.GetRepairPointsSummary, '');
@@ -1469,7 +1469,7 @@ begin
       or (Ship.TypeId = stTranclucator) then
   begin
     Text := Text + ' + ' + WrapTextInColor(IntToStr(Ship.GetArmor), '');
-    if GetPlayer.HasScannerArtefact(Ship) then
+    if GetPlayer.HasScannerArtefact then
       Text := Ship.GetManeuverabilitySummary + Text;
   end;
   (GetByName('InfoShipDef') as TLabelGI).SetText(Text);
@@ -1525,7 +1525,7 @@ begin
   end;
   DamageCaption := GetByName('ISDamage') as TLabelGI;
   DamageText := GetByName('InfoShipDamage') as TLabelGI;
-  if GetPlayer.HasScannerArtefact(Ship) then
+  if GetPlayer.HasScannerArtefact then
   begin
     DamageCaption.SetActive(True);
     DamageText.SetActive(True);

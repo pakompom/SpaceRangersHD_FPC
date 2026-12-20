@@ -58,7 +58,7 @@ type
     destructor Destroy; override;
     procedure RebuildSlotControls;
     procedure InitializeSlotPanel(Panel: TPanelGI);
-    procedure RefreshSlot(SlotIndex: Integer; UnusedEditingFlag: Boolean);
+    procedure RefreshSlot(SlotIndex: Integer);
     procedure CloseClicked(Sender: TObjectGI);
     procedure LoadClicked(Sender: TObjectGI);
     procedure SaveClicked(Sender: TObjectGI);
@@ -273,7 +273,7 @@ begin
       Inc(Y, Panel.ClientSize.Y);
       Panel.SetName('Slot' + IntToStr(I));
       Panel.SetPositionModeW(True);
-      RefreshSlot(I, False);
+      RefreshSlot(I);
       ScrollPanel.VerticalScrollBar.SetSmallChange(Panel.ClientSize.Y);
     end;
   end;
@@ -285,7 +285,7 @@ begin
     InitializeSlotPanel(Panel);
     Panel.SetName('Slot' + IntToStr(FindAutoSaveSlot));
     Panel.SetPositionModeW(False);
-    RefreshSlot(FindAutoSaveSlot, False);
+    RefreshSlot(FindAutoSaveSlot);
     GetByName('PanelAutoSave').SetSize(Panel.ClientSize);
     ScrollPanel.VerticalScrollBar.SetSmallChange(Panel.ClientSize.Y);
   end;
@@ -442,7 +442,7 @@ begin
 
 end;
 
-procedure TfSaveManager.RefreshSlot(SlotIndex: Integer; UnusedEditingFlag: Boolean);
+procedure TfSaveManager.RefreshSlot(SlotIndex: Integer);
 var
   State: WideString;
   FailureContext: UnicodeString;
@@ -746,7 +746,7 @@ begin
     if FindAutoSaveSlot <> SlotIndex then
       with GetByName('Slot' + IntToStr(SlotIndex)) as TPanelGI do
         ScrollPanel.ScrollRectIntoView(GetLocalBounds);
-    RefreshSlot(SlotIndex, SaveManagerMode = smmSave);
+    RefreshSlot(SlotIndex);
     if GetByName('Slot' + IntToStr(SlotIndex) + 'Edit') is TEditGI then
     begin
       if IsSlotEmpty(SlotIndex) then
@@ -829,7 +829,7 @@ begin
   begin
     if GetByName('Slot' + IntToStr(PreviousSlot) + 'Edit') is TEditGI then
       SetFocusedControl(nil);
-    RefreshSlot(PreviousSlot, False);
+    RefreshSlot(PreviousSlot);
   end;
 end;
 

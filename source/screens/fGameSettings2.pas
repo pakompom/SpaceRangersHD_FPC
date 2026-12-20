@@ -97,7 +97,7 @@ type
     procedure ResetExtendedSettingsClicked(Sender: TObjectGI);
     procedure ExtendedGroupClicked(Sender: TObjectGI);
     procedure RefreshExtendedGroup;
-    function AddExtendedOptionLabel(OptionName: WideString; Caption: WideString; UnusedFlag: Boolean): TLabelGI;
+    function AddExtendedOptionLabel(OptionName: WideString; Caption: WideString): TLabelGI;
     procedure AddExtendedOptionChoice(Value: Integer; Caption: WideString; Selected: Boolean; Disabled: Boolean);
     procedure ExtendedChoiceMouseDown(Sender: TObjectGI; KeyState: Cardinal; Point: TPoint);
     procedure AddExtendedOptionSlider(
@@ -105,7 +105,6 @@ type
         Minimum: Integer;
         Maximum: Integer;
         Position: Integer;
-        UnusedStep: Integer;
         Callback: TNewGameSliderEvent
     );
     function GetExtendedOptionValue(OptionName: WideString): Integer;
@@ -572,56 +571,56 @@ begin
     Position := 0
   else
     Position := StrToInt(Text) + 1;
-  ValueLabel := AddExtendedOptionLabel('KlingStrength', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingStrength'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, 1, FormatExtendedAutoPercent);
+  ValueLabel := AddExtendedOptionLabel('KlingStrength', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingStrength'));
+  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, FormatExtendedAutoPercent);
   Text := GetNewGameCustomRule('KlingAggro');
   if Text = '' then
     Position := 0
   else
     Position := StrToInt(Text) + 1;
-  ValueLabel := AddExtendedOptionLabel('KlingAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingAggro'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, 1, FormatExtendedAutoPercent);
+  ValueLabel := AddExtendedOptionLabel('KlingAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingAggro'));
+  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, FormatExtendedAutoPercent);
   Text := GetNewGameCustomRule('KlingSpawn');
   if Text = '' then
     Position := 0
   else
     Position := StrToInt(Text) + 1;
-  ValueLabel := AddExtendedOptionLabel('KlingSpawn', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingSpawn'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, 1, FormatExtendedAutoPercent);
+  ValueLabel := AddExtendedOptionLabel('KlingSpawn', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingSpawn'));
+  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, FormatExtendedAutoPercent);
   Text := GetNewGameCustomRule('PirateAggro');
   if Text = '' then
     Position := 0
   else
     Position := StrToInt(Text) + 1;
-  ValueLabel := AddExtendedOptionLabel('PirateAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.PirateAggro'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, 1, FormatExtendedAutoPercent);
+  ValueLabel := AddExtendedOptionLabel('PirateAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.PirateAggro'));
+  AddExtendedOptionSlider(ValueLabel, 0, 73, Position, FormatExtendedAutoPercent);
   Text := GetNewGameCustomRule('CoalAggro');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('CoalAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.CoalAggro'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('CoalAggro', LocalizedText('FormGameSet2.Extended.ParameterNames.CoalAggro'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('ExtraInventions');
   if Text = '' then
     Position := 0
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('ExtraInventions', LocalizedText('FormGameSet2.Extended.ParameterNames.ExtraInventions'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 255, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('ExtraInventions', LocalizedText('FormGameSet2.Extended.ParameterNames.ExtraInventions'));
+  AddExtendedOptionSlider(ValueLabel, 0, 255, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('ExtraRangers');
   if Text = '' then
     Position := 0
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('ExtraRangers', LocalizedText('FormGameSet2.Extended.ParameterNames.ExtraRangers'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 50, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('ExtraRangers', LocalizedText('FormGameSet2.Extended.ParameterNames.ExtraRangers'));
+  AddExtendedOptionSlider(ValueLabel, 0, 50, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('ZeroStartExp');
   if Text = '' then
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('ZeroStartExp', LocalizedText('FormGameSet2.Extended.ParameterNames.ZeroStartExp'), False);
+  AddExtendedOptionLabel('ZeroStartExp', LocalizedText('FormGameSet2.Extended.ParameterNames.ZeroStartExp'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.ZeroStartExpNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.ZeroStartExpYes'), Enabled, False);
   Text := GetNewGameCustomRule('KlingRacialWeapons');
@@ -629,7 +628,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('KlingRacialWeapons', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingRacialWeapons'), False);
+  AddExtendedOptionLabel('KlingRacialWeapons', LocalizedText('FormGameSet2.Extended.ParameterNames.KlingRacialWeapons'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.KlingRacialWeaponsNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.KlingRacialWeaponsYes'), Enabled, False);
   Text := GetNewGameCustomRule('MaxRangeMissiles');
@@ -637,7 +636,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('MaxRangeMissiles', LocalizedText('FormGameSet2.Extended.ParameterNames.MaxRangeMissiles'), False);
+  AddExtendedOptionLabel('MaxRangeMissiles', LocalizedText('FormGameSet2.Extended.ParameterNames.MaxRangeMissiles'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.MaxRangeMissilesNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.MaxRangeMissilesYes'), Enabled, False);
   Text := GetNewGameCustomRule('HullGrowth');
@@ -645,7 +644,7 @@ begin
     Position := 0
   else
     Position := StrToInt(Text);
-  AddExtendedOptionLabel('HullGrowth', LocalizedText('FormGameSet2.Extended.ParameterNames.HullGrowth'), False);
+  AddExtendedOptionLabel('HullGrowth', LocalizedText('FormGameSet2.Extended.ParameterNames.HullGrowth'));
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.HullGrowthNormal'), not (Position in [1, 2]), False);
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.HullGrowthSlow'), Position = 1, False);
   AddExtendedOptionChoice(2, LocalizedText('FormGameSet2.Extended.ParameterNames.HullGrowthTechOnly'), Position = 2, False);
@@ -655,42 +654,42 @@ begin
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('AsteroidMod', LocalizedText('FormGameSet2.Extended.ParameterNames.AsteroidMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('AsteroidMod', LocalizedText('FormGameSet2.Extended.ParameterNames.AsteroidMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('SunDamageMod');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('SunDamageMod', LocalizedText('FormGameSet2.Extended.ParameterNames.SunDamageMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('SunDamageMod', LocalizedText('FormGameSet2.Extended.ParameterNames.SunDamageMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('AgPlanets');
   if Text = '' then
     Position := 5
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('AgPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsAg'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('AgPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsAg'));
+  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('MiPlanets');
   if Text = '' then
     Position := 5
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('MiPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsMi'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('MiPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsMi'));
+  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('InPlanets');
   if Text = '' then
     Position := 5
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('InPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsIn'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('InPlanets', LocalizedText('FormGameSet2.Extended.ParameterNames.PlanetsIn'));
+  AddExtendedOptionSlider(ValueLabel, 0, 10, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('StartCenter');
   if Text = '' then
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('StartCenter', LocalizedText('FormGameSet2.Extended.ParameterNames.StartCenter'), False);
+  AddExtendedOptionLabel('StartCenter', LocalizedText('FormGameSet2.Extended.ParameterNames.StartCenter'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.StartCenterNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.StartCenterYes'), Enabled, False);
   BuildExtendedGroup := 2;
@@ -699,7 +698,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('RndType', LocalizedText('FormGameSet2.Extended.ParameterNames.Rnd'), False);
+  AddExtendedOptionLabel('RndType', LocalizedText('FormGameSet2.Extended.ParameterNames.Rnd'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.RndDetermined'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.RndChaotic'), Enabled, False);
   Text := GetNewGameCustomRule('RuinsNearStars');
@@ -707,7 +706,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('RuinsPosition', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsPosition'), False);
+  AddExtendedOptionLabel('RuinsPosition', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsPosition'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsPositionNormal'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsPositionNear'), Enabled, False);
   Text := GetNewGameCustomRule('RuinsTargettingFull');
@@ -715,7 +714,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('RuinsTargetting', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsTargetting'), False);
+  AddExtendedOptionLabel('RuinsTargetting', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsTargetting'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsTargettingLimited'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsTargettingFull'), Enabled, False);
   Text := GetNewGameCustomRule('RuinsUseShop');
@@ -723,7 +722,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('RuinsUseShop', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsUseShop'), False);
+  AddExtendedOptionLabel('RuinsUseShop', LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsUseShop'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsUseShopNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.RuinsUseShopYes'), Enabled, False);
   Text := GetNewGameCustomRule('SpecialShipsInGame');
@@ -731,7 +730,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('SpecialShipsInGame', LocalizedText('FormGameSet2.Extended.ParameterNames.SpecialShips'), False);
+  AddExtendedOptionLabel('SpecialShipsInGame', LocalizedText('FormGameSet2.Extended.ParameterNames.SpecialShips'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.SpecialShipsNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.SpecialShipsYes'), Enabled, False);
   Text := GetNewGameCustomRule('AkrinMod');
@@ -739,21 +738,21 @@ begin
     Position := 30
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('AkrinMod', LocalizedText('FormGameSet2.Extended.ParameterNames.AkrinMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 100, Position, 1, FormatExtendedPercent);
+  ValueLabel := AddExtendedOptionLabel('AkrinMod', LocalizedText('FormGameSet2.Extended.ParameterNames.AkrinMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 100, Position, FormatExtendedPercent);
   Text := GetNewGameCustomRule('NodeDropMod');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('NodeDropMod', LocalizedText('FormGameSet2.Extended.ParameterNames.NodeDropMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('NodeDropMod', LocalizedText('FormGameSet2.Extended.ParameterNames.NodeDropMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('EqKnowledgeUnRestricted');
   if Text = '' then
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('EqKnowledgeType', LocalizedText('FormGameSet2.Extended.ParameterNames.EqKnowledge'), False);
+  AddExtendedOptionLabel('EqKnowledgeType', LocalizedText('FormGameSet2.Extended.ParameterNames.EqKnowledge'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.EqKnowledgeRestricted'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.EqKnowledgeUnRestricted'), Enabled, False);
   Text := GetNewGameCustomRule('DropValueMod');
@@ -761,35 +760,35 @@ begin
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('DropValueMod', LocalizedText('FormGameSet2.Extended.ParameterNames.DropValueMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('DropValueMod', LocalizedText('FormGameSet2.Extended.ParameterNames.DropValueMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('ABDropValueMod');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('ABDropValueMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABDropValueMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('ABDropValueMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABDropValueMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('ABHitpointsMod');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('ABHitpointsMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABHitpointsMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('ABHitpointsMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABHitpointsMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('ABDamageMod');
   if Text = '' then
     Position := 8
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('ABDamageMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABDamageMod'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, 1, FormatExtendedDifficultyPercent);
+  ValueLabel := AddExtendedOptionLabel('ABDamageMod', LocalizedText('FormGameSet2.Extended.ParameterNames.ABDamageMod'));
+  AddExtendedOptionSlider(ValueLabel, 0, 24, Position, FormatExtendedDifficultyPercent);
   Text := GetNewGameCustomRule('ABattleRoyale');
   if Text = '' then
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('ABattleRoyale', LocalizedText('FormGameSet2.Extended.ParameterNames.ABattleRoyale'), False);
+  AddExtendedOptionLabel('ABattleRoyale', LocalizedText('FormGameSet2.Extended.ParameterNames.ABattleRoyale'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.ABattleRoyaleNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.ABattleRoyaleYes'), Enabled, False);
   Text := GetNewGameCustomRule('ABChangeEq');
@@ -797,7 +796,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('ABChangeEq', LocalizedText('FormGameSet2.Extended.ParameterNames.ABChangeEq'), False);
+  AddExtendedOptionLabel('ABChangeEq', LocalizedText('FormGameSet2.Extended.ParameterNames.ABChangeEq'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.ABChangeEqNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.ABChangeEqYes'), Enabled, False);
   Text := GetNewGameCustomRule('AITolerateJunk');
@@ -805,14 +804,14 @@ begin
     Position := 7
   else
     Position := StrToInt(Text);
-  ValueLabel := AddExtendedOptionLabel('AITolerateJunk', LocalizedText('FormGameSet2.Extended.ParameterNames.AITolerateJunk'), False);
-  AddExtendedOptionSlider(ValueLabel, 0, 50, Position, 1, FormatExtendedInteger);
+  ValueLabel := AddExtendedOptionLabel('AITolerateJunk', LocalizedText('FormGameSet2.Extended.ParameterNames.AITolerateJunk'));
+  AddExtendedOptionSlider(ValueLabel, 0, 50, Position, FormatExtendedInteger);
   Text := GetNewGameCustomRule('OldHyper');
   if Text = '' then
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('OldHyper', LocalizedText('FormGameSet2.Extended.ParameterNames.OldHyper'), False);
+  AddExtendedOptionLabel('OldHyper', LocalizedText('FormGameSet2.Extended.ParameterNames.OldHyper'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.OldHyperNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.OldHyperYes'), Enabled, False);
   Text := GetNewGameCustomRule('PirateNodes');
@@ -820,7 +819,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('PirateNodes', LocalizedText('FormGameSet2.Extended.ParameterNames.PirateNodes'), False);
+  AddExtendedOptionLabel('PirateNodes', LocalizedText('FormGameSet2.Extended.ParameterNames.PirateNodes'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.PirateNodesNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.PirateNodesYes'), Enabled, False);
   Text := GetNewGameCustomRule('AIUseShops');
@@ -828,7 +827,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('AIUseShops', LocalizedText('FormGameSet2.Extended.ParameterNames.AIUseShops'), False);
+  AddExtendedOptionLabel('AIUseShops', LocalizedText('FormGameSet2.Extended.ParameterNames.AIUseShops'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.AIUseShopsNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.AIUseShopsYes'), Enabled, False);
   Text := GetNewGameCustomRule('DuplicateArts');
@@ -836,7 +835,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('DuplicateArts', LocalizedText('FormGameSet2.Extended.ParameterNames.DuplicateArts'), False);
+  AddExtendedOptionLabel('DuplicateArts', LocalizedText('FormGameSet2.Extended.ParameterNames.DuplicateArts'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.DuplicateArtsNo'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.DuplicateArtsYes'), Enabled, False);
   Text := GetNewGameCustomRule('OldSpeedCalc');
@@ -844,7 +843,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('SpeedCalc', LocalizedText('FormGameSet2.Extended.ParameterNames.SpeedCalc'), False);
+  AddExtendedOptionLabel('SpeedCalc', LocalizedText('FormGameSet2.Extended.ParameterNames.SpeedCalc'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.SpeedCalcNonLinear'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.SpeedCalcLinear'), Enabled, False);
   Text := GetNewGameCustomRule('OldMissileBonuses');
@@ -852,7 +851,7 @@ begin
     Enabled := False
   else
     Enabled := ParseEnabledNameGI(Text);
-  AddExtendedOptionLabel('MissileBonuses', LocalizedText('FormGameSet2.Extended.ParameterNames.MissileBonuses'), False);
+  AddExtendedOptionLabel('MissileBonuses', LocalizedText('FormGameSet2.Extended.ParameterNames.MissileBonuses'));
   AddExtendedOptionChoice(1, LocalizedText('FormGameSet2.Extended.ParameterNames.MissileBonusesSplit'), not Enabled, False);
   AddExtendedOptionChoice(0, LocalizedText('FormGameSet2.Extended.ParameterNames.MissileBonusesNotSplit'), Enabled, False);
   for I := 0 to 3 do
@@ -1734,7 +1733,7 @@ begin
   end;
 end;
 
-function TfGameSettings2.AddExtendedOptionLabel(OptionName, Caption: WideString; UnusedFlag: Boolean): TLabelGI;
+function TfGameSettings2.AddExtendedOptionLabel(OptionName, Caption: WideString): TLabelGI;
 begin
   CurrentExtendedOption := OptionName;
   if ExtendedGroupNextY[BuildExtendedGroup] <> 0 then
@@ -1846,16 +1845,11 @@ begin
     SoundManager.PlaySound('Sound.ButtonClick');
 end;
 
-procedure TfGameSettings2.AddExtendedOptionSlider(
-    ValueLabel: TLabelGI;
-    Minimum, Maximum, Position, UnusedStep: Integer;
-    Callback: TNewGameSliderEvent
-);
+procedure TfGameSettings2.AddExtendedOptionSlider(ValueLabel: TLabelGI; Minimum, Maximum, Position: Integer; Callback: TNewGameSliderEvent);
 var
   Slider: TCountBarGI;
 begin
   Slider := TCountBarGI.Create(ExtendedGroupPanels[BuildExtendedGroup]);
-  ExtendedGroupNextY[BuildExtendedGroup] := ExtendedGroupNextY[BuildExtendedGroup];
   Slider.SetPositionModeW(False);
   Slider.SetSize(Classes.Point(199, 20));
   TObjectGI(Slider)

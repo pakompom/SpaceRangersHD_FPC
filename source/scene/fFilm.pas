@@ -556,7 +556,7 @@ begin
   while Obj <> nil do
   begin
     if Obj.SceneObject = nil then
-      RetainSpaceObject(Obj.SceneObject, CreateSpaceObjectByName(Obj.KindName, Obj.GraphKey, Classes.Point(0, 0)));
+      RetainSpaceObject(Obj.SceneObject, CreateSpaceObjectByName(Obj.KindName, Obj.GraphKey));
     Obj := Obj.Next;
   end;
 end;

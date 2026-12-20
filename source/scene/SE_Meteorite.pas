@@ -27,7 +27,7 @@ type
     procedure SetPosition(APosition: TPointF); override;
     procedure LoadTemplate(Block: TBlockParEC); override;
     procedure ApplyConfig(Block: TBlockParEC); override;
-    constructor Create(GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(GraphKey: WideString);
     destructor Destroy; override;
     function IsNearView(Point: TPointF): Boolean;
     procedure PlaceRandomly;
@@ -47,9 +47,9 @@ uses
   aMyFunction,
   SE_Process;
 
-constructor TMeteoriteSE.Create(GraphKey: WideString; UnusedPosition: TPoint);
+constructor TMeteoriteSE.Create(GraphKey: WideString);
 begin
-  inherited Create(GraphKey, UnusedPosition);
+  inherited Create(GraphKey);
 end;
 
 destructor TMeteoriteSE.Destroy;

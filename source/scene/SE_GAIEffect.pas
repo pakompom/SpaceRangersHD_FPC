@@ -26,7 +26,7 @@ type
     procedure DetachFromSpace; override;
     procedure Advance; override;
     procedure LoadTemplate(Block: TBlockParEC); override;
-    constructor Create(const GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(const GraphKey: WideString);
     destructor Destroy; override;
     procedure SetImagePosition(Value: TPoint);
     procedure SetDurationScale(Value: Single);
@@ -42,9 +42,9 @@ uses
   GlobalsV,
   GR_Sound;
 
-constructor TGAIEffectSE.Create(const GraphKey: WideString; UnusedPosition: TPoint);
+constructor TGAIEffectSE.Create(const GraphKey: WideString);
 begin
-  inherited Create(GraphKey, UnusedPosition);
+  inherited Create(GraphKey);
   DurationScale := 1;
 end;
 

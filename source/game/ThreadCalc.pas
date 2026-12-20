@@ -121,7 +121,7 @@ begin
     PlayerStar.NextDay(RecordFilm);
     Stage := 2;
     if Galaxy.StasisModEnabled <> 1 then
-      Galaxy.CompleteDay(RecordFilm);
+      Galaxy.CompleteDay;
     Stage := 3;
     Galaxy.TransferShipsInTransit;
     Stage := 4;

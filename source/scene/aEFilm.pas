@@ -251,7 +251,7 @@ type
     function AllocateCommand: PEFilmCommand;
     function AddCommand(StepIndex: Integer): PEFilmCommand;
     function CommandCount: Integer;
-    function AddObject(ObjectId: Cardinal; SceneObject: TObjectSE; Unused1: Integer = 0; Unused2: Integer = 0): TEFilmObj;
+    function AddObject(ObjectId: Cardinal; SceneObject: TObjectSE): TEFilmObj;
     procedure SetObjectPosition(StepIndex: Integer; Obj: TEFilmObj; Position: TPointF);
     procedure SetObjectOrbitCenter(StepIndex: Integer; Obj: TEFilmObj; Position: TPointF);
     procedure SetObjectAlpha(StepIndex: Integer; Obj: TEFilmObj; Alpha: Byte);
@@ -730,7 +730,7 @@ begin
   Result := Count;
 end;
 
-function TEFilm.AddObject(ObjectId: Cardinal; SceneObject: TObjectSE; Unused1, Unused2: Integer): TEFilmObj;
+function TEFilm.AddObject(ObjectId: Cardinal; SceneObject: TObjectSE): TEFilmObj;
 var
   Obj: TEFilmObj;
 begin

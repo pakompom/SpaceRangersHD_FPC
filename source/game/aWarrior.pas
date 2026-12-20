@@ -526,7 +526,7 @@ var
           RefreshDerivedStats(True);
           if (GetPlayer.CurrentStar = CurrentStar) and GetPlayer.InNormalSpace then
           begin
-            Effect := TWeaponSE.Create('Weapon.NoGraph', Classes.Point(0, 0), 0, -1);
+            Effect := TWeaponSE.Create('Weapon.NoGraph', 0, -1);
             Effect.SetEndpoints(nil, Graphic);
             Effect.SetHit(OwnerToFilmColor(OwnerId), -Restored, False, True);
             if TrailingFilmEffects = nil then

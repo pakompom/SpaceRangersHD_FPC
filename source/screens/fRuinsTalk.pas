@@ -94,7 +94,7 @@ type
     procedure MainPanelKeyDown(Sender: TObjectGI; Key: Cardinal);
     procedure AddMessageClicked(Sender: TObjectGI);
     procedure AdvanceScriptVideo(Timer: PCallbackTimerGI; UserData: PtrInt);
-    function StopScriptVideo(Unused: Boolean): Boolean;
+    function StopScriptVideo: Boolean;
     procedure I_Start;
     function ShowDominatorVictoryDialog: Boolean;
     procedure ContinueDominatorVictoryDialog(Action: PtrInt);
@@ -787,7 +787,7 @@ begin
   Galaxy.CheckIntegrityChecksum(181);
   if GetPlayer <> nil then
     GetPlayer.ScriptItemsAct(satOnLeavingForm, nil, nil, 0);
-  StopScriptVideo(False);
+  StopScriptVideo;
   LoadPanel.OnClose;
   HideStationTransientControl;
   StationBridgeMode := 0;
@@ -1405,10 +1405,10 @@ end;
 procedure TfRuinsTalk.AdvanceScriptVideo(Timer: PCallbackTimerGI; UserData: PtrInt);
 begin
   if (GetByName('Film') as TxvidGI).SetPlaybackTime(GameTickCount - ScriptVideoStartedAt) then
-    StopScriptVideo(False);
+    StopScriptVideo;
 end;
 
-function TfRuinsTalk.StopScriptVideo(Unused: Boolean): Boolean;
+function TfRuinsTalk.StopScriptVideo: Boolean;
 var
   Film: TxvidGI;
 begin
@@ -1431,7 +1431,7 @@ end;
 procedure TfRuinsTalk.ProcessWindowMessage(Message, WParam: Cardinal; LParam: Integer);
 begin
   if ((Message <> WM_LBUTTONDOWN) and (Message <> WM_RBUTTONDOWN) and (Message <> WM_MBUTTONDOWN) and (Message <> WM_KEYDOWN))
-      or not StopScriptVideo(False) then
+      or not StopScriptVideo then
     inherited ProcessWindowMessage(Message, WParam, LParam);
 end;
 

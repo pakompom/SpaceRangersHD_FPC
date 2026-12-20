@@ -344,7 +344,7 @@ type
     procedure ClearTransientControl;
     procedure InvalidateTransientControl;
     procedure InitializeDefaults;
-    procedure InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString; UnusedFlag: Boolean);
+    procedure InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString);
     procedure QueueUiCode(Block: TBlockParEC; RefreshMouse: Boolean);
     procedure RefreshMouseDispatch;
   end;
@@ -3150,7 +3150,7 @@ begin
   CursorControl.SetDepth(-1E30);
 end;
 
-procedure TMessageLoopGI.InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString; UnusedFlag: Boolean);
+procedure TMessageLoopGI.InitializeFromConfig(ConfigRoot: TBlockParEC; const ScreenName: WideString);
 var
   ScreenBlock, SoundBlock: TBlockParEC;
   Text: WideString;

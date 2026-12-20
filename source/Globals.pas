@@ -1165,37 +1165,37 @@ begin
         if ShipBlock.CountBlocks('Ranger') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htRanger],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Ranger', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Ranger')
           );
         if ShipBlock.CountBlocks('Warrior') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htWarrior],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Warrior', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Warrior')
           );
         if ShipBlock.CountBlocks('Pirate') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htPirate],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Pirate', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Pirate')
           );
         if ShipBlock.CountBlocks('Transport') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htTransport],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Transport', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Transport')
           );
         if ShipBlock.CountBlocks('Liner') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htLiner],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Liner', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Liner')
           );
         if ShipBlock.CountBlocks('Diplomat') > 0 then
           RetainSpaceObject(
               RaceShipTemplates[Race, htDiplomat],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Diplomat', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.Diplomat')
           );
         if ShipBlock.CountBlocks('PirateClan') > 0 then
           RetainSpaceObject(
               PirateClanShipTemplates[Race],
-              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.PirateClan', Classes.Point(0, 0))
+              CreateSpaceObjectByName('Ship2', 'Ship.' + OwnerInfo[Race].InternalName + '.PirateClan')
           );
       end;
     end;
@@ -1203,18 +1203,9 @@ begin
     for KlingKind := Low(TKlingType) to High(TKlingType) do
       if KlingKind <> ktBoss then
       begin
-        RetainSpaceObject(
-            BlazerShipTemplates[KlingKind],
-            CreateSpaceObjectByName('Ship2', WideString('Ship.Blazer.B' + IntToStr(Index)), Classes.Point(0, 0))
-        );
-        RetainSpaceObject(
-            KellerShipTemplates[KlingKind],
-            CreateSpaceObjectByName('Ship2', WideString('Ship.Keller.K' + IntToStr(Index)), Classes.Point(0, 0))
-        );
-        RetainSpaceObject(
-            TerronShipTemplates[KlingKind],
-            CreateSpaceObjectByName('Ship2', WideString('Ship.Terron.T' + IntToStr(Index)), Classes.Point(0, 0))
-        );
+        RetainSpaceObject(BlazerShipTemplates[KlingKind], CreateSpaceObjectByName('Ship2', WideString('Ship.Blazer.B' + IntToStr(Index))));
+        RetainSpaceObject(KellerShipTemplates[KlingKind], CreateSpaceObjectByName('Ship2', WideString('Ship.Keller.K' + IntToStr(Index))));
+        RetainSpaceObject(TerronShipTemplates[KlingKind], CreateSpaceObjectByName('Ship2', WideString('Ship.Terron.T' + IntToStr(Index))));
         Inc(Index);
       end;
   end;
@@ -1235,11 +1226,7 @@ begin
     begin
       RetainSpaceObject(
           PlanetSpaceTemplates[TemplateIndex].SpaceObject,
-          CreateSpaceObjectByName(
-              'Planet',
-              'Planet.' + GameDataConfig.GetBlockByPath('SE.Planet').GetBlockNameByIndex(Index),
-              Classes.Point(0, 0)
-          )
+          CreateSpaceObjectByName('Planet', 'Planet.' + GameDataConfig.GetBlockByPath('SE.Planet').GetBlockNameByIndex(Index))
       );
       PlanetSpaceTemplates[TemplateIndex].Radius := StrToInt(AnsiString(Section.GetParam('Radius')));
       PlanetSpaceTemplates[TemplateIndex].Style := 0;
@@ -1257,113 +1244,113 @@ begin
   PopupController := TfPopUpController.Create;
   LoadScreen := TfLoad.Create;
   RegisteredScreens[screenLoad] := LoadScreen;
-  LoadScreen.InitializeFromConfig(UiStyleConfig, 'Load', True);
+  LoadScreen.InitializeFromConfig(UiStyleConfig, 'Load');
   LoadScreen.InitializeLayout;
   MainMenuScreen := TfMainForm.Create;
   RegisteredScreens[screenMainMenu] := MainMenuScreen;
-  MainMenuScreen.InitializeFromConfig(UiStyleConfig, 'MainForm', True);
+  MainMenuScreen.InitializeFromConfig(UiStyleConfig, 'MainForm');
   PlanetQuestScreen := TfPlanetQuest.Create;
   RegisteredScreens[screenPlanetQuest] := PlanetQuestScreen;
-  PlanetQuestScreen.InitializeFromConfig(UiStyleConfig, 'PlanetQuest', True);
+  PlanetQuestScreen.InitializeFromConfig(UiStyleConfig, 'PlanetQuest');
   GameLoadScreen := TfGameLoad.Create;
   RegisteredScreens[screenGameLoad] := GameLoadScreen;
-  GameLoadScreen.InitializeFromConfig(UiStyleConfig, 'GameLoad', True);
+  GameLoadScreen.InitializeFromConfig(UiStyleConfig, 'GameLoad');
   NewGameScreen := TfGameSettings2.Create;
   RegisteredScreens[screenNewGame] := NewGameScreen;
-  NewGameScreen.InitializeFromConfig(UiStyleConfig, 'GameSettings', True);
+  NewGameScreen.InitializeFromConfig(UiStyleConfig, 'GameSettings');
   IntroductionScreen := TfIntroduction.Create;
   RegisteredScreens[screenIntroduction] := IntroductionScreen;
-  IntroductionScreen.InitializeFromConfig(UiStyleConfig, 'Introduction', True);
+  IntroductionScreen.InitializeFromConfig(UiStyleConfig, 'Introduction');
   HangarScreen := TfHangar.Create;
   RegisteredScreens[screenHangar] := HangarScreen;
-  HangarScreen.InitializeFromConfig(UiStyleConfig, 'Hangar', True);
+  HangarScreen.InitializeFromConfig(UiStyleConfig, 'Hangar');
   PlanetScreen := TfPlanet.Create;
   RegisteredScreens[screenPlanet] := PlanetScreen;
-  PlanetScreen.InitializeFromConfig(UiStyleConfig, 'Planet', True);
+  PlanetScreen.InitializeFromConfig(UiStyleConfig, 'Planet');
   UninhabitedPlanetScreen := TfPlanetNO.Create;
   RegisteredScreens[screenPlanetNO] := UninhabitedPlanetScreen;
-  UninhabitedPlanetScreen.InitializeFromConfig(UiStyleConfig, 'PlanetNO', True);
+  UninhabitedPlanetScreen.InitializeFromConfig(UiStyleConfig, 'PlanetNO');
   RuinsTalkScreen := TfRuinsTalk.Create;
   RegisteredScreens[screenRuinsTalk] := RuinsTalkScreen;
-  RuinsTalkScreen.InitializeFromConfig(UiStyleConfig, 'RuinsTalk', True);
+  RuinsTalkScreen.InitializeFromConfig(UiStyleConfig, 'RuinsTalk');
   ArcadeBattleScreen := TfAB.Create;
   RegisteredScreens[screenArcadeBattle] := ArcadeBattleScreen;
-  ArcadeBattleScreen.InitializeFromConfig(UiStyleConfig, 'AB', True);
+  ArcadeBattleScreen.InitializeFromConfig(UiStyleConfig, 'AB');
   GovernmentScreen := TfGov.Create;
   RegisteredScreens[screenGovernment] := GovernmentScreen;
-  GovernmentScreen.InitializeFromConfig(UiStyleConfig, 'Gov', True);
+  GovernmentScreen.InitializeFromConfig(UiStyleConfig, 'Gov');
   InfoScreen := TfInfo.Create;
   RegisteredScreens[screenInfo] := InfoScreen;
-  InfoScreen.InitializeFromConfig(UiStyleConfig, 'Info', True);
+  InfoScreen.InitializeFromConfig(UiStyleConfig, 'Info');
   RangerRatingScreen := TfRating2.Create;
   RegisteredScreens[screenRating] := RangerRatingScreen;
-  RangerRatingScreen.InitializeFromConfig(UiStyleConfig, 'Rating', True);
+  RangerRatingScreen.InitializeFromConfig(UiStyleConfig, 'Rating');
   RewardsScreen := TfRewards.Create;
   RegisteredScreens[screenRewards] := RewardsScreen;
-  RewardsScreen.InitializeFromConfig(UiStyleConfig, 'Rewards', True);
+  RewardsScreen.InitializeFromConfig(UiStyleConfig, 'Rewards');
   ShipScreen := TfShip2.Create;
   RegisteredScreens[screenShip] := ShipScreen;
-  ShipScreen.InitializeFromConfig(UiStyleConfig, 'Ship', True);
+  ShipScreen.InitializeFromConfig(UiStyleConfig, 'Ship');
   TalkScreen := TfTalk.Create;
   RegisteredScreens[screenTalk] := TalkScreen;
-  TalkScreen.InitializeFromConfig(UiStyleConfig, 'Talk', True);
+  TalkScreen.InitializeFromConfig(UiStyleConfig, 'Talk');
   ScannerScreen := TfScaner.Create;
   RegisteredScreens[screenScanner] := ScannerScreen;
-  ScannerScreen.InitializeFromConfig(UiStyleConfig, 'Scaner', True);
+  ScannerScreen.InitializeFromConfig(UiStyleConfig, 'Scaner');
   StarMapScreen := TfStarMap.Create;
   RegisteredScreens[screenStarMap] := StarMapScreen;
-  StarMapScreen.InitializeFromConfig(UiStyleConfig, 'StarMap', True);
+  StarMapScreen.InitializeFromConfig(UiStyleConfig, 'StarMap');
   FilmScreen := TfFilm.Create;
   RegisteredScreens[screenFilm] := FilmScreen;
-  FilmScreen.InitializeFromConfig(UiStyleConfig, 'Film', True);
+  FilmScreen.InitializeFromConfig(UiStyleConfig, 'Film');
   GalaxyScreen := TfGalaxy2.Create;
   RegisteredScreens[screenGalaxy] := GalaxyScreen;
-  GalaxyScreen.InitializeFromConfig(UiStyleConfig, 'Galaxy', True);
+  GalaxyScreen.InitializeFromConfig(UiStyleConfig, 'Galaxy');
   JumpScreen := TfJump.Create;
   RegisteredScreens[screenJump] := JumpScreen;
-  JumpScreen.InitializeFromConfig(UiStyleConfig, 'Jump', True);
+  JumpScreen.InitializeFromConfig(UiStyleConfig, 'Jump');
   EquipmentShopScreen := TfEquipmentShop.Create;
   RegisteredScreens[screenEquipmentShop] := EquipmentShopScreen;
-  EquipmentShopScreen.InitializeFromConfig(UiStyleConfig, 'EquipmentShop', True);
+  EquipmentShopScreen.InitializeFromConfig(UiStyleConfig, 'EquipmentShop');
   GoodsShopScreen := TfGoodsShop2.Create;
   RegisteredScreens[screenGoodsShop] := GoodsShopScreen;
-  GoodsShopScreen.InitializeFromConfig(UiStyleConfig, 'GoodsShop', True);
+  GoodsShopScreen.InitializeFromConfig(UiStyleConfig, 'GoodsShop');
   SaveManagerScreen := TfSaveManager.Create;
   RegisteredScreens[screenSaveManager] := SaveManagerScreen;
-  SaveManagerScreen.InitializeFromConfig(UiStyleConfig, 'SaveManager', True);
+  SaveManagerScreen.InitializeFromConfig(UiStyleConfig, 'SaveManager');
   GameMenuScreen := TfGameMenu.Create;
   RegisteredScreens[screenGameMenu] := GameMenuScreen;
-  GameMenuScreen.InitializeFromConfig(UiStyleConfig, 'GameMenu', True);
+  GameMenuScreen.InitializeFromConfig(UiStyleConfig, 'GameMenu');
   SettingsScreen := TfCfgSettings.Create;
   RegisteredScreens[screenSettings] := SettingsScreen;
-  SettingsScreen.InitializeFromConfig(UiStyleConfig, 'CfgSettings', True);
+  SettingsScreen.InitializeFromConfig(UiStyleConfig, 'CfgSettings');
   GameEndScreen := TfGameEnd.Create;
   RegisteredScreens[screenGameEnd] := GameEndScreen;
-  GameEndScreen.InitializeFromConfig(UiStyleConfig, 'GameEnd', True);
+  GameEndScreen.InitializeFromConfig(UiStyleConfig, 'GameEnd');
   AboutScreen := TfAbout.Create;
   RegisteredScreens[screenAbout] := AboutScreen;
-  AboutScreen.InitializeFromConfig(UiStyleConfig, 'About', True);
+  AboutScreen.InitializeFromConfig(UiStyleConfig, 'About');
   ScoreScreen := TfScore.Create;
   RegisteredScreens[screenScores] := ScoreScreen;
-  ScoreScreen.InitializeFromConfig(UiStyleConfig, 'Score', True);
+  ScoreScreen.InitializeFromConfig(UiStyleConfig, 'Score');
   SelectFaceScreen := TfSelectFace.Create;
   RegisteredScreens[screenSelectFace] := SelectFaceScreen;
-  SelectFaceScreen.InitializeFromConfig(UiStyleConfig, 'SelectFace', True);
+  SelectFaceScreen.InitializeFromConfig(UiStyleConfig, 'SelectFace');
   JournalScreen := TfJournal.Create;
   RegisteredScreens[screenJournal] := JournalScreen;
-  JournalScreen.InitializeFromConfig(UiStyleConfig, 'Journal', True);
+  JournalScreen.InitializeFromConfig(UiStyleConfig, 'Journal');
   LoadRobotScreen := TfLoadRobot.Create;
   RegisteredScreens[screenLoadRobot] := LoadRobotScreen;
-  LoadRobotScreen.InitializeFromConfig(UiStyleConfig, 'LoadRobot', True);
+  LoadRobotScreen.InitializeFromConfig(UiStyleConfig, 'LoadRobot');
   LoadQuestScreen := TfLoadQuest.Create;
   RegisteredScreens[screenLoadQuest] := LoadQuestScreen;
-  LoadQuestScreen.InitializeFromConfig(UiStyleConfig, 'LoadQuest', True);
+  LoadQuestScreen.InitializeFromConfig(UiStyleConfig, 'LoadQuest');
   LoadArcadeScreen := TfLoadAB.Create;
   RegisteredScreens[screenLoadArcade] := LoadArcadeScreen;
-  LoadArcadeScreen.InitializeFromConfig(UiStyleConfig, 'LoadAB', True);
+  LoadArcadeScreen.InitializeFromConfig(UiStyleConfig, 'LoadAB');
   AchievementsScreen := TfAchievements.Create;
   RegisteredScreens[screenAchievements] := AchievementsScreen;
-  AchievementsScreen.InitializeFromConfig(UiStyleConfig, 'Achievements', True);
+  AchievementsScreen.InitializeFromConfig(UiStyleConfig, 'Achievements');
   SpaceObjectUiLoop := TMessageLoopGI.Create;
   SpaceObjectUiLoop.InitializeDefaults;
   SpaceObjectUiLoop.ViewportRect := Classes.Rect(0, 0, RenderScratchBuffer.Width, RenderScratchBuffer.Height);

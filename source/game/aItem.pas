@@ -857,7 +857,7 @@ function TItem.GetGraphObject: TContainerSE;
 
   procedure CreateContainer(GraphKey: WideString); { Captures the item at ParentFrame-4; caller removes ParentFrame. }
   begin
-    RetainSpaceObject(GraphObject, CreateSpaceObjectByName('Container', 'Item.' + GraphKey, Classes.Point(0, 0)));
+    RetainSpaceObject(GraphObject, CreateSpaceObjectByName('Container', 'Item.' + GraphKey));
   end;
 
 begin

@@ -106,7 +106,7 @@ type
     procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
     constructor Create;
-    constructor CreateFromGraph(const AGraphKey: WideString; UnusedPosition: TPoint);
+    constructor CreateFromGraph(const AGraphKey: WideString);
     procedure RebuildRings;
     procedure RebuildSurfaceAnimation;
     procedure StartRandomSurfaceAnimation;
@@ -159,10 +159,10 @@ begin
   inherited CreateEmpty;
 end;
 
-constructor TPlanetSE.CreateFromGraph(const AGraphKey: WideString; UnusedPosition: TPoint);
+constructor TPlanetSE.CreateFromGraph(const AGraphKey: WideString);
 begin
   IsRuins := FindTextOffsetW(AGraphKey, 'Ruins') = 0;
-  inherited Create(AGraphKey, UnusedPosition);
+  inherited Create(AGraphKey);
 end;
 
 procedure TPlanetSE.CopyTo(Destination: TObjectSE);

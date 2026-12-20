@@ -93,7 +93,7 @@ type
     procedure ApplyConfig(Block: TBlockParEC); override;
     procedure QueueImageLoad(PendingLoads: TList; Owner: TObjectGI); override;
     constructor CreateEmpty;
-    constructor Create(const GraphKey: WideString; UnusedPosition: TPoint);
+    constructor Create(const GraphKey: WideString);
     destructor Destroy; override;
     procedure CopyDataFromMirrorImage(Destination: TObjectSE);
     procedure SetTailMode(Value: Integer);
@@ -190,17 +190,17 @@ begin
   AngleOverride := -1;
 end;
 
-constructor TShip2SE.Create(const GraphKey: WideString; UnusedPosition: TPoint);
+constructor TShip2SE.Create(const GraphKey: WideString);
 begin
   AngleOverride := -1;
   if CountDelimitedPartsW(GraphKey, ',') > 1 then
   begin
-    inherited Create(ExtractDelimitedPartW(GraphKey, 0, ','), UnusedPosition);
+    inherited Create(ExtractDelimitedPartW(GraphKey, 0, ','));
     AlphaLimit := ExtractDigitsToIntW(ExtractDelimitedPartW(GraphKey, 1, ','));
   end
   else
   begin
-    inherited Create(GraphKey, UnusedPosition);
+    inherited Create(GraphKey);
     AlphaLimit := 255;
   end;
 end;
