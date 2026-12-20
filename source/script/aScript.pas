@@ -891,15 +891,8 @@ begin
       begin
         if MusicEnabled then
         begin
-          MusicManager.StopImmediately;
-          while MusicManager.IsPlaying do
-            SysUtils.Sleep(1);
-        end;
-        if MusicEnabled then
-        begin
-          MusicManager.PlayCategory(Request.Soundtrack);
-          while not MusicManager.IsPlaying do
-            SysUtils.Sleep(1);
+          MusicManager.StopImmediatelyAndWait;
+          MusicManager.PlayCategoryAndWait(Request.Soundtrack);
         end;
         RuinsTalkScreen.ScriptVideoStartedAt := GameTickCount;
         if RuinsTalkScreen.ScriptVideoTimer <> nil then

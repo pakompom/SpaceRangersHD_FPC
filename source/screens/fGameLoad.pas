@@ -43,8 +43,6 @@ implementation
 uses
   GameDiagnostics,
   GI_MessageBox,
-  aGalaxyStruct,
-  SysUtils,
   Classes,
   Types,
   Math,
@@ -54,8 +52,6 @@ uses
   GlobalsV,
   GI_Main,
   EC_BlockPar,
-  aConst,
-  aMyFunction,
   aPlayer,
   aGalaxy,
   aSaveLoad,
@@ -124,8 +120,6 @@ begin
 end;
 
 procedure TfGameLoad.OnClose;
-var
-  Category: WideString;
 begin
   LoadPanel.OnClose;
   if LoadThread <> nil then
@@ -138,63 +132,17 @@ begin
     CancelCallbackTimer(ProgressTimer);
     ProgressTimer := nil;
   end;
-  if MusicManager.CategoryOverride = '' then
-  begin
-    if GetPlayer = nil then
-      MusicManager.PlayCategory('Base')
-    else if GetPlayer.IsOnPlanet then
-    begin
-      if GetPlayer.CurrentPlanet.OwnerId = oiPirate then
-      begin
-        if not GetPlayer.CurrentPlanet.IsMainPiratePlanet then
-          MusicManager.PlayCategory('Nation.' + OwnerInfo[RaceToOwner(GetPlayer.CurrentPlanet.RaceId)].InternalName + 'Pirate')
-        else
-          MusicManager.PlayCategory('Nation.PiratePlanetMain');
-      end
-      else
-        MusicManager.PlayCategory('Nation.' + OwnerInfo[GetPlayer.CurrentPlanet.OwnerId].InternalName);
-    end
-    else if GetPlayer.IsDockedToShip then
-    begin
-      if GetPlayer.DockedTo.TypeId in [rstRangerCenter..rstCustomStation] then
-      begin
-        Category := GetPlayer.DockedTo.TypeNameOverrideKey;
-        if (Category <> '') and (MainDataConfig.GetBlock('Music').CountBlocks(Category) > 0) then
-          MusicManager.PlayCategory(GetPlayer.DockedTo.TypeNameOverrideKey)
-        else
-          MusicManager.PlayCategory(GetPlayer.DockedTo.GetTypeNameKey);
-      end
-      else
-      begin
-        // Retain the native CurrentPlanet lookup in this non-station docking branch.
-        if GetPlayer.CurrentPlanet.OwnerId = oiPirate then
-          MusicManager.PlayCategory('Nation.' + OwnerInfo[RaceToOwner(GetPlayer.CurrentPlanet.RaceId)].InternalName + 'Pirate')
-        else
-          MusicManager.PlayCategory('Nation.' + OwnerInfo[GetPlayer.CurrentPlanet.OwnerId].InternalName);
-      end;
-    end
-    else if GetPlayer.InNormalSpace then
-    begin
-      if MusicInSpaceEnabled then
-      begin
-        if (GetPlayer.GetHull.CapitalShip = 1) and (RandomIntRange(0, 100) < 20) then
-        begin
-          StarMapScreen.BattleMusicSelected := True;
-          MusicManager.PlayCategory('Destroyer');
-        end
-        else
-        begin
-          StarMapScreen.BattleMusicSelected := False;
-          MusicManager.PlayCategory('StarMap');
-        end;
-      end
-      else
-        MusicManager.RequestFadeOut;
-    end;
-    SysUtils.Sleep(100);
-    MusicManager.RequestFadeOut;
-  end;
-  Galaxy.CheckIntegrityChecksumAndSetStatus(555);
+  // Docked screens choose their own music, including the planet mute
+  // setting. Selecting a station track here races the hangar's choice.
+  // The star map resumes in orders mode, which skips its OnOpen selection.
+  if LoadingComplete
+      and (MusicManager.CategoryOverride = '')
+      and (GetPlayer <> nil)
+      and not GetPlayer.IsDocked
+      and GetPlayer.InNormalSpace then
+    StarMapScreen.SelectMusic;
+  if Galaxy <> nil then
+    Galaxy.CheckIntegrityChecksumAndSetStatus(555);
 end;
 
 function TfGameLoad.IsLoading: Boolean;

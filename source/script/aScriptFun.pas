@@ -12723,7 +12723,6 @@ end;
 procedure SF_StartVideo(av: array of TVarEC; code: TCodeEC);
 var
   Request: PScriptVDRequest;
-  SavedCategory: WideString;
   Video: TxvidGI;
 begin
   if High(av) = 0 then
@@ -12747,18 +12746,8 @@ begin
 
     if MusicEnabled then
     begin
-      MusicManager.StopImmediately;
-      while MusicManager.IsPlaying do
-        SysUtils.Sleep(1);
-    end;
-    if MusicEnabled then
-    begin
-      SavedCategory := MusicManager.CategoryOverride;
-      MusicManager.CategoryOverride := '';
-      MusicManager.PlayCategory(av[2].AsString);
-      while not MusicManager.IsPlaying do
-        SysUtils.Sleep(1);
-      MusicManager.CategoryOverride := SavedCategory;
+      MusicManager.StopImmediatelyAndWait;
+      MusicManager.PlayCategoryAndWait(av[2].AsString, False);
     end;
     ShipScreen.ScriptVideoStartedAt := GameTickCount;
     if ShipScreen.ScriptVideoTimer <> nil then
@@ -12783,8 +12772,6 @@ begin
 end;
 
 procedure SF_StartMusic(av: array of TVarEC; code: TCodeEC);
-var
-  SavedCategory: WideString;
 begin
   if High(av) < 1 then
     raise Exception.Create('Error.Script StartMusic');
@@ -12792,18 +12779,11 @@ begin
     Exit;
   if GetInnermostScreenLoop = StarMapScreen then
     StarMapScreen.BattleMusicSelected := True;
-  MusicManager.StopImmediately;
-  while MusicManager.IsPlaying do
-    SysUtils.Sleep(1);
+  MusicManager.StopImmediatelyAndWait;
   if CountDelimitedPartsW(av[1].AsString, '.') > 1 then
     MusicManager.PlayFile(av[1].AsString)
   else
-  begin
-    SavedCategory := MusicManager.CategoryOverride;
-    MusicManager.CategoryOverride := '';
-    MusicManager.PlayCategory(av[1].AsString);
-    MusicManager.CategoryOverride := SavedCategory;
-  end;
+    MusicManager.PlayCategory(av[1].AsString, False);
 end;
 
 procedure SF_MusicControls(av: array of TVarEC; code: TCodeEC);
@@ -12824,7 +12804,7 @@ begin
   else if Command = 'GetPlayListOverride' then
     av[0].AsString := MusicManager.CategoryOverride
   else if Command = 'GetCurFile' then
-    av[0].AsString := MusicManager.Current.GetFileName
+    av[0].AsString := MusicManager.GetCurrentFileName
   else if Command = 'StopCurFile' then
     MusicManager.RequestFadeOut;
 end;

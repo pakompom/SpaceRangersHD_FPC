@@ -6320,11 +6320,7 @@ var
 begin
   Result := ScriptVideoTimer <> nil;
   if MusicEnabled and Result then
-  begin
-    MusicManager.StopImmediately;
-    while MusicManager.IsPlaying do
-      SysUtils.Sleep(1);
-  end;
+    MusicManager.StopImmediatelyAndWait;
   if ScriptVideoTimer <> nil then
   begin
     CancelCallbackTimer(ScriptVideoTimer);

@@ -11,11 +11,10 @@ uses
   SyncObjs,
   VorbisFile;
 
-const
-
-  SoundStreamPrimeAll = -1;
-
 type
+
+  TStreamWrite = (swPrime, swRefill);
+  TStreamWake = (swReady, swStopped, swFade, swTimeout);
 
   PSoundWaveFormat = ^TSoundWaveFormat;
 
@@ -54,10 +53,8 @@ type
     StreamEvents: array of TGameEventHandle;
     BufferBytes: Integer;
     WaveFormat: TSoundWaveFormat;
-    VolumeTimer: TGameEventTimer;
     Volume: Single;
     VolumeScale: Single;
-    VolumeStep: Single;
     FadingOut: Boolean;
     SoundGroup: Integer;
     Controller: TSoundBufferControl;
@@ -70,13 +67,12 @@ type
     procedure InitStream(ChunkBytes: Integer; Format: PSoundWaveFormat);
     procedure ClearBuf;
     procedure Write(Data: Pointer; ByteCount: Cardinal; Format: PSoundWaveFormat);
-    function WriteStream(Chunk: Integer; var Decoder: TOggWorker): Boolean;
+    function WriteStream(Mode: TStreamWrite; var Decoder: TOggWorker): Boolean;
     procedure Play(Looping: Boolean);
-    function WaitForChunk: Integer;
+    function WaitForStream(Stop, Fade, StartPlayback: TGameEventHandle; Timeout: Cardinal): TStreamWake;
     function IsPlaying: Boolean;
     procedure SetVolume(Value: Single);
     procedure SetVolumeScale(Value: Single);
-    procedure StartVolumeRamp(Interval: Cardinal; Step: Single);
     procedure SetPan(Value: Single);
   end;
 
@@ -118,12 +114,9 @@ uses
 
 const
   UnsignedPcmSilence = $80;
-  SoundEventPollMs = 1000;
   StreamChunkCount = 3;
-  // Wait-any takes the first ready event. Shutdown takes priority over refills and fades.
   StopSlot = 0;
   FirstChunkSlot = 1;
-  VolumeSlot = FirstChunkSlot + StreamChunkCount;
 
 function SoundErrorText(Code: Integer): AnsiString;
 begin
@@ -258,10 +251,10 @@ begin
   Volume := 1;
   VolumeScale := 1;
   // Shutdown can arrive before InitStream or between tracks. Keep the manual
-  // stop event across Clear and reset only chunk and volume events on Play.
+  // stop event across Clear and reset only chunk notifications on Play.
   if Kind = sbStream then
   begin
-    SetLength(StreamEvents, VolumeSlot + 1);
+    SetLength(StreamEvents, FirstChunkSlot + StreamChunkCount);
     for i := 0 to High(StreamEvents) do
       StreamEvents[i] := CreateGameEvent(i = StopSlot, False);
   end;
@@ -286,10 +279,6 @@ begin
       Controller.Buffer := nil;
       Controller.Volume := 0;
       Controller := nil;
-    end;
-    if VolumeTimer <> nil then
-    begin
-      FreeAndNil(VolumeTimer);
     end;
     if DirectBuffer <> nil then
       DirectBuffer.Stop;
@@ -406,7 +395,7 @@ begin
   end;
 end;
 
-function TSoundBuffer.WriteStream(Chunk: Integer; var Decoder: TOggWorker): Boolean;
+function TSoundBuffer.WriteStream(Mode: TStreamWrite; var Decoder: TOggWorker): Boolean;
 var
   Offset: Integer;
   Dest: Pointer;
@@ -422,7 +411,7 @@ begin
       Exit;
     if DirectBuffer = nil then
       Exit;
-    if Chunk = SoundStreamPrimeAll then
+    if Mode = swPrime then
     begin
       Offset := 0;
       WantedBytes := BufferBytes * StreamChunkCount;
@@ -522,7 +511,7 @@ begin
     end
     else
     begin
-      for i := FirstChunkSlot to VolumeSlot do
+      for i := FirstChunkSlot to High(StreamEvents) do
         ResetGameEvent(StreamEvents[i]);
       Status := DirectBuffer.Play(0, 0, DSBPLAY_LOOPING);
       CheckSoundStatus(Status, 'Play(stream)');
@@ -532,22 +521,35 @@ begin
   end;
 end;
 
-function TSoundBuffer.WaitForChunk: Integer;
+function TSoundBuffer.WaitForStream(Stop, Fade, StartPlayback: TGameEventHandle; Timeout: Cardinal): TStreamWake;
 var
-  Count, WaitResult: Cardinal;
+  Events: array[0..2 + StreamChunkCount] of TGameEventHandle;
+  Count, Index: Integer;
 begin
-  Count := Length(StreamEvents);
-  if VolumeTimer = nil then
-    Dec(Count);
-  repeat
-    WaitResult := WaitGameEvents(Count, @StreamEvents[0], False, SoundEventPollMs);
-    if WaitResult = WAIT_TIMEOUT then
-      Exit(0);
-    if WaitResult <> WAIT_OBJECT_0 + VolumeSlot then
-      Exit(Integer(WaitResult - WAIT_OBJECT_0) - FirstChunkSlot);
-    SetVolumeScale(VolumeScale + VolumeStep);
-  until VolumeScale = 0;
-  Result := -1;
+  // Wait-any takes the first ready event. Shutdown survives track changes. The
+  // worker's own stop and fade signals also interrupt deferred playback.
+  Events[0] := StreamEvents[StopSlot];
+  Events[1] := Stop;
+  Events[2] := Fade;
+  if StartPlayback <> 0 then
+  begin
+    Events[3] := StartPlayback;
+    Count := 4;
+  end
+  else
+  begin
+    for Index := 0 to StreamChunkCount - 1 do
+      Events[3 + Index] := StreamEvents[FirstChunkSlot + Index];
+    Count := Length(Events);
+  end;
+  case WaitGameEvents(Count, @Events[0], False, Timeout) of
+    WAIT_OBJECT_0, WAIT_OBJECT_0 + 1: Result := swStopped;
+    WAIT_OBJECT_0 + 2: Result := swFade;
+    WAIT_OBJECT_0 + 3..WAIT_OBJECT_0 + 2 + StreamChunkCount: Result := swReady;
+    WAIT_TIMEOUT: Result := swTimeout;
+  else
+    raise EGameDiagnosticException.Create('Waiting for music stream');
+  end;
 end;
 
 function TSoundBuffer.IsPlaying: Boolean;
@@ -598,23 +600,14 @@ end;
 
 procedure TSoundBuffer.SetVolumeScale(Value: Single);
 begin
-  VolumeScale := Value;
-  if VolumeScale < 0 then
-    VolumeScale := 0
-  else if VolumeScale > 1 then
-    VolumeScale := 1;
-  SetVolume(Volume);
-end;
-
-procedure TSoundBuffer.StartVolumeRamp(Interval: Cardinal; Step: Single);
-begin
-  ResetGameEvent(StreamEvents[VolumeSlot]);
-  VolumeStep := Step;
-  if VolumeTimer <> nil then
-  begin
-    FreeAndNil(VolumeTimer);
+  // ApplyVolumes can update the base volume while the music worker fades.
+  SoundManager.Lock.Enter;
+  try
+    VolumeScale := EnsureRange(Value, 0, 1);
+    SetVolume(Volume);
+  finally
+    SoundManager.Lock.Leave;
   end;
-  VolumeTimer := TGameEventTimer.Create(StreamEvents[VolumeSlot], Interval);
 end;
 
 procedure TSoundBuffer.SetPan(Value: Single);

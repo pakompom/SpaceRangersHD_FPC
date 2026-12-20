@@ -540,11 +540,7 @@ begin
     IntroDurationMs := ExtractDigitsToIntW(Block.GetParam('Time'));
   if MusicEnabled then
     if Block.CountParams('Sound') > 0 then
-    begin
-      MusicManager.PlayCategory(Block.GetParam('Sound'));
-      while not MusicManager.IsPlaying do
-        SysUtils.Sleep(1);
-    end;
+      MusicManager.PlayCategoryAndWait(Block.GetParam('Sound'));
   IntroStartedAt := GameTickCount;
   if IntroTimer <> nil then
   begin
@@ -570,11 +566,7 @@ begin
       IntroTimer := nil;
     end;
     if MusicEnabled then
-    begin
-      MusicManager.StopImmediately;
-      while MusicManager.IsPlaying do
-        SysUtils.Sleep(1);
-    end;
+      MusicManager.StopImmediatelyAndWait;
     with GetByName('Film') as TxvidGI do
       ImageClose;
     with GetByName('Intro') as TgaiGI do

@@ -161,12 +161,8 @@ begin
       begin
         if MusicEnabled and (CountDelimitedPartsW(MovieConfig, ',') > 1) then
         begin
-          MusicManager.StopImmediately;
-          while MusicManager.IsPlaying do
-            SysUtils.Sleep(1);
-          MusicManager.PlayCategory(ExtractDelimitedPartW(MovieConfig, 1, ','));
-          while not MusicManager.IsPlaying do
-            SysUtils.Sleep(1);
+          MusicManager.StopImmediatelyAndWait;
+          MusicManager.PlayCategoryAndWait(ExtractDelimitedPartW(MovieConfig, 1, ','));
         end;
         MovieStartTick := GameTickCount;
         if MovieTimer <> nil then

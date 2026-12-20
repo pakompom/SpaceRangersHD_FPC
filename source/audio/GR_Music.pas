@@ -13,57 +13,66 @@ uses
   SyncObjs;
 
 type
-
-  TMusicControl = class;
-
-  TMusicUnit = class;
+  // A music worker can be reused before the caller wakes. Each request owns
+  // its signals until both the worker and any callers have released it.
+  IMusicPlayback = interface
+    function Started: TGameEventHandle;
+    function Finished: TGameEventHandle;
+  end;
 
   TMusicUnit = class(TThreadEC)
+  private
     Decoder: TOggWorker;
-    DeferredPlayback: Boolean;
     RequestedFileName: WideString;
-    ImmediateStop: Boolean;
     Buffer: TSoundBuffer;
     DecodeLock: TCriticalSection;
     Stream: TFileStreamEC;
-    StartPlaybackEvent: TGameEventHandle;
-    CompletionEvent: TGameEventHandle;
+    StartPlaybackEvent, FadeEvent: TGameEventHandle;
+    Playback: IMusicPlayback;
+    Retiring: Boolean;
+    procedure Clear;
+    procedure LoadFile(const FileName: WideString);
+    procedure Retire(Immediate: Boolean);
+    function HasPlayback: Boolean;
+    function GetFileName: WideString;
+    procedure PlayStream;
+  public
     procedure Execute; override;
     constructor Create;
     destructor Destroy; override;
-    procedure Clear;
-    procedure LoadFile(const FileName: WideString; Deferred: Boolean);
-    function GetFileName: WideString;
-    function IsIntroTrack: Boolean;
   end;
 
   TMusicControl = class(TThreadEC)
-    CompletionEvent: TGameEventHandle;
+  private
+    QueueChanged: TGameEventHandle;
     ControlLock: TCriticalSection;
-    Current: TMusicUnit;
-    Queued: TMusicUnit;
-    Gap3C: array[0..3] of Byte;
-    CurrentFileName: WideString;
-    CategoryOverride: WideString;
+    Current, Queued: TMusicUnit;
+    LastFileName, FCategoryOverride: WideString;
+    function GetCategoryOverride: WideString;
+    procedure SetCategoryOverride(const Value: WideString);
+    function QueueFile(const FileName: WideString): IMusicPlayback;
+    function QueueCategory(const Category: WideString; UseOverride, AvoidRepeat: Boolean): IMusicPlayback;
+    procedure StopMusic(Immediate, Wait: Boolean);
+  public
     procedure Execute; override;
     constructor Create;
     destructor Destroy; override;
-    procedure Clear;
     procedure PlayFile(const FileName: WideString);
-    procedure PlayCategory(const Category: WideString);
+    procedure PlayCategory(const Category: WideString; UseOverride: Boolean = True);
+    function PlayCategoryAndWait(const Category: WideString; UseOverride: Boolean = True): Boolean;
     procedure RequestFadeOut;
     procedure StopImmediately;
+    procedure StopImmediatelyAndWait;
     function HasSelectedMusic: Boolean;
     function IsPlaying: Boolean;
+    function GetCurrentFileName: WideString;
+    property CategoryOverride: WideString read GetCategoryOverride write SetCategoryOverride;
   end;
-
-function ChooseMusicFile(const Category: WideString; const CurrentFile: WideString): WideString;
 
 implementation
 
 uses
   GlobalsV,
-  Types,
   SysUtils,
   GameDiagnostics,
   DirectSound,
@@ -74,15 +83,48 @@ uses
 const
   MusicChunkBytes = 2 * VorbisOutputBytesPerSecond;
   MusicEndFadeThresholdBytes = $C800;
+  VolumeTickMs = 100;
+
+type
+  TMusicPlayback = class(TInterfacedObject, IMusicPlayback)
+  private
+    StartEvent, FinishEvent: TGameEventHandle;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    function Started: TGameEventHandle;
+    function Finished: TGameEventHandle;
+  end;
+
+constructor TMusicPlayback.Create;
+begin
+  inherited Create;
+  StartEvent := CreateGameEvent(True, False);
+  FinishEvent := CreateGameEvent(True, False);
+end;
+
+destructor TMusicPlayback.Destroy;
+begin
+  CloseGameEvent(StartEvent);
+  CloseGameEvent(FinishEvent);
+  inherited Destroy;
+end;
+
+function TMusicPlayback.Started: TGameEventHandle;
+begin
+  Result := StartEvent;
+end;
+
+function TMusicPlayback.Finished: TGameEventHandle;
+begin
+  Result := FinishEvent;
+end;
 
 constructor TMusicUnit.Create;
 begin
   inherited Create('music');
-  Buffer := nil;
-  DecodeLock := nil;
-  // The controller can signal this while the worker clears a finished track.
-  // Keep its address stable until destruction, after playback has completed.
   StartPlaybackEvent := CreateGameEvent(False, False);
+  FadeEvent := CreateGameEvent(False, False);
   DecodeLock := TCriticalSection.Create;
   Decoder := TOggWorker.Create(@DecodeLock);
   Buffer := SoundManager.AddBuffer(sbStream);
@@ -91,171 +133,182 @@ end;
 destructor TMusicUnit.Destroy;
 begin
   RequestStop;
-  SetGameEvent(StartPlaybackEvent);
   // Destruction waits for completion without re-raising a pending worker error.
   WaitGameEvent(IdleEvent, INFINITE);
   Clear;
   CloseGameEvent(StartPlaybackEvent);
-  StartPlaybackEvent := 0;
+  CloseGameEvent(FadeEvent);
   if Buffer <> nil then
-  begin
     SoundManager.RemoveBuffer(Buffer);
-    Buffer := nil;
-  end;
-  FreeAndNil(Decoder);
-  if DecodeLock <> nil then
-  begin
-    DecodeLock.Free;
-    DecodeLock := nil;
-  end;
+  Decoder.Free;
+  DecodeLock.Free;
   inherited Destroy;
 end;
 
 procedure TMusicUnit.Clear;
 begin
-  ImmediateStop := False;
   if Decoder <> nil then
     Decoder.CloseStream;
   if Buffer <> nil then
     Buffer.Clear;
-  if DecodeLock = nil then
-    Exit;
-  DecodeLock.Enter;
+  FreeAndNil(Stream);
+end;
+
+procedure TMusicUnit.LoadFile(const FileName: WideString);
+begin
+  // The controller calls this only on an idle unit. Never reset a pending
+  // shutdown or a stop that arrived while the decoder was opening.
+  RequestedFileName := FileName;
+  Playback := TMusicPlayback.Create;
+  Retiring := False;
+  ResetGameEvent(StartPlaybackEvent);
+  ResetGameEvent(FadeEvent);
+  SetPriority(ThreadPriorityLowest);
+  Start;
+end;
+
+procedure TMusicUnit.Retire(Immediate: Boolean);
+begin
+  // Serialize cancellation with the final decision to start the buffer. A
+  // repeated fade must neither restart the ramp nor hide an immediate stop.
+  Lock.Enter;
   try
-    FreeAndNil(Stream);
+    if Retiring and not Immediate then
+      Exit;
+    Retiring := True;
+    if Immediate then
+      RequestStop
+    else
+      SetGameEvent(FadeEvent);
   finally
-    DecodeLock.Leave;
+    Lock.Leave;
   end;
 end;
 
-procedure TMusicUnit.LoadFile(const FileName: WideString; Deferred: Boolean);
+function TMusicUnit.HasPlayback: Boolean;
 begin
-  try
-    if GetFileName <> FileName then
-    begin
-      RequestedFileName := FileName;
-      if IsRunning then
-      begin
-        RequestStop;
-        SetGameEvent(StartPlaybackEvent);
-        WaitForIdle(INFINITE);
-      end;
-      Clear;
-      Stream := TFileStreamEC.Create($400FF, FileName);
-      // No playback is active here; discard signals belonging to the previous track.
-      ResetGameEvent(StartPlaybackEvent);
-      DeferredPlayback := Deferred;
-      if Deferred then
-        SetPriority(ThreadPriorityLowest)
-      else
-        SetPriority(ThreadPriorityAboveNormal);
-      Start;
-    end;
-  except
-    on E: Exception do
-    begin
-      AddGameExceptionContext(E, 'Preparing music stream ' + FileName);
-      raise;
-    end;
-  end;
+  // Finished releases stop waiters just before TThreadEC publishes IdleEvent.
+  // The slot cannot be reused yet, but it no longer has a selected track.
+  CheckFailure;
+  Result := (Playback <> nil) and (WaitGameEvent(Playback.Finished, 0) = WAIT_TIMEOUT);
 end;
 
 function TMusicUnit.GetFileName: WideString;
 begin
-  if not IsRunning then
-    Result := '';
-  DecodeLock.Enter;
-  if Stream = nil then
-    Result := ''
+  if HasPlayback then
+    Result := RequestedFileName
   else
-    Result := Stream.SourceFile.GetFileName;
-  DecodeLock.Leave;
+    Result := '';
 end;
 
-function TMusicUnit.IsIntroTrack: Boolean;
+procedure TMusicUnit.PlayStream;
+var
+  Intro, Ended, FadeAtNextChunk: Boolean;
+  VolumeStep: Single;
+  NextTick, NowTick: QWord;
+  Timeout: Cardinal;
 begin
-  Result := (GetFileName = 'music\1c.dat') or (GetFileName = 'music\logo.dat') or (GetFileName = 'music\intro.dat');
+  Intro := (RequestedFileName = 'music\1c.dat') or (RequestedFileName = 'music\logo.dat') or (RequestedFileName = 'music\intro.dat');
+  if Intro then
+  begin
+    Buffer.SetVolumeScale(1);
+    VolumeStep := 0;
+  end
+  else
+  begin
+    Buffer.SetVolumeScale(0);
+    VolumeStep := 0.1;
+  end;
+  Lock.Enter;
+  try
+    if Retiring or StopRequested then
+      Exit;
+    Buffer.Play(False);
+    SetGameEvent(Playback.Started);
+  finally
+    Lock.Leave;
+  end;
+  NextTick := GetTickCount64 + VolumeTickMs;
+  FadeAtNextChunk := False;
+  Ended := False;
+  repeat
+    // Keep the 100 ms ramp cadence even when chunk notifications arrive
+    // between ticks. At full volume the worker only wakes for real events.
+    Timeout := INFINITE;
+    if VolumeStep <> 0 then
+    begin
+      NowTick := GetTickCount64;
+      if NowTick >= NextTick then
+      begin
+        Buffer.SetVolumeScale(Buffer.VolumeScale + VolumeStep);
+        if Buffer.VolumeScale = 0 then
+          Exit;
+        if Buffer.VolumeScale = 1 then
+          VolumeStep := 0;
+        NextTick := NowTick + VolumeTickMs;
+        Continue;
+      end;
+      Timeout := NextTick - NowTick;
+    end;
+    case Buffer.WaitForStream(StopEvent, FadeEvent, 0, Timeout) of
+      swStopped: Exit;
+      swTimeout: Continue;
+      swFade:
+      begin
+        if Intro or (Buffer.VolumeScale = 0) then
+          Exit;
+        if VolumeStep >= 0 then
+        begin
+          VolumeStep := -0.1;
+          NextTick := GetTickCount64 + VolumeTickMs;
+        end;
+      end;
+      swReady:
+      begin
+        if Ended then
+          Exit;
+        // The decoder reads ahead. Preserve the final chunk of music when
+        // fading at EOF, while explicit fade requests interrupt immediately.
+        if FadeAtNextChunk and (VolumeStep >= 0) then
+        begin
+          VolumeStep := -0.1;
+          NextTick := GetTickCount64 + VolumeTickMs;
+        end;
+        Ended := not Buffer.WriteStream(swRefill, Decoder);
+        FadeAtNextChunk := not Intro and Stream.EndOfFile and (Stream.FillAvailable + Stream.ReadAvailable <= MusicEndFadeThresholdBytes);
+      end;
+    end;
+  until False;
 end;
 
 procedure TMusicUnit.Execute;
 var
-  Ended: Boolean;
-  StartupFailed: Boolean;
   Format: TSoundWaveFormat;
-  Chunk: Integer;
 begin
-  StartupFailed := False;
-  // Always wake the controller, including when opening the decoder fails or
-  // releasing the failed stream raises during cleanup.
   try
     try
-      if OpenVorbisStream(Decoder, Format, Stream) = 0 then
+      if IsStopRequested then
         Exit;
-      try
-        Buffer.InitStream(MusicChunkBytes, @Format);
-        if not Buffer.WriteStream(SoundStreamPrimeAll, Decoder) then
-          Exit;
-        if DeferredPlayback then
-        begin
-          WaitGameEvent(StartPlaybackEvent, INFINITE);
-          if IsStopRequested then
-            Exit;
-          SetPriority(ThreadPriorityAboveNormal);
-          SysUtils.Sleep(100);
-          SysUtils.Sleep(100);
-        end;
-        Ended := False;
-        if IsIntroTrack then
-          Buffer.SetVolumeScale(1)
-        else
-          Buffer.SetVolumeScale(0);
-        if not IsIntroTrack then
-          Buffer.StartVolumeRamp(100, 0.1);
-        Buffer.Play(False);
-        repeat
-          Chunk := Buffer.WaitForChunk;
-        until Chunk <> 0;
-        while not Ended do
-        begin
-          if ImmediateStop then
-            Break;
-          if IsStopRequested then
-          begin
-            SetStopRequested(False);
-            if not IsIntroTrack then
-              Buffer.StartVolumeRamp(100, -0.1);
-          end;
-          Ended := not Buffer.WriteStream(Chunk, Decoder);
-          if Stream.EndOfFile then
-            if Stream.FillAvailable + Stream.ReadAvailable <= MusicEndFadeThresholdBytes then
-              RequestStop;
-          Chunk := Buffer.WaitForChunk;
-          if Chunk < 0 then
-            Break;
-        end;
-      except
-        LogCurrentGameException('audio', 'Music playback stopped: ' + RequestedFileName, gllWarning);
-      end;
+      Stream := TFileStreamEC.Create($400FF, RequestedFileName);
+      if IsStopRequested or (OpenVorbisStream(Decoder, Format, Stream) = 0) then
+        Exit;
+      Buffer.InitStream(MusicChunkBytes, @Format);
+      if IsStopRequested or not Buffer.WriteStream(swPrime, Decoder) then
+        Exit;
+      if Buffer.WaitForStream(StopEvent, FadeEvent, StartPlaybackEvent, INFINITE) <> swReady then
+        Exit;
+      SetPriority(ThreadPriorityAboveNormal);
+      PlayStream;
     except
-      StartupFailed := True;
-      if ExceptObject is Exception then
-        AddGameExceptionContext(Exception(ExceptObject), 'Opening music stream ' + RequestedFileName);
-      raise;
+      LogCurrentGameException('audio', 'Music playback stopped: ' + RequestedFileName, gllWarning);
     end;
   finally
     try
-      if StartupFailed then
-      begin
-        try
-          Clear;
-        except
-          LogCurrentGameException('audio', 'Music cleanup after startup failure');
-        end;
-      end
-      else
-        Clear;
+      Clear;
     finally
-      SetGameEvent(CompletionEvent);
+      // Short clips, invalid streams, cancellations and cleanup failures
+      // must also release a movie waiting for this specific attempt.
+      SetGameEvent(Playback.Finished);
     end;
   end;
 end;
@@ -263,196 +316,97 @@ end;
 constructor TMusicControl.Create;
 begin
   inherited Create('music-control');
-  Current := nil;
-  Queued := nil;
   ControlLock := TCriticalSection.Create;
   if MusicEnabled then
   begin
-    if MusicEnabled then
-    begin
-      Current := TMusicUnit.Create;
-      Queued := TMusicUnit.Create;
-      // Native order: Current receives the still-zero handle before creation.
-      Current.CompletionEvent := CompletionEvent;
-      Queued.CompletionEvent := 0;
-    end;
+    QueueChanged := CreateGameEvent(False, False);
+    Current := TMusicUnit.Create;
+    Queued := TMusicUnit.Create;
     SetPriority(ThreadPriorityAboveNormal);
-    CompletionEvent := CreateGameEvent(False, False);
-    if CompletionEvent = 0 then
-      raise Exception.Create('CreateEvent');
-    if MusicEnabled then
-      Start;
+    Start;
   end;
 end;
 
 destructor TMusicControl.Destroy;
 begin
   RequestStop;
-  if CompletionEvent <> 0 then
-    SetGameEvent(CompletionEvent);
   WaitGameEvent(IdleEvent, INFINITE);
-  Clear;
-  if CompletionEvent <> 0 then
-  begin
-    CloseGameEvent(CompletionEvent);
-    CompletionEvent := 0;
-  end;
-  if ControlLock <> nil then
-  begin
-    ControlLock.Free;
-    ControlLock := nil;
-  end;
-  inherited Destroy;
-end;
-
-procedure TMusicControl.Clear;
-begin
   if Current <> nil then
-  begin
     Current.RequestStop;
-    SetGameEvent(Current.StartPlaybackEvent);
-  end;
   if Queued <> nil then
-  begin
     Queued.RequestStop;
-    SetGameEvent(Queued.StartPlaybackEvent);
-  end;
-  if Current <> nil then
-    WaitGameEvent(Current.IdleEvent, INFINITE);
-  if Queued <> nil then
-    WaitGameEvent(Queued.IdleEvent, INFINITE);
-  if Current <> nil then
-  begin
-    Current.Free;
-    Current := nil;
-  end;
-  if Queued <> nil then
-  begin
-    Queued.Free;
-    Queued := nil;
-  end;
+  Current.Free;
+  Queued.Free;
+  CloseGameEvent(QueueChanged);
+  ControlLock.Free;
+  inherited Destroy;
 end;
 
 procedure TMusicControl.Execute;
 var
+  Events: array[0..2] of TGameEventHandle;
+  Count: Integer;
   Previous: TMusicUnit;
 begin
-  while not IsStopRequested do
-  begin
-    WaitGameEvent(CompletionEvent, INFINITE);
-    if IsStopRequested then
-      Break;
-    SysUtils.Sleep(10);
+  Events[0] := StopEvent;
+  Events[1] := QueueChanged;
+  repeat
     ControlLock.Enter;
     try
-      if Queued.IsRunning then
+      if IsStopRequested then
+        Exit;
+      Count := 2;
+      // Wakes can describe a superseded request. Recheck both slots under
+      // the lock and only wait on Current while a successor needs its slot.
+      if Queued.IsRunning and not Queued.IsStopRequested then
       begin
-        Previous := Current;
-        Current := Queued;
-        Queued := Previous;
-        CurrentFileName := Current.GetFileName;
-        Current.CompletionEvent := CompletionEvent;
-        Queued.CompletionEvent := 0;
-        SetGameEvent(Current.StartPlaybackEvent);
+        if Current.IsRunning then
+        begin
+          Events[2] := Current.IdleEvent;
+          Count := 3;
+        end
+        else
+        begin
+          Previous := Current;
+          Current := Queued;
+          Queued := Previous;
+          LastFileName := Current.RequestedFileName;
+          SetGameEvent(Current.StartPlaybackEvent);
+        end;
       end;
     finally
-      // IsRunning can raise a stored worker failure. Release before this worker
-      // exits so later music requests and destruction can still acquire the lock.
       ControlLock.Leave;
     end;
+    if WaitGameEvents(Count, @Events[0], False, INFINITE) = WAIT_FAILED then
+      raise EGameDiagnosticException.Create('Waiting for music queue');
+  until False;
+end;
+
+function TMusicControl.QueueFile(const FileName: WideString): IMusicPlayback;
+begin
+  // ControlLock serializes selection and promotion. A cancelled decoder can
+  // finish under this lock because it waits on StopEvent as well as promotion.
+  if not MusicEnabled or (FileName = '') or IsStopRequested then
+    Exit(nil);
+  CheckFailure;
+  if Queued.IsRunning then
+  begin
+    Queued.RequestStop;
+    Queued.WaitForIdle(INFINITE);
   end;
+  Queued.LoadFile(FileName);
+  Result := Queued.Playback;
+  if Current.IsRunning then
+    Current.Retire(False);
+  SetGameEvent(QueueChanged);
+  LogGameMessage(gllDebug, 'audio', 'Queued music playback: ' + FileName);
 end;
 
 procedure TMusicControl.PlayFile(const FileName: WideString);
 begin
-  if not MusicEnabled then
-    Exit;
-  if FileName = '' then
-    Exit;
   ControlLock.Enter;
   try
-    if Queued.IsRunning then
-    begin
-      Queued.RequestStop;
-      SetGameEvent(Queued.StartPlaybackEvent);
-      Queued.WaitForIdle(INFINITE);
-    end;
-    Queued.LoadFile(FileName, True);
-    LogGameMessage(gllDebug, 'audio', 'Queued music playback: ' + FileName);
-    if Current.IsRunning then
-      Current.RequestStop
-    else
-      SetGameEvent(CompletionEvent);
-  finally
-    ControlLock.Leave;
-  end;
-end;
-
-procedure TMusicControl.PlayCategory(const Category: WideString);
-var
-  Attempts: Integer;
-  Chosen: WideString;
-begin
-  if MusicEnabled then
-  begin
-    ControlLock.Enter;
-    try
-      if CategoryOverride = '' then
-      begin
-        Chosen := ChooseMusicFile(Category, Current.GetFileName);
-        if (Chosen <> '') and (Chosen = CurrentFileName) then
-          Chosen := ChooseMusicFile('All', Current.GetFileName);
-      end
-      else
-      begin
-        Attempts := 0;
-        repeat
-          Chosen := ChooseMusicFile(CategoryOverride, Current.GetFileName);
-          Inc(Attempts);
-          if Attempts > 20 then
-            Break;
-        until (Chosen = '') or (Chosen <> CurrentFileName);
-      end;
-      if Chosen <> '' then
-        PlayFile(Chosen);
-    finally
-      ControlLock.Leave;
-    end;
-  end;
-end;
-
-procedure TMusicControl.RequestFadeOut;
-begin
-  if MusicEnabled and Current.IsRunning then
-    Current.RequestStop;
-end;
-
-procedure TMusicControl.StopImmediately;
-begin
-  if MusicEnabled and Current.IsRunning then
-  begin
-    Current.RequestStop;
-    Current.ImmediateStop := True;
-  end;
-end;
-
-function TMusicControl.HasSelectedMusic: Boolean;
-begin
-  ControlLock.Enter;
-  try
-    Result := (Current.GetFileName <> '') or (Queued.GetFileName <> '');
-  finally
-    ControlLock.Leave;
-  end;
-end;
-
-function TMusicControl.IsPlaying: Boolean;
-begin
-  ControlLock.Enter;
-  try
-    Result :=
-        ((Current <> nil) and (Current.Buffer <> nil) and Current.Buffer.IsPlaying)
-            or ((Queued <> nil) and (Queued.Buffer <> nil) and Queued.Buffer.IsPlaying);
+    QueueFile(FileName);
   finally
     ControlLock.Leave;
   end;
@@ -463,33 +417,209 @@ var
   Block: TBlockParEC;
   Count, Index, Weight: Integer;
 begin
+  Result := '';
   try
     Block := MainDataConfig.GetBlockByPath('Music.' + Category);
     Count := Block.GetParamCount;
     for Index := 0 to Count - 1 do
       if (Block.GetParamValue(Index) <> '') and (TrimWideString(LowerCaseWideString(Block.GetParamValue(Index))) = CurrentFile) then
-      begin
-        Result := '';
-        Exit;
-      end;
+        Exit(CurrentFile);
     Weight := 0;
     for Index := 0 to Count - 1 do
       if Block.GetParamValue(Index) <> '' then
         Inc(Weight, ExtractDigitsToIntW(Block.GetParamName(Index)));
+    if Weight <= 0 then
+      Exit;
     Weight := Random(Weight);
     for Index := 0 to Count - 1 do
       if Block.GetParamValue(Index) <> '' then
       begin
         Dec(Weight, ExtractDigitsToIntW(Block.GetParamName(Index)));
         if Weight < 0 then
-        begin
-          Result := TrimWideString(LowerCaseWideString(Block.GetParamValue(Index)));
-          Exit;
-        end;
+          Exit(TrimWideString(LowerCaseWideString(Block.GetParamValue(Index))));
       end;
   except
     LogCurrentGameException('audio', 'Selecting music category ' + Category, gllWarning);
-    Result := '';
+  end;
+end;
+
+function TMusicControl.QueueCategory(const Category: WideString; UseOverride, AvoidRepeat: Boolean): IMusicPlayback;
+var
+  Attempts: Integer;
+  Chosen, CurrentFile: WideString;
+begin
+  Result := nil;
+  if not MusicEnabled then
+    Exit;
+  ControlLock.Enter;
+  try
+    // A -> B -> A during A's fade needs a new A. Reusing the retiring
+    // request would report a stale start and leave B queued.
+    if Current.Retiring then
+    begin
+      CurrentFile := '';
+      AvoidRepeat := False;
+    end
+    else
+      CurrentFile := Current.GetFileName;
+    if not UseOverride or (FCategoryOverride = '') then
+    begin
+      Chosen := ChooseMusicFile(Category, CurrentFile);
+      if AvoidRepeat and (Chosen <> '') and (Chosen <> CurrentFile) and (Chosen = LastFileName) then
+        Chosen := ChooseMusicFile('All', CurrentFile);
+    end
+    else
+      for Attempts := 1 to 21 do
+      begin
+        Chosen := ChooseMusicFile(FCategoryOverride, CurrentFile);
+        if not AvoidRepeat or (Chosen = '') or (Chosen = CurrentFile) or (Chosen <> LastFileName) then
+          Break;
+      end;
+    if Chosen = '' then
+      Exit;
+    if Chosen = CurrentFile then
+      Result := Current.Playback
+    else
+      Result := QueueFile(Chosen);
+  finally
+    ControlLock.Leave;
+  end;
+end;
+
+procedure TMusicControl.PlayCategory(const Category: WideString; UseOverride: Boolean);
+begin
+  QueueCategory(Category, UseOverride, True);
+end;
+
+function TMusicControl.PlayCategoryAndWait(const Category: WideString; UseOverride: Boolean): Boolean;
+var
+  Request: IMusicPlayback;
+  Events: array[0..3] of TGameEventHandle;
+begin
+  // A replayed movie needs its own soundtrack even if it just finished.
+  Request := QueueCategory(Category, UseOverride, False);
+  if Request = nil then
+    Exit(False);
+  // Start the video clock only once this request has played or failed.
+  // Release ControlLock before waiting so promotion and cancellation can run.
+  Events[0] := Request.Started;
+  Events[1] := Request.Finished;
+  Events[2] := StopEvent;
+  Events[3] := IdleEvent;
+  case WaitGameEvents(Length(Events), @Events, False, INFINITE) of
+    WAIT_OBJECT_0: Result := True;
+    WAIT_OBJECT_0 + 1, WAIT_OBJECT_0 + 2: Result := False;
+    WAIT_OBJECT_0 + 3:
+    begin
+      CheckFailure;
+      Result := False;
+    end;
+  else
+    raise EGameDiagnosticException.Create('Waiting for music playback');
+  end;
+end;
+
+procedure TMusicControl.StopMusic(Immediate, Wait: Boolean);
+var
+  Pending, Playing: IMusicPlayback;
+begin
+  if not MusicEnabled then
+    Exit;
+  ControlLock.Enter;
+  try
+    // A request for silence must also drop any successor. Replacing music
+    // instead signals only the outgoing track in QueueFile.
+    if Queued.IsRunning then
+    begin
+      Pending := Queued.Playback;
+      Queued.RequestStop;
+      SetGameEvent(QueueChanged);
+    end;
+    if Current.IsRunning then
+    begin
+      Playing := Current.Playback;
+      Current.Retire(Immediate);
+    end;
+  finally
+    ControlLock.Leave;
+  end;
+  if Wait then
+  begin
+    if Pending <> nil then
+      if WaitGameEvent(Pending.Finished, INFINITE) <> WAIT_OBJECT_0 then
+        raise EGameDiagnosticException.Create('Waiting for queued music to stop');
+    if Playing <> nil then
+      if WaitGameEvent(Playing.Finished, INFINITE) <> WAIT_OBJECT_0 then
+        raise EGameDiagnosticException.Create('Waiting for music to stop');
+  end;
+end;
+
+procedure TMusicControl.RequestFadeOut;
+begin
+  StopMusic(False, False);
+end;
+
+procedure TMusicControl.StopImmediately;
+begin
+  StopMusic(True, False);
+end;
+
+procedure TMusicControl.StopImmediatelyAndWait;
+begin
+  StopMusic(True, True);
+end;
+
+function TMusicControl.GetCategoryOverride: WideString;
+begin
+  ControlLock.Enter;
+  try
+    Result := FCategoryOverride;
+  finally
+    ControlLock.Leave;
+  end;
+end;
+
+procedure TMusicControl.SetCategoryOverride(const Value: WideString);
+begin
+  ControlLock.Enter;
+  try
+    FCategoryOverride := Value;
+  finally
+    ControlLock.Leave;
+  end;
+end;
+
+function TMusicControl.GetCurrentFileName: WideString;
+begin
+  ControlLock.Enter;
+  try
+    if Current <> nil then
+      Result := Current.GetFileName
+    else
+      Result := '';
+  finally
+    ControlLock.Leave;
+  end;
+end;
+
+function TMusicControl.HasSelectedMusic: Boolean;
+begin
+  ControlLock.Enter;
+  try
+    CheckFailure;
+    Result := (Current <> nil) and (Current.HasPlayback or Queued.HasPlayback);
+  finally
+    ControlLock.Leave;
+  end;
+end;
+
+function TMusicControl.IsPlaying: Boolean;
+begin
+  ControlLock.Enter;
+  try
+    Result := (Current <> nil) and Current.Buffer.IsPlaying;
+  finally
+    ControlLock.Leave;
   end;
 end;
 

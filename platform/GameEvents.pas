@@ -5,21 +5,9 @@ unit GameEvents;
 
 interface
 
-uses
-  Classes;
-
 type
   TGameEventHandle = PtrUInt;
   PGameEventHandle = ^TGameEventHandle;
-  TGameEventTimer = class(TThread)
-  private
-    Target, Shutdown: TGameEventHandle;
-    Interval: Cardinal;
-    procedure Execute; override;
-  public
-    constructor Create(Event: TGameEventHandle; Period: Cardinal);
-    destructor Destroy; override;
-  end;
 
 const
   WAIT_OBJECT_0 = 0;
@@ -193,32 +181,6 @@ end;
 function WaitGameEvent(Handle: TGameEventHandle; Timeout: Cardinal): Cardinal;
 begin
   Result := WaitGameEvents(1, @Handle, False, Timeout);
-end;
-
-constructor TGameEventTimer.Create(Event: TGameEventHandle; Period: Cardinal);
-begin
-  inherited Create(True);
-  Target := Event;
-  Interval := Period;
-  if Interval = 0 then
-    Interval := 1;
-  Shutdown := CreateGameEvent(True, False);
-  Start;
-end;
-
-procedure TGameEventTimer.Execute;
-begin
-  while WaitGameEvent(Shutdown, Interval) = WAIT_TIMEOUT do
-    SetGameEvent(Target);
-end;
-
-destructor TGameEventTimer.Destroy;
-begin
-  // Joining makes it safe for the owner to destroy the target event immediately.
-  SetGameEvent(Shutdown);
-  WaitFor;
-  CloseGameEvent(Shutdown);
-  inherited Destroy;
 end;
 
 initialization

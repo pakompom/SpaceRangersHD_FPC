@@ -1911,7 +1911,6 @@ begin
           if MusicEnabled and not MusicManager.HasSelectedMusic then
           begin
             Stage := 20;
-            MusicManager.HasSelectedMusic;
             SelectMusic;
           end;
           Stage := 21;
@@ -2069,7 +2068,6 @@ begin
           if MusicEnabled and not MusicManager.HasSelectedMusic then
           begin
             Stage := 25;
-            MusicManager.HasSelectedMusic;
             SelectMusic;
           end;
         end
