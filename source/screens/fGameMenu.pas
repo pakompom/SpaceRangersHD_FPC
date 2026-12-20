@@ -115,7 +115,7 @@ end;
 procedure TfGameMenu.SaveClicked(Sender: TObjectGI);
 begin
   if Galaxy.IronWill then
-    ShowMessageBoxGI(Self, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel or mbgUnused04)
+    ShowMessageBoxGI(Self, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel)
   else if Galaxy.SpecialSimulationMode = 0 then
   begin
     SaveManagerReturnScreenId := GameMenuReturnScreenId;

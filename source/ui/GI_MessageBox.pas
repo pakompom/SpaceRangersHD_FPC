@@ -13,8 +13,6 @@ const
 
   mbgCancel = $02;
 
-  mbgUnused04 = $04;
-
   mbgWarning = $08;
 
   mbgQuestion = $10;

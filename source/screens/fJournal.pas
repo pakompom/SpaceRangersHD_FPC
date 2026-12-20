@@ -549,7 +549,7 @@ begin
           ShowMessageBoxGI(
               Self,
               ReplaceColoredToken(LocalizedText('FormInfo.ExtractRecordDone'), '<FileName>', FileName, TextHighlightColorTag),
-              mbgOK or mbgUnused04
+              mbgOK
           );
           RebuildJournalEntries;
           BreakUiMessage;
@@ -562,7 +562,7 @@ begin
         ShowMessageBoxGI(
             Self,
             ReplaceColoredToken(LocalizedText('FormInfo.ExtractNewsDone'), '<FileName>', FileName, TextHighlightColorTag),
-            mbgOK or mbgUnused04
+            mbgOK
         );
         RebuildNewsEntries;
         BreakUiMessage;

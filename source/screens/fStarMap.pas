@@ -1359,7 +1359,7 @@ begin
       begin
         if Galaxy.IronWill then
         begin
-          ShowMessageBoxGI(Self, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel or mbgUnused04);
+          ShowMessageBoxGI(Self, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel);
           FullFrameRedrawRequested := True;
           DrawFrame;
           Exit;

@@ -4726,11 +4726,7 @@ begin
       GetPlayer.SaveEquipmentConfiguration(Index);
       RefreshEquipmentConfigurationButtons;
       SoundManager.PlaySound('Sound.UserMsgAdd');
-      ShowMessageBoxGI(
-          Self,
-          FormatText1(LocalizedText('FormShip.SetHotEqu'), TextHighlightColorTag, '<Key>', '"' + Chr(Key) + '"'),
-          mbgOK or mbgUnused04
-      );
+      ShowMessageBoxGI(Self, FormatText1(LocalizedText('FormShip.SetHotEqu'), TextHighlightColorTag, '<Key>', '"' + Chr(Key) + '"'), mbgOK);
     end
     else
       SelectEquipmentConfiguration(Index);
@@ -5952,7 +5948,7 @@ begin
     if not GetPlayer.CanRepairEquipmentTech(SelectedHoldItem as TEquipment) then
     begin
       ShipStateChanged := True;
-      ShowMessageBoxGI(Self, LocalizedText('FormShip.TooAdvancedForRepair'), mbgCancel or mbgUnused04);
+      ShowMessageBoxGI(Self, LocalizedText('FormShip.TooAdvancedForRepair'), mbgCancel);
       RefreshShipView;
     end
     else if GetPlayer.CanRepairArtefactsAtLocation
@@ -6063,7 +6059,7 @@ begin
         Text := LocalizedText('FormShip.NotLicenseForRepair' + OwnerInfo[PlayerHoldShip.CurrentPlanet.OwnerId].InternalName);
       if Text = WideString('') then
         Text := LocalizedText('FormShip.NotLicenseForRepair');
-      ShowMessageBoxGI(Self, Text, mbgCancel or mbgUnused04);
+      ShowMessageBoxGI(Self, Text, mbgCancel);
       RefreshShipView;
     end;
   end;

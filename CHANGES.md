@@ -45,12 +45,13 @@ original behavior that the port preserves for compatibility.
   arithmetic and serialized scalar fields remain 32-bit, including overflow and masked
   shifts. Float-valued shifts use `ScriptShiftInt64` for Delphi's separate 64-bit helper
   count rules.
-- **In-memory handles.** Dialog/timer payloads, film object handles, GAI cache entries,
-  heap handles and the planetary-battle snapshot token use native pointer widths. Film
-  command overlays are sized for their pointer fields while the serialized film layout
-  stays unchanged. See `source/ui/GI_MessageLoop.pas`, `source/scene/aEFilm.pas`,
-  `source/resources/EC_CacheGAI.pas` and `MemorySnapshotGalaxyToken` in
-  `source/game/aSaveLoad.pas`.
+- **In-memory handles.** Dialog/timer payloads, film object handles, GAI cache entries
+  and heap handles use native pointer widths. Film command overlays are sized for
+  their pointer fields while the serialized film layout stays unchanged. See
+  `source/ui/GI_MessageLoop.pas`, `source/scene/aEFilm.pas` and
+  `source/resources/EC_CacheGAI.pas`. The current player and the galaxy retained
+  during a planetary battle use typed references in `source/game/aPlayer.pas`
+  and `source/game/aSaveLoad.pas`.
 - **Fields instead of Win32 offsets.** Equipment and score access uses named fields;
   storage allocations use actual record sizes. `TGalaxy.XorProtectedState` in
   `source/game/aGalaxy.pas` preserves complete encoded pointers and excludes pointer

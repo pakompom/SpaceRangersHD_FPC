@@ -557,7 +557,7 @@ begin
   if (UserSettingsConfig.CountParams('WeWarnedUserAboutMods') = 0)
       or not ParseEnabledNameGI(TrimWideString(UserSettingsConfig.GetParamByPathOrMarker('WeWarnedUserAboutMods'))) then
   begin
-    ShowMessageBoxGI(Self, LocalizedColorText('FormMods.WarningAchievements'), mbgCancel or mbgUnused04);
+    ShowMessageBoxGI(Self, LocalizedColorText('FormMods.WarningAchievements'), mbgCancel);
     if UserSettingsConfig.CountParams('WeWarnedUserAboutMods') = 0 then
       UserSettingsConfig.AddParam('WeWarnedUserAboutMods', 'True')
     else
@@ -1071,10 +1071,7 @@ var
             if AskBeforeDependency then
             begin
               AskBeforeDependency := False;
-              if ShowMessageBoxGI(
-                      GetInnermostScreenLoop,
-                      LocalizedText('FormMods.QuerySelectDependencyFirst'),
-                      mbgOK or mbgCancel or mbgUnused04)
+              if ShowMessageBoxGI(GetInnermostScreenLoop, LocalizedText('FormMods.QuerySelectDependencyFirst'), mbgOK or mbgCancel)
                   <> mbgResultOK then
                 Exit;
             end;
@@ -1507,7 +1504,7 @@ begin
   Text := LocalizedText('FormMods.InfoPath');
   ReplaceTextToken(Text, '<Path>', TextHighlightColorTag + Info.Folder + EndColorTag, '');
   Body := Body + Text;
-  ShowMessageBoxGI(Self, Body, mbgOK or mbgUnused04 or mbgLeftAlign);
+  ShowMessageBoxGI(Self, Body, mbgOK or mbgLeftAlign);
 end;
 
 procedure TfModsManager.ShowProblemsClick(Sender: TObjectGI);
@@ -1639,7 +1636,7 @@ begin
     Options := $20
   else
     Options := $08;
-  ShowMessageBoxGI(Self, Body, Options or (mbgOK or mbgUnused04));
+  ShowMessageBoxGI(Self, Body, Options or mbgOK);
 end;
 
 procedure TfModsManager.SelectMusic;
@@ -1659,7 +1656,7 @@ begin
   InitializeModInfos;
   if ModInfos.Count <= 0 then
   begin
-    ShowMessageBoxGI(Parent, LocalizedText('FormMods.NoMods'), mbgOK or mbgUnused04);
+    ShowMessageBoxGI(Parent, LocalizedText('FormMods.NoMods'), mbgOK);
     Result := 0;
     Exit;
   end;

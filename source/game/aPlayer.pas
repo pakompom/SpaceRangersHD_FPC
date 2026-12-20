@@ -238,9 +238,6 @@ var
 
   ArcadeKellerReward: TObject;
 
-  // This is an in-memory object address; the XOR key is the original DWORD.
-  EncodedPlayer: PtrUInt = $B1CD15D3;
-
   StorageHeaderColumns: TStorageHeaderColumnTable = ((Size: 300; Cost: 380), (Size: 400; Cost: 490));
 
   StorageDividerLengths: TStorageDividerLengthTable = (76, 98);
@@ -276,6 +273,9 @@ uses
   GlobalsV,
   aTranclucator;
 
+var
+  CurrentPlayer: TPlayer = nil;
+
 constructor TJournalRecord.Create;
 begin
   inherited Create;
@@ -302,14 +302,14 @@ end;
 
 function GetPlayer: TPlayer;
 begin
-  Result := TPlayer(EncodedPlayer xor $B1CD15D3);
+  Result := CurrentPlayer;
 end;
 
 procedure SetPlayer(Player: TPlayer; Galaxy: TGalaxy);
 begin
   if Galaxy <> nil then
   begin
-    EncodedPlayer := PtrUInt(Player) xor $B1CD15D3;
+    CurrentPlayer := Player;
     if Player = nil then
       Galaxy.PlayerRangerIndex := -1
     else if Galaxy.Rangers = nil then
@@ -929,22 +929,22 @@ procedure TPlayer.SaveToBlock(Block: TBlockParEC);
 var
   I: TProgramIndex;
 begin
-  Block.AddParam(DecodeTextW('InChukriSotoanriIndo'), WideString(IntToStr(CurrentStar.Id))); // 'ICurStarId'
+  Block.AddParam('ICurStarId', WideString(IntToStr(CurrentStar.Id)));
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('D5eyb7tn'), WideString(IntToStr(DebtAmount))); // 'Debt'
-  Block.AddParam(DecodeTextW('DDe3bgt5Dha6t7ej'), WideString(IntToStr(DebtDueTurn))); // 'DebtDate'
-  Block.AddParam(DecodeTextW('Dbe5bht6C7njt8'), WideString(IntToStr(DebtDefaultCount))); // 'DebtCnt'
-  Block.AddParam(DecodeTextW('D0ehp7ojsgi4td'), WideString(IntToStr(DepositAmount))); // 'Deposit'
-  Block.AddParam(DecodeTextW('Dbe5p7ojsriet4Dga6t7ek'), WideString(IntToStr(DepositStartTurn))); // 'DepositDate'
-  Block.AddParam(DecodeTextW('D0ebp5o3sfi3t5Dha7y8'), WideString(IntToStr(DepositDayCount))); // 'DepositDay'
-  Block.AddParam(DecodeTextW('Dpeupto5seiwtfPye6rucieon9t'), WideString(FloatToStr(DepositInterestRate))); // 'DepositPercent'
-  Block.AddParam(DecodeTextW('Mmejd6Ptoel4i6c7yi'), WideString(IntToStr(MedicalPolicyTicks))); // 'MedPolicy'
+  Block.AddParam('Debt', WideString(IntToStr(DebtAmount)));
+  Block.AddParam('DebtDate', WideString(IntToStr(DebtDueTurn)));
+  Block.AddParam('DebtCnt', WideString(IntToStr(DebtDefaultCount)));
+  Block.AddParam('Deposit', WideString(IntToStr(DepositAmount)));
+  Block.AddParam('DepositDate', WideString(IntToStr(DepositStartTurn)));
+  Block.AddParam('DepositDay', WideString(IntToStr(DepositDayCount)));
+  Block.AddParam('DepositPercent', WideString(FloatToStr(DepositInterestRate)));
+  Block.AddParam('MedPolicy', WideString(IntToStr(MedicalPolicyTicks)));
   for I := Low(ProgramCounts) to High(ProgramCounts) do
     Block.AddParam(ProgramNames[I], WideString(IntToStr(ProgramCounts[I])));
-  Block.AddParam(DecodeTextW('Emxjp7D8o5m'), WideString(IntToStr(ExperienceByDominators))); // 'ExpDom'
-  Block.AddParam(DecodeTextW('E3xrp5P6i7r'), WideString(IntToStr(ExperienceByPirates))); // 'ExpPir'
-  Block.AddParam(DecodeTextW('Emx8p7C4oga6'), WideString(IntToStr(ExperienceByNormals))); // 'ExpCoa'
-  Block.AddParam(DecodeTextW('Ekx7peTwr3af'), WideString(IntToStr(ExperienceByTraderCareer))); // 'ExpTra'
+  Block.AddParam('ExpDom', WideString(IntToStr(ExperienceByDominators)));
+  Block.AddParam('ExpPir', WideString(IntToStr(ExperienceByPirates)));
+  Block.AddParam('ExpCoa', WideString(IntToStr(ExperienceByNormals)));
+  Block.AddParam('ExpTra', WideString(IntToStr(ExperienceByTraderCareer)));
 end;
 
 procedure TPlayer.LoadFromBlock(Block: TBlockParEC);
@@ -952,20 +952,20 @@ var
   I: TProgramIndex;
 begin
   inherited LoadFromBlock(Block);
-  DebtAmount := StrToInt(AnsiString(Block.GetParam(DecodeTextW('D5eyb7tn')))); // 'Debt'
-  DebtDueTurn := StrToInt(AnsiString(Block.GetParam(DecodeTextW('DDe3bgt5Dha6t7ej')))); // 'DebtDate'
-  DebtDefaultCount := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Dbe5bht6C7njt8')))); // 'DebtCnt'
-  DepositAmount := StrToInt(AnsiString(Block.GetParam(DecodeTextW('D0ehp7ojsgi4td')))); // 'Deposit'
-  DepositStartTurn := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Dbe5p7ojsriet4Dga6t7ek')))); // 'DepositDate'
-  DepositDayCount := StrToInt(AnsiString(Block.GetParam(DecodeTextW('D0ebp5o3sfi3t5Dha7y8')))); // 'DepositDay'
-  DepositInterestRate := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('Dpeupto5seiwtfPye6rucieon9t'))); // 'DepositPercent'
-  MedicalPolicyTicks := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Mmejd6Ptoel4i6c7yi')))); // 'MedPolicy'
+  DebtAmount := StrToInt(AnsiString(Block.GetParam('Debt')));
+  DebtDueTurn := StrToInt(AnsiString(Block.GetParam('DebtDate')));
+  DebtDefaultCount := StrToInt(AnsiString(Block.GetParam('DebtCnt')));
+  DepositAmount := StrToInt(AnsiString(Block.GetParam('Deposit')));
+  DepositStartTurn := StrToInt(AnsiString(Block.GetParam('DepositDate')));
+  DepositDayCount := StrToInt(AnsiString(Block.GetParam('DepositDay')));
+  DepositInterestRate := ExtractDecimalToSingleW(Block.GetParam('DepositPercent'));
+  MedicalPolicyTicks := StrToInt(AnsiString(Block.GetParam('MedPolicy')));
   for I := Low(ProgramCounts) to High(ProgramCounts) do
     ProgramCounts[I] := StrToInt(AnsiString(Block.GetParam(ProgramNames[I])));
-  ExperienceByDominators := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Emxjp7D8o5m')))); // 'ExpDom'
-  ExperienceByPirates := StrToInt(AnsiString(Block.GetParam(DecodeTextW('E3xrp5P6i7r')))); // 'ExpPir'
-  ExperienceByNormals := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Emx8p7C4oga6')))); // 'ExpCoa'
-  ExperienceByTraderCareer := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Ekx7peTwr3af')))); // 'ExpTra'
+  ExperienceByDominators := StrToInt(AnsiString(Block.GetParam('ExpDom')));
+  ExperienceByPirates := StrToInt(AnsiString(Block.GetParam('ExpPir')));
+  ExperienceByNormals := StrToInt(AnsiString(Block.GetParam('ExpCoa')));
+  ExperienceByTraderCareer := StrToInt(AnsiString(Block.GetParam('ExpTra')));
 end;
 
 procedure TPlayer.InitializePlayerAtPlanet(Planet: TPlanet; InitialMoney, CharacterPreset: Integer);

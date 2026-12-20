@@ -44,9 +44,6 @@ var
 
   MemorySnapshotXorSeed: Integer;
 
-  // Private in-memory object token, not a serialized save field.
-  MemorySnapshotGalaxyToken: PtrUInt;
-
 function SaveGameToFile(FileName: WideString; Description: WideString): Boolean;
 
 procedure LoadGameFromSaveBuffer(Buffer: TBufEC);
@@ -114,6 +111,9 @@ uses
   fRuinsTalk,
   fInfo,
   fJump;
+
+var
+  MemorySnapshotGalaxy: TGalaxy = nil;
 
 procedure TSaver.Execute;
 var
@@ -613,7 +613,7 @@ begin
   MemorySnapshotBuffer.ApplyDatXorCipher(MemorySnapshotXorSeed);
   GetPlayer.SetMoney(0);
   Galaxy.ObfuscateProtectedState;
-  MemorySnapshotGalaxyToken := PtrUInt(Galaxy) + $17557455;
+  MemorySnapshotGalaxy := Galaxy;
   Galaxy := nil;
   BlazerShip := nil;
   KellerShip := nil;
@@ -630,7 +630,8 @@ var
   Loop: TMessageLoopGI;
 begin
   ReopenScreen := True;
-  Galaxy := TGalaxy(MemorySnapshotGalaxyToken - $17557455);
+  Galaxy := MemorySnapshotGalaxy;
+  MemorySnapshotGalaxy := nil;
   Galaxy.RestoreProtectedState;
   if DominatorSpawnPlanet <> nil then
   begin

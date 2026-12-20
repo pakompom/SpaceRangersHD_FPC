@@ -1876,7 +1876,7 @@ begin
   Text := ReplaceColoredToken(Text, '<File>', ReplaceAllWideString(FileName, '\', ' \ '), TextHighlightColorTag);
   Text := ReplaceColoredToken(Text, '<WinGameDate>', FormatGameTurnDate(Entry.FinishedTurn), TextHighlightColorTag);
   Entry.Exported := True;
-  ShowMessageBoxGI(Self, Text, mbgOK or mbgUnused04 or mbgLeftAlign);
+  ShowMessageBoxGI(Self, Text, mbgOK or mbgLeftAlign);
   RefreshDetails;
 end;
 

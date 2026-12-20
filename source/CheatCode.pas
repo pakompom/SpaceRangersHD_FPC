@@ -334,7 +334,7 @@ begin
       if (Item.EquippedFlag <> 0) and (Item.ConditionPercent < 90) then
         Item.Repair;
     end;
-    ReportCheat(40, DecodeTextW('ROEMPOAYIURU')); // 'REPAIR'
+    ReportCheat(40, 'REPAIR');
   end;
 end;
 
@@ -366,7 +366,7 @@ begin
         Planet.SpawnWeightedDominatorShip;
       end;
     end;
-    ReportCheat(20, DecodeTextW('KULTIZSOSOASNOMEANXI')); // 'KLISSANMAX'
+    ReportCheat(20, 'KLISSANMAX');
   end;
 end;
 
@@ -406,7 +406,7 @@ begin
         end;
       end;
     end;
-    ReportCheat(20, DecodeTextW('PVISREAXTMETMOARX9')); // 'PIRATEMAX'
+    ReportCheat(20, 'PIRATEMAX');
   end;
 end;
 
@@ -435,7 +435,7 @@ begin
             end;
         end;
     end;
-    ReportCheat(20, DecodeTextW('WIAGRARUILOIRAMOARX9')); // 'WARRIORMAX'
+    ReportCheat(20, 'WARRIORMAX');
   end;
 end;
 
@@ -479,7 +479,7 @@ begin
       if Sent > 20 then
         Break;
     end;
-    ReportCheat(20, DecodeTextW('KOLEINSOSUAINOCRABLELS')); // 'KLISSANCALL'
+    ReportCheat(20, 'KLISSANCALL');
   end;
 end;
 
@@ -520,7 +520,7 @@ begin
       if Sent > 20 then
         Break;
     end;
-    ReportCheat(20, DecodeTextW('PAIORNAMTZEXCOASLOL')); // 'PIRATECALL'
+    ReportCheat(20, 'PIRATECALL');
   end;
 end;
 
@@ -534,13 +534,13 @@ begin
       and (GetPlayer.FreeExperience < 1000) then
   begin
     GetPlayer.GainExperience(1000, esUnscaled);
-    ReportCheat(150, DecodeTextW('RIALNOGDEPROPRONIHNITIS')); // 'RANGERPOINTS'
+    ReportCheat(150, 'RANGERPOINTS');
   end;
 end;
 
 procedure CheatNextrank;
 begin
-  ReportCheat(90, DecodeTextW('NIETXATARNARNAK')); // 'NEXTRANK'
+  ReportCheat(90, 'NEXTRANK');
   if (Galaxy <> nil) and (GetPlayer <> nil) and (CurrentScreenId <> screenShip) then
   begin
     if GetPlayer.Rank <> 7 then
@@ -577,7 +577,7 @@ begin
       EquipmentShopScreen.BuildGoodsControls;
       EquipmentShopScreen.UpdateScrollButtons;
     end;
-    ReportCheat(100, DecodeTextW('CRONOBLAWSENAIPROSN')); // 'COOLWEAPON'
+    ReportCheat(100, 'COOLWEAPON');
   end;
 end;
 
@@ -601,7 +601,7 @@ begin
       EquipmentShopScreen.BuildGoodsControls;
       EquipmentShopScreen.UpdateScrollButtons;
     end;
-    ReportCheat(20, DecodeTextW('LLOYWACSONSETIWIEFAIPROLNO')); // 'LOWCOSTWEAPON'
+    ReportCheat(20, 'LOWCOSTWEAPON');
   end;
 end;
 
@@ -623,7 +623,7 @@ begin
     GetPlayer.Artefacts.Add(Item);
     GetPlayer.RefreshDerivedStats(True);
     StarMapScreen.MainPanel.RefreshMoneyAndCargo;
-    ReportCheat(60, DecodeTextW('BRODMEB')); // 'BOMB'
+    ReportCheat(60, 'BOMB');
   end;
 end;
 
@@ -639,7 +639,7 @@ begin
     GetPlayer.Artefacts.Add(CreateConfiguredArtefactByItemType(t_ArtefactTranclucator, oiUninhabited));
     GetPlayer.Artefacts.Add(CreateConfiguredArtefactByItemType(t_ArtefactTranclucator, oiPirate));
     GetPlayer.RefreshDerivedStats(True);
-    ReportCheat(60, DecodeTextW('RFOCBIOLTQFNOCROCRE')); // 'ROBOTFORCE'
+    ReportCheat(60, 'ROBOTFORCE');
   end;
 end;
 
@@ -655,7 +655,7 @@ begin
     else
       GetPlayer.Inventory.Add(Item);
     GetPlayer.RefreshDerivedStats(True);
-    ReportCheat(40, DecodeTextW('ASRATIENFOARCAT')); // 'ARTEFACT'
+    ReportCheat(40, 'ARTEFACT');
   end;
 end;
 
@@ -682,7 +682,7 @@ begin
       end
       else if CurrentScreenId = screenEquipmentShop then
         EquipmentShopScreen.MainPanel.RefreshMoneyAndCargo;
-      ReportCheat(40, DecodeTextW('MEOLNIERYE')); // 'MONEY'
+      ReportCheat(40, 'MONEY');
     end;
 end;
 
@@ -731,7 +731,7 @@ begin
           Ship.DropCarriedItemAsMovingLoot(Item);
       end;
       Ship.RefreshDerivedStats(True);
-      ReportCheat(60, DecodeTextW('DIRIOSPA')); // 'DROP'
+      ReportCheat(60, 'DROP');
     end;
   end;
 end;
@@ -761,7 +761,7 @@ begin
     end;
     GetPlayer.RefreshDerivedStats(True);
     StarMapScreen.MainPanel.RefreshMoneyAndCargo;
-    ReportCheat(300, DecodeTextW('PRANCIKCIINEG')); // 'PACKING'
+    ReportCheat(300, 'PACKING');
   end;
 end;
 
@@ -796,7 +796,7 @@ begin
       EquipmentShopScreen.MainPanel.RefreshMoneyAndCargo
     else if CurrentScreenId = screenInfo then
       InfoScreen.MainPanel.RefreshMoneyAndCargo;
-    ReportCheat(160, DecodeTextW('KALKINSOSUANNIINTHEMM')); // 'KLISSANITEM'
+    ReportCheat(160, 'KLISSANITEM');
   end;
 end;
 
@@ -851,7 +851,7 @@ begin
       EquipmentShopScreen.MainPanel.RefreshMoneyAndCargo
     else if CurrentScreenId = screenInfo then
       InfoScreen.MainPanel.RefreshMoneyAndCargo;
-    ReportCheat(200, DecodeTextW('WRENARPBOSNASOTERLEINAGATOHE')); // 'WEAPONSTRENGTH'
+    ReportCheat(200, 'WEAPONSTRENGTH');
   end;
 end;
 
@@ -879,7 +879,7 @@ begin
       Item.GetGraphObject.AttachToSpace(SpaceProcess.Space);
       Item.DestroyFlag := 2;
     end;
-    ReportCheat(140, DecodeTextW('TIECN0BEOAMOB')); // 'TENBOMB'
+    ReportCheat(140, 'TENBOMB');
   end;
 end;
 
@@ -915,7 +915,7 @@ begin
       GetPlayer.CurrentStar.Items.Add(Item);
       Item.GetGraphObject.AttachToSpace(SpaceProcess.Space);
     end;
-    ReportCheat(140, DecodeTextW('RIALNEGREFRESIDUREEKALMA')); // 'RANGERSDREAM'
+    ReportCheat(140, 'RANGERSDREAM');
   end;
 end;
 
@@ -956,7 +956,7 @@ begin
             Break;
           end;
         end;
-      ReportCheat(30, DecodeTextW('RONNDOBNASSAEY')); // 'RNDBASE'
+      ReportCheat(30, 'RNDBASE');
     end;
   end;
 end;
@@ -986,7 +986,7 @@ begin
         Constellation := Galaxy.Constellations[RandomIntRange(0, Galaxy.Constellations.Count - 1)];
       until not Constellation.Visible;
       Constellation.Visible := True;
-      ReportCheat(20, DecodeTextW('MOARPESHESCOTROLR2')); // 'MAPSECTOR'
+      ReportCheat(20, 'MAPSECTOR');
     end;
   end;
 end;
@@ -1014,7 +1014,7 @@ begin
       end
       else if CurrentScreenId = screenEquipmentShop then
         EquipmentShopScreen.MainPanel.RefreshMoneyAndCargo;
-      ReportCheat(300, DecodeTextW('HAUNGLESMIOMNEELYS')); // 'HUGEMONEY'
+      ReportCheat(300, 'HUGEMONEY');
     end;
 end;
 
@@ -1036,7 +1036,7 @@ begin
         (Item as TWeapon).Range := (Item as TWeapon).Range * 2;
     end;
     GetPlayer.ChangePlanetRelations(nil, rcmDecrease, 50, [oiMaloc, oiHuman, oiFeyan, oiGaal]);
-    ReportCheat(100, DecodeTextW('PLEVLIESNOGASRUEROPTROINSAEN')); // 'PELENGSURPRISE'
+    ReportCheat(100, 'PELENGSURPRISE');
   end;
 end;
 
@@ -1052,7 +1052,7 @@ begin
     GetPlayer.RefreshDerivedStats(True);
     GetPlayer.RefreshGraphicSize;
     StarMapScreen.MainPanel.RefreshMoneyAndCargo;
-    ReportCheat(250, DecodeTextW('SRUNPRESROHLUALELS')); // 'SUPERHULL'
+    ReportCheat(250, 'SUPERHULL');
   end;
 end;
 
@@ -1076,7 +1076,7 @@ begin
             and ((Ship.CurrentPlanet = nil) or (Ship.CurrentPlanet.OwnerId <> oiUninhabited)) then
           Ship.DestroyQueued := True;
       end;
-    ReportCheat(30, DecodeTextW('BLOSOMM')); // 'BOOM'
+    ReportCheat(30, 'BOOM');
   end;
 end;
 
@@ -1094,7 +1094,7 @@ begin
       and (CurrentScreenId = screenStarMap)
       and (StarMapScreen.Mode = smmOrders) then
   begin
-    ReportCheat(10, DecodeTextW('HEAVTIERROASNAGZEOROST')); // 'HATERANGERS'
+    ReportCheat(10, 'HATERANGERS');
     for I := 0 to Galaxy.Rangers.Count - 1 do
     begin
       Ship := Galaxy.Rangers[I];
@@ -1132,7 +1132,7 @@ begin
         until Attempts = 6;
       end;
     end;
-    ReportCheat(100, DecodeTextW('PRIVRVATTIERS')); // 'PIRATES'
+    ReportCheat(100, 'PIRATES');
   end;
 end;
 
@@ -1164,7 +1164,7 @@ begin
             CreateGeneratedWeapon(Info, Round(Info.AverageSize * EquipmentSizeFactors[5]), Galaxy.TechLevel, GetPlayer.OwnerId)
         );
     end;
-    ReportCheat(10, DecodeTextW('GOUMNO')); // 'GUN'
+    ReportCheat(10, 'GUN');
   end;
 end;
 
@@ -1180,7 +1180,7 @@ begin
       Item := CreateGeneratedEquipment(t_Vertix, 20, Galaxy.TechLevel, Owner);
       GetPlayer.Inventory.Add(Item);
     end;
-    ReportCheat(10, DecodeTextW('VREVRETOIYX')); // 'VERTIX'
+    ReportCheat(10, 'VERTIX');
   end;
 end;
 
@@ -1194,7 +1194,7 @@ begin
       GetPlayer.Inventory.Add(
           CreateGeneratedEquipment(Kind, Round(GetAverageItemSize(Kind) * EquipmentSizeFactors[5]), 8, GetPlayer.OwnerId)
       );
-    ReportCheat(10, DecodeTextW('DREAVNIYCHER')); // 'DEVICE'
+    ReportCheat(10, 'DEVICE');
   end;
 end;
 
@@ -1226,7 +1226,7 @@ begin
       Item.OwnerId := GetPlayer.OwnerId;
       GetPlayer.Inventory.Add(Item);
     end;
-    ReportCheat(10, DecodeTextW('ANROTOS')); // 'ARTS'
+    ReportCheat(10, 'ARTS');
   end;
 end;
 
@@ -1244,7 +1244,7 @@ begin
         Item.Init(I);
         GetPlayer.Inventory.Add(Item);
       end;
-    ReportCheat(10, DecodeTextW('MAOZDEUNLHE')); // 'MODULE'
+    ReportCheat(10, 'MODULE');
   end;
 end;
 
@@ -1264,7 +1264,7 @@ begin
       Ship := PlayerHoldShip;
     if Ship = nil then
       Ship := GetPlayer;
-    ReportCheat(10, DecodeTextW('SXKOINLAL0')); // 'SKILL'
+    ReportCheat(10, 'SKILL');
     for Skill := Low(TPilotSkill) to High(TPilotSkill) do
       Ship.BaseSkills[Skill] := High(TPilotSkillLevel);
     if GetInnermostScreenLoop = ScannerScreen then
@@ -1282,7 +1282,7 @@ begin
   begin
     for I := Low(ProgramNames) to High(ProgramNames) do
       GetPlayer.ProgramCounts[I] := 100;
-    ReportCheat(10, DecodeTextW('PARZONG3ROALMS')); // 'PROGRAM'
+    ReportCheat(10, 'PROGRAM');
   end;
 end;
 
@@ -1300,7 +1300,7 @@ begin
       Player.CaptainHealth[I].AppliedTurn := Galaxy.CurrentTurn;
       Player.CaptainHealth[I].ExpireTurn := Galaxy.CurrentTurn + TurnsPerYear;
     end;
-    ReportCheat(10, DecodeTextW('IALALENOERSASH')); // 'ILLNESS'
+    ReportCheat(10, 'ILLNESS');
   end;
 end;
 
@@ -1318,7 +1318,7 @@ begin
       Player.CaptainHealth[I].AppliedTurn := Galaxy.CurrentTurn;
       Player.CaptainHealth[I].ExpireTurn := Galaxy.CurrentTurn + TurnsPerYear;
     end;
-    ReportCheat(10, DecodeTextW('SATAISMAUILOAONOTS')); // 'STIMULANT'
+    ReportCheat(10, 'STIMULANT');
   end;
 end;
 
@@ -1331,7 +1331,7 @@ begin
       if HullSeriesDefinitions[I].SystemName = '99' then
       begin
         GetPlayer.GetHull.HullSeries := I;
-        ReportCheat(10, DecodeTextW('INDFENAELE')); // 'IDEAL'
+        ReportCheat(10, 'IDEAL');
         Break;
       end;
 end;
@@ -1349,7 +1349,7 @@ begin
       if (MainPiratePlanet = nil) or (MainPiratePlanet.CurrentStar.Constellation <> Constellation) then
         Constellation.Visible := True;
     end;
-    ReportCheat(10, DecodeTextW('SIHSONWEMEANPA')); // 'SHOWMAP'
+    ReportCheat(10, 'SHOWMAP');
   end;
 end;
 
@@ -1361,7 +1361,7 @@ var
 begin
   if (Galaxy <> nil) and (GetPlayer <> nil) then
   begin
-    ReportCheat(10, DecodeTextW('MIELDOAELI')); // 'MEDAL'
+    ReportCheat(10, 'MEDAL');
     LastAward := StrToInt(AnsiString(LookupLocalizedTextByKey('Reward.Count'))) - 1;
     if GetPlayer.AwardIds = nil then
       GetPlayer.AwardIds := TList.Create;
@@ -1390,9 +1390,9 @@ begin
   if (Galaxy <> nil) and (GetPlayer <> nil) then
   begin
     case Level of
-      1: Name := DecodeTextW('HRONRERGOLR'); // 'HORROR'
-      2: Name := DecodeTextW('NGISGIHATRMOAERE'); // 'NIGHTMAR'
-      3: Name := DecodeTextW('HAESLOL'); // 'HELL'
+      1: Name := 'HORROR';
+      2: Name := 'NIGHTMAR';
+      3: Name := 'HELL';
     end;
     if Galaxy.DominatorModLevel <> Level then
       Galaxy.DominatorModLevel := Level
@@ -1426,7 +1426,7 @@ begin
       Galaxy.TechnicModEnabled := 1
     else
       Galaxy.TechnicModEnabled := 0;
-    ReportCheat(10, DecodeTextW('TOESCAHENOINC')); // 'TECHNIC'
+    ReportCheat(10, 'TECHNIC');
     StarMapScreen.RefreshScoreModsLabel;
   end;
 end;
@@ -1439,7 +1439,7 @@ begin
       Galaxy.AmmoModEnabled := 1
     else
       Galaxy.AmmoModEnabled := 0;
-    ReportCheat(10, DecodeTextW('ACMEMEO')); // 'AMMO'
+    ReportCheat(10, 'AMMO');
     StarMapScreen.RefreshScoreModsLabel;
   end;
 end;
@@ -1449,7 +1449,7 @@ begin
   if (Galaxy <> nil) and (GetPlayer <> nil) and (Galaxy.GodModEnabled in [0, 1]) then
   begin
     Galaxy.GodModEnabled := 1 - Galaxy.GodModEnabled;
-    ReportCheat(10, DecodeTextW('GHOID')); // 'GOD'
+    ReportCheat(10, 'GOD');
     StarMapScreen.RefreshScoreModsLabel;
   end;
 end;
@@ -1570,7 +1570,7 @@ begin
           end;
         end;
     end;
-    ReportCheat(10, DecodeTextW('HOWIETANPEOLN')); // 'HWEAPON'
+    ReportCheat(10, 'HWEAPON');
   end;
 end;
 
@@ -1582,7 +1582,7 @@ begin
       Galaxy.UltraScanModEnabled := 1
     else
       Galaxy.UltraScanModEnabled := 0;
-    ReportCheat(10, DecodeTextW('USLATOREAMSACRAWN')); // 'ULTRASCAN'
+    ReportCheat(10, 'ULTRASCAN');
     StarMapScreen.RefreshScoreModsLabel;
   end;
 end;
@@ -1600,7 +1600,7 @@ begin
       Item.Power := 100;
       GetPlayer.Artefacts.Add(Item);
     end;
-    ReportCheat(10, DecodeTextW('TREANTTIME')); // 'TENTM'
+    ReportCheat(10, 'TENTM');
   end;
 end;
 
@@ -1617,7 +1617,7 @@ begin
       if (Item is TArtefactTransmitter) and (TArtefactTransmitter(Item).Power <= 1000) then
         Inc(TArtefactTransmitter(Item).Power, 100);
     end;
-    ReportCheat(10, DecodeTextW('ECNDCAHAALRIGEE')); // 'ENCHARGE'
+    ReportCheat(10, 'ENCHARGE');
   end;
 end;
 
@@ -1626,7 +1626,7 @@ begin
   if GetPlayer <> nil then
   begin
     Inc(GetPlayer.FreeExperience, 1000000);
-    ReportCheat(10, DecodeTextW('ELXIPOAN')); // 'EXPA'
+    ReportCheat(10, 'EXPA');
   end;
 end;
 
@@ -1644,7 +1644,7 @@ begin
       if Item.EquippedFlag <> 0 then
         Item.OwnerId := oiUninhabited;
     end;
-    ReportCheat(10, DecodeTextW('MRALDIETISNOCIHSIMNIA')); // 'MADEINCHINA'
+    ReportCheat(10, 'MADEINCHINA');
   end;
 end;
 
@@ -1656,7 +1656,7 @@ begin
       Galaxy.StasisModEnabled := 1
     else
       Galaxy.StasisModEnabled := 0;
-    ReportCheat(10, DecodeTextW('ZIANWRASRIUNDAOL')); // 'ZAWARUDO'
+    ReportCheat(10, 'ZAWARUDO');
     StarMapScreen.RefreshScoreModsLabel;
   end;
 end;
@@ -1773,10 +1773,10 @@ var
 begin
   if (Galaxy <> nil) and (GetPlayer <> nil) then
   begin
-    FileName := GetGameUserDirectory + DecodeTextW('PaliatyseoraFainta.Atoxita'); // 'PlayerFit.txt'
+    FileName := GetGameUserDirectory + 'PlayerFit.txt';
     Block := TBlockParEC.Create;
     Number := 1;
-    Block.AddParam(DecodeTextW('GraemlenVoenrusSimoun'), GameVersionText); // 'GameVersion'
+    Block.AddParam('GameVersion', GameVersionText);
     Block.AddParam(GetPlayer.GetLocalizedTypeName, GetPlayer.GetName);
     for Index := 0 to GetPlayer.Inventory.Count - 1 do
     begin
@@ -1806,7 +1806,7 @@ begin
     end;
     Block.SaveTextFile(PWideChar(FileName), True, False);
     Block.Free;
-    ReportCheat(0, DecodeTextW('FLITTONLEISES')); // 'FITNESS'
+    ReportCheat(0, 'FITNESS');
   end;
 end;
 
@@ -1851,7 +1851,7 @@ begin
     for Good := Low(TGoodsIndex) to High(TGoodsIndex) do
       GetPlayer.CargoGoods[Good].Count := GetPlayer.CargoGoods[Good].Count * 2;
     GetPlayer.RefreshDerivedStats(True);
-    ReportCheat(10, DecodeTextW('EIXATIRIANORNAEL')); // 'EXTRAONE'
+    ReportCheat(10, 'EXTRAONE');
   end;
 end;
 
@@ -2015,74 +2015,73 @@ begin
 end;
 
 // Compiler unit entry $876748 registers the native command order.
-// 'INFOS'
 // Compiler unit entry $50CAC8 calls the virtual destructor directly.
 
 initialization
 
   CheatEntries := TCheatList.Create;
-  CheatEntries.AddCheat(DecodeTextW('ROEMPOAYIURU'), CheatRepair); // 'REPAIR'
-  CheatEntries.AddCheat(DecodeTextW('KULTIZSOSOASNOMEANXI'), CheatKlissanmax); // 'KLISSANMAX'
-  CheatEntries.AddCheat(DecodeTextW('PVISREAXTMETMOARX9'), CheatPiratemax); // 'PIRATEMAX'
-  CheatEntries.AddCheat(DecodeTextW('WIAGRARUILOIRAMOARX9'), CheatWarriormax); // 'WARRIORMAX'
-  CheatEntries.AddCheat(DecodeTextW('KOLEINSOSUAINOCRABLELS'), CheatKlissancall); // 'KLISSANCALL'
-  CheatEntries.AddCheat(DecodeTextW('PAIORNAMTZEXCOASLOL'), CheatPiratecall); // 'PIRATECALL'
-  CheatEntries.AddCheat(DecodeTextW('RIALNOGDEPROPRONIHNITIS'), CheatRangerpoints); // 'RANGERPOINTS'
-  CheatEntries.AddCheat(DecodeTextW('NIETXATARNARNAK'), CheatNextrank); // 'NEXTRANK'
-  CheatEntries.AddCheat(DecodeTextW('CRONOBLAWSENAIPROSN'), CheatCoolweapon); // 'COOLWEAPON'
-  CheatEntries.AddCheat(DecodeTextW('LLOYWACSONSETIWIEFAIPROLNO'), CheatLowcostweapon); // 'LOWCOSTWEAPON'
-  CheatEntries.AddCheat(DecodeTextW('BRODMEB'), CheatBomb); // 'BOMB'
-  CheatEntries.AddCheat(DecodeTextW('ASRATIENFOARCAT'), CheatArtefact); // 'ARTEFACT'
-  CheatEntries.AddCheat(DecodeTextW('MEOLNIERYE'), CheatMoney); // 'MONEY'
-  CheatEntries.AddCheat(DecodeTextW('DIRIOSPA'), CheatDrop); // 'DROP'
-  CheatEntries.AddCheat(DecodeTextW('PRANCIKCIINEG'), CheatPacking); // 'PACKING'
-  CheatEntries.AddCheat(DecodeTextW('KALKINSOSUANNIINTHEMM'), CheatKlissanitem); // 'KLISSANITEM'
-  CheatEntries.AddCheat(DecodeTextW('WRENARPBOSNASOTERLEINAGATOHE'), CheatWeaponstrength); // 'WEAPONSTRENGTH'
-  CheatEntries.AddCheat(DecodeTextW('TIECN0BEOAMOB'), CheatTenbomb); // 'TENBOMB'
-  CheatEntries.AddCheat(DecodeTextW('RONNDOBNASSAEY'), CheatRndbase); // 'RNDBASE'
-  CheatEntries.AddCheat(DecodeTextW('MOARPESHESCOTROLR2'), CheatMapsector); // 'MAPSECTOR'
-  CheatEntries.AddCheat(DecodeTextW('HAUNGLESMIOMNEELYS'), CheatHugemoney); // 'HUGEMONEY'
-  CheatEntries.AddCheat(DecodeTextW('PLEVLIESNOGASRUEROPTROINSAEN'), CheatPelengsurprise); // 'PELENGSURPRISE'
-  CheatEntries.AddCheat(DecodeTextW('SRUNPRESROHLUALELS'), CheatSuperhull); // 'SUPERHULL'
-  CheatEntries.AddCheat(DecodeTextW('BLOSOMM'), CheatBoom); // 'BOOM'
-  CheatEntries.AddCheat(DecodeTextW('HEAVTIERROASNAGZEOROST'), CheatHaterangers); // 'HATERANGERS'
-  CheatEntries.AddCheat(DecodeTextW('PRIVRVATTIERS'), CheatPirates); // 'PIRATES'
-  CheatEntries.AddCheat(DecodeTextW('GOUMNO'), CheatGun); // 'GUN'
-  CheatEntries.AddCheat(DecodeTextW('VREVRETOIYX'), CheatVertix); // 'VERTIX'
-  CheatEntries.AddCheat(DecodeTextW('DREAVNIYCHER'), CheatDevice); // 'DEVICE'
-  CheatEntries.AddCheat(DecodeTextW('ANROTOS'), CheatArts); // 'ARTS'
-  CheatEntries.AddCheat(DecodeTextW('MAOZDEUNLHE'), CheatModule); // 'MODULE'
-  CheatEntries.AddCheat(DecodeTextW('SXKOINLAL0'), CheatSkill); // 'SKILL'
-  CheatEntries.AddCheat(DecodeTextW('PARZONG3ROALMS'), CheatProgram); // 'PROGRAM'
-  CheatEntries.AddCheat(DecodeTextW('IALALENOERSASH'), CheatIllness); // 'ILLNESS'
-  CheatEntries.AddCheat(DecodeTextW('SATAISMAUILOAONOTS'), CheatStimulant); // 'STIMULANT'
-  CheatEntries.AddCheat(DecodeTextW('INDFENAELE'), CheatIdeal); // 'IDEAL'
-  CheatEntries.AddCheat(DecodeTextW('SIHSONWEMEANPA'), CheatShowmap); // 'SHOWMAP'
-  CheatEntries.AddCheat(DecodeTextW('MIELDOAELI'), CheatMedal); // 'MEDAL'
-  CheatEntries.AddCheat(DecodeTextW('HRONRERGOLR'), CheatHorror); // 'HORROR'
-  CheatEntries.AddCheat(DecodeTextW('NGISGIHATRMOAEREE'), CheatNightmare); // 'NIGHTMARE'
-  CheatEntries.AddCheat(DecodeTextW('HAESLOL'), CheatHell); // 'HELL'
-  CheatEntries.AddCheat(DecodeTextW('TOESCAHENOINC'), CheatTechnic); // 'TECHNIC'
-  CheatEntries.AddCheat(DecodeTextW('ACMEMEO'), CheatAmmo); // 'AMMO'
-  CheatEntries.AddCheat(DecodeTextW('GHOID'), CheatGod); // 'GOD'
-  CheatEntries.AddCheat(DecodeTextW('HLOILAEN'), CheatHole); // 'HOLE'
-  CheatEntries.AddCheat(DecodeTextW('WHINNE'), CheatWin); // 'WIN'
-  CheatEntries.AddCheat(DecodeTextW('HOWIETANPEOLN'), CheatHweapon); // 'HWEAPON'
-  CheatEntries.AddCheat(DecodeTextW('USLATOREAMSACRAWN'), CheatUltrascan); // 'ULTRASCAN'
-  CheatEntries.AddCheat(DecodeTextW('TREANTTIME'), CheatTentm); // 'TENTM'
-  CheatEntries.AddCheat(DecodeTextW('ECNDCAHAALRIGEE'), CheatEncharge); // 'ENCHARGE'
-  CheatEntries.AddCheat(DecodeTextW('ELXIPOAN'), CheatExpa); // 'EXPA'
-  CheatEntries.AddCheat(DecodeTextW('MRALDIETISNOCIHSIMNIA'), CheatMadeinchina); // 'MADEINCHINA'
-  CheatEntries.AddCheat(DecodeTextW('ZIANWRASRIUNDAOL'), CheatZawarudo); // 'ZAWARUDO'
-  CheatEntries.AddCheat(DecodeTextW('FLITTONLEISES'), CheatFitness); // 'FITNESS'
-  CheatEntries.AddCheat(DecodeTextW('EIXATIRIANORNAEL'), CheatExtraone); // 'EXTRAONE'
-  CheatEntries.AddCheat(DecodeTextW('RFOCBIOLTQFNOCROCRE'), CheatRobotforce); // 'ROBOTFORCE'
-  CheatEntries.AddCheat(DecodeTextW('RIALNEGREFRESIDUREEKALMA'), CheatRangersdream); // 'RANGERSDREAM'
-  CheatEntries.AddCheat(DecodeTextW('MOABKREIDLUCMEPT'), CheatMakedump); // 'MAKEDUMP'
-  CheatEntries.AddCheat(DecodeTextW('SAENEEDO'), CheatSeed); // 'SEED'
+  CheatEntries.AddCheat('REPAIR', CheatRepair);
+  CheatEntries.AddCheat('KLISSANMAX', CheatKlissanmax);
+  CheatEntries.AddCheat('PIRATEMAX', CheatPiratemax);
+  CheatEntries.AddCheat('WARRIORMAX', CheatWarriormax);
+  CheatEntries.AddCheat('KLISSANCALL', CheatKlissancall);
+  CheatEntries.AddCheat('PIRATECALL', CheatPiratecall);
+  CheatEntries.AddCheat('RANGERPOINTS', CheatRangerpoints);
+  CheatEntries.AddCheat('NEXTRANK', CheatNextrank);
+  CheatEntries.AddCheat('COOLWEAPON', CheatCoolweapon);
+  CheatEntries.AddCheat('LOWCOSTWEAPON', CheatLowcostweapon);
+  CheatEntries.AddCheat('BOMB', CheatBomb);
+  CheatEntries.AddCheat('ARTEFACT', CheatArtefact);
+  CheatEntries.AddCheat('MONEY', CheatMoney);
+  CheatEntries.AddCheat('DROP', CheatDrop);
+  CheatEntries.AddCheat('PACKING', CheatPacking);
+  CheatEntries.AddCheat('KLISSANITEM', CheatKlissanitem);
+  CheatEntries.AddCheat('WEAPONSTRENGTH', CheatWeaponstrength);
+  CheatEntries.AddCheat('TENBOMB', CheatTenbomb);
+  CheatEntries.AddCheat('RNDBASE', CheatRndbase);
+  CheatEntries.AddCheat('MAPSECTOR', CheatMapsector);
+  CheatEntries.AddCheat('HUGEMONEY', CheatHugemoney);
+  CheatEntries.AddCheat('PELENGSURPRISE', CheatPelengsurprise);
+  CheatEntries.AddCheat('SUPERHULL', CheatSuperhull);
+  CheatEntries.AddCheat('BOOM', CheatBoom);
+  CheatEntries.AddCheat('HATERANGERS', CheatHaterangers);
+  CheatEntries.AddCheat('PIRATES', CheatPirates);
+  CheatEntries.AddCheat('GUN', CheatGun);
+  CheatEntries.AddCheat('VERTIX', CheatVertix);
+  CheatEntries.AddCheat('DEVICE', CheatDevice);
+  CheatEntries.AddCheat('ARTS', CheatArts);
+  CheatEntries.AddCheat('MODULE', CheatModule);
+  CheatEntries.AddCheat('SKILL', CheatSkill);
+  CheatEntries.AddCheat('PROGRAM', CheatProgram);
+  CheatEntries.AddCheat('ILLNESS', CheatIllness);
+  CheatEntries.AddCheat('STIMULANT', CheatStimulant);
+  CheatEntries.AddCheat('IDEAL', CheatIdeal);
+  CheatEntries.AddCheat('SHOWMAP', CheatShowmap);
+  CheatEntries.AddCheat('MEDAL', CheatMedal);
+  CheatEntries.AddCheat('HORROR', CheatHorror);
+  CheatEntries.AddCheat('NIGHTMARE', CheatNightmare);
+  CheatEntries.AddCheat('HELL', CheatHell);
+  CheatEntries.AddCheat('TECHNIC', CheatTechnic);
+  CheatEntries.AddCheat('AMMO', CheatAmmo);
+  CheatEntries.AddCheat('GOD', CheatGod);
+  CheatEntries.AddCheat('HOLE', CheatHole);
+  CheatEntries.AddCheat('WIN', CheatWin);
+  CheatEntries.AddCheat('HWEAPON', CheatHweapon);
+  CheatEntries.AddCheat('ULTRASCAN', CheatUltrascan);
+  CheatEntries.AddCheat('TENTM', CheatTentm);
+  CheatEntries.AddCheat('ENCHARGE', CheatEncharge);
+  CheatEntries.AddCheat('EXPA', CheatExpa);
+  CheatEntries.AddCheat('MADEINCHINA', CheatMadeinchina);
+  CheatEntries.AddCheat('ZAWARUDO', CheatZawarudo);
+  CheatEntries.AddCheat('FITNESS', CheatFitness);
+  CheatEntries.AddCheat('EXTRAONE', CheatExtraone);
+  CheatEntries.AddCheat('ROBOTFORCE', CheatRobotforce);
+  CheatEntries.AddCheat('RANGERSDREAM', CheatRangersdream);
+  CheatEntries.AddCheat('MAKEDUMP', CheatMakedump);
+  CheatEntries.AddCheat('SEED', CheatSeed);
   CheatEntries.AddCheat('SUDO', CheatSudo);
   CheatEntries.AddCheat('EVENTS', CheatEvents);
-  CheatEntries.AddCheat(DecodeTextW('IONOFROSS'), CheatInfos);
+  CheatEntries.AddCheat('INFOS', CheatInfos);
 
 finalization
 

@@ -1632,33 +1632,30 @@ var
   Item: TItem;
   Slot: TShopSlot;
 begin
-  Block.AddParam(DecodeTextW('Pul4awnre2taNgarmEes'), Name); // 'PlanetName'
-  Block.AddParam(DecodeTextW('OpwRn3ewr'), aConst.OwnerInfo[OwnerId].InternalName); // 'Owner'
-  Block.AddParam(DecodeTextW('Rja6cEe'), aConst.OwnerInfo[RaceToOwner(RaceId)].InternalName); // 'Race'
-  Block.AddParam(DecodeTextW('Elc0o5neowmWyq'), aConst.PlanetEconomyInfo[Economy].InternalName); // 'Economy'
-  Block.AddParam(DecodeTextW('GLotvUecrBmnemn7t'), aConst.PlanetGovernmentMarket[Government].InternalName); // 'Goverment'
-  Block.AddParam(DecodeTextW('ItSaiNzze'), SysUtils.IntToStr(Radius)); // 'ISize'
-  Block.AddParam(DecodeTextW('OcrublietyRnakdlipuns'), SysUtils.FloatToStr(Orbit.Radius)); // 'OrbitRadius'
-  Block.AddParam(DecodeTextW('OsrabniktuAinegilne'), SysUtils.FloatToStr(Orbit.AngleDegrees)); // 'OrbitAngle'
-  Block.AddParam(DecodeTextW('Rpe7lyamtgi4oendThokP4lWasyfeKry'), SysUtils.IntToStr(Byte(RangerRelations[0]))); // 'RelationToPlayer'
-  Block.AddParam(DecodeTextW('IsMraliunaTrepcohaLienvuelle'), SysUtils.IntToStr(InventionLevels[piMainTech])); // 'IMainTechLevel'
+  Block.AddParam('PlanetName', Name);
+  Block.AddParam('Owner', aConst.OwnerInfo[OwnerId].InternalName);
+  Block.AddParam('Race', aConst.OwnerInfo[RaceToOwner(RaceId)].InternalName);
+  Block.AddParam('Economy', aConst.PlanetEconomyInfo[Economy].InternalName);
+  Block.AddParam('Goverment', aConst.PlanetGovernmentMarket[Government].InternalName);
+  Block.AddParam('ISize', SysUtils.IntToStr(Radius));
+  Block.AddParam('OrbitRadius', SysUtils.FloatToStr(Orbit.Radius));
+  Block.AddParam('OrbitAngle', SysUtils.FloatToStr(Orbit.AngleDegrees));
+  Block.AddParam('RelationToPlayer', SysUtils.IntToStr(Byte(RangerRelations[0])));
+  Block.AddParam('IMainTechLevel', SysUtils.IntToStr(InventionLevels[piMainTech]));
   Text := SysUtils.IntToStr(InventionLevels[piHull]);
   for i := Ord(piFuelTanks) to Ord(High(TPlanetInvention)) do
     Text := Text + ',' + SysUtils.IntToStr(InventionLevels[TPlanetInvention(i)]);
-  Block.AddParam(DecodeTextW('Toe5cfh2LSexvNejlusw'), Text); // 'TechLevels'
-  Block.AddParam(DecodeTextW('C2u4rrrTeengtyIwnsvgeEn6tjieodn'), SysUtils.IntToStr(Ord(CurrentInvention))); // 'CurrentInvention'
-  Block.AddParam(
-      DecodeTextW('CluurtreewnstQIvnhv6eenwtfijo6ntPwoSirn5tts7'),
-      SysUtils.FloatToStr(CurrentInventionPoints)
-  ); // 'CurrentInventionPoints'
-  with Block.AddBlockByPath(DecodeTextW('EdqeSahloEp')) do // 'EqShop'
+  Block.AddParam('TechLevels', Text);
+  Block.AddParam('CurrentInvention', SysUtils.IntToStr(Ord(CurrentInvention)));
+  Block.AddParam('CurrentInventionPoints', SysUtils.FloatToStr(CurrentInventionPoints));
+  with Block.AddBlockByPath('EqShop') do
   begin
     if (EquipmentShop <> nil) and (EquipmentShop.Count > 0) then
     begin
       for i := 0 to EquipmentShop.Count - 1 do
       begin
         Item := EquipmentShop[i];
-        Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
         Item.SaveToBlock(AddBlockByPath(Text));
       end;
     end
@@ -1670,71 +1667,71 @@ begin
           Item := Slot.Item;
           if Item <> nil then
           begin
-            Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+            Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
             Item.SaveToBlock(AddBlockByPath(Text));
           end;
         end;
-    AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
+    AddParam('AddItem', '');
   end;
   Text := SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[0]].Count);
   for i := 1 to 7 do
     Text := Text + ',' + SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[i]].Count);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesa'), Text); // 'ShopGoods'
+  Block.AddParam('ShopGoods', Text);
   Text := SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[0]].PurchasePrice);
   for i := 1 to 7 do
     Text := Text + ',' + SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[i]].PurchasePrice);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesaSrakloe'), Text); // 'ShopGoodsSale'
+  Block.AddParam('ShopGoodsSale', Text);
   Text := SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[0]].BaseSalePrice);
   for i := 1 to 7 do
     Text := Text + ',' + SysUtils.IntToStr(Goods[aConst.GoodsTextOrder[i]].BaseSalePrice);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesaBruhy'), Text); // 'ShopGoodsBuy'
-  with Block.AddBlockByPath(DecodeTextW('GlamrirLihsaoln')) do // 'Garrison'
+  Block.AddParam('ShopGoodsBuy', Text);
+  with Block.AddBlockByPath('Garrison') do
   begin
     for i := 0 to Warriors.Count - 1 do
     begin
       Ship := Warriors[i];
       if Ship.CurrentStar.Ships.IndexOf(Ship) < 0 then
       begin
-        Text := DecodeTextW('WfajrRrkiSo4rgImd5') + SysUtils.IntToStr(Int64(Ship.Id)); // 'WarriorId'
+        Text := 'WarriorId' + SysUtils.IntToStr(Int64(Ship.Id));
         Ship.SaveToBlock(AddBlockByPath(Text));
       end;
     end;
   end;
-  Block.AddParam(DecodeTextW('WuartTewrfSgpwaQcde'), SysUtils.IntToStr(WaterTiles)); // 'WaterSpace'
-  Block.AddParam(DecodeTextW('WbantderrwCSofmgpUlkaltwef'), SysUtils.IntToStr(WaterExplored)); // 'WaterComplate'
-  Block.AddParam(DecodeTextW('LLagnsd3SwpFascge4'), SysUtils.IntToStr(LandTiles)); // 'LandSpace'
-  Block.AddParam(DecodeTextW('LgaEnwdsCfogmHpjlya5tre'), SysUtils.IntToStr(LandExplored)); // 'LandComplate'
-  Block.AddParam(DecodeTextW('HbiFldleSrptaycue'), SysUtils.IntToStr(HillTiles)); // 'HillSpace'
-  Block.AddParam(DecodeTextW('HninlglnCfodmFpflFastee'), SysUtils.IntToStr(HillExplored)); // 'HillComplate'
-  Block.AddParam(DecodeTextW('OyrebwiftlCknstx'), SysUtils.IntToStr(ProbeOrbitCount)); // 'OrbitCnt'
-  with Block.AddBlockByPath(DecodeTextW('Sataokrgalgae')) do // 'Storage'
+  Block.AddParam('WaterSpace', SysUtils.IntToStr(WaterTiles));
+  Block.AddParam('WaterComplate', SysUtils.IntToStr(WaterExplored));
+  Block.AddParam('LandSpace', SysUtils.IntToStr(LandTiles));
+  Block.AddParam('LandComplate', SysUtils.IntToStr(LandExplored));
+  Block.AddParam('HillSpace', SysUtils.IntToStr(HillTiles));
+  Block.AddParam('HillComplate', SysUtils.IntToStr(HillExplored));
+  Block.AddParam('OrbitCnt', SysUtils.IntToStr(ProbeOrbitCount));
+  with Block.AddBlockByPath('Storage') do
   begin
     for i := 0 to GetPlayer.StorageEntries.Count - 1 do
       if PStorageEntry(GetPlayer.StorageEntries[i]).LocationOwner = Self then
       begin
         Item := PStorageEntry(GetPlayer.StorageEntries[i]).Item;
-        Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
         Item.SaveToBlock(AddBlockByPath(Text));
       end;
-    AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
+    AddParam('AddItem', '');
   end;
-  with Block.AddBlockByPath(DecodeTextW('TurieKalsauOrden')) do // 'Treasure'
+  with Block.AddBlockByPath('Treasure') do
   begin
     if SurfaceLootEntries <> nil then
       for i := 0 to SurfaceLootEntries.Count - 1 do
       begin
         Entry := SurfaceLootEntries[i];
-        Text := DecodeTextW('HyiIdedfehnjIytrewm') + SysUtils.IntToStr(i + 1); // 'HiddenItem'
+        Text := 'HiddenItem' + SysUtils.IntToStr(i + 1);
         with AddBlockByPath(Text) do
         begin
-          AddParam(DecodeTextW('LaawnedrTtyhpuei'), SysUtils.IntToStr(Ord(Entry.TerrainKind))); // 'LandType'
-          AddParam(DecodeTextW('DjetpEtwh'), SysUtils.IntToStr(Entry.SurfaceTileIndex)); // 'Depth'
-          Entry.Item.SaveToBlock(AddBlockByPath(DecodeTextW('IrtteEmtIIdy') + SysUtils.IntToStr(Int64(Entry.Item.Id)))); // 'ItemId'
+          AddParam('LandType', SysUtils.IntToStr(Ord(Entry.TerrainKind)));
+          AddParam('Depth', SysUtils.IntToStr(Entry.SurfaceTileIndex));
+          Entry.Item.SaveToBlock(AddBlockByPath('ItemId' + SysUtils.IntToStr(Int64(Entry.Item.Id))));
         end;
       end;
-    AddParam(DecodeTextW('Cur5erawtre3NregwgHjikdHdgern4IFthejm6'), ''); // 'CreateNewHiddenItem'
+    AddParam('CreateNewHiddenItem', '');
   end;
-  Block.AddParam(DecodeTextW('CorFedaWtaesNfeTwgShhji6pw'), ''); // 'CreateNewShip'
+  Block.AddParam('CreateNewShip', '');
 end;
 
 procedure TPlanet.LoadFromBlock(Block: TBlockParEC);
@@ -1751,43 +1748,43 @@ var
   OldOwner, Owner, OldRace: TOwnerId;
   OldSeries, Series: TDominatorSeries;
 begin
-  Name := Block.GetParam(DecodeTextW('Pul4awnre2taNgarmEes')); // 'PlanetName'
-  Text := Block.GetParam(DecodeTextW('OpwRn3ewr')); // 'Owner'
+  Name := Block.GetParam('PlanetName');
+  Text := Block.GetParam('Owner');
   for i := 0 to 7 do
     if Text = aConst.OwnerInfo[TOwnerId(i)].InternalName then
       OwnerId := TOwnerId(i);
-  Text := Block.GetParam(DecodeTextW('Rja6cEe')); // 'Race'
+  Text := Block.GetParam('Race');
   for i := 0 to 4 do
     if Text = aConst.OwnerInfo[TOwnerId(i)].InternalName then
       RaceId := TOwnerId(i);
-  Text := Block.GetParam(DecodeTextW('Elc0o5neowmWyq')); // 'Economy'
+  Text := Block.GetParam('Economy');
   for i := 0 to 2 do
     if Text = aConst.PlanetEconomyInfo[TPlanetEconomy(i)].InternalName then
       Economy := TPlanetEconomy(i);
-  Text := Block.GetParam(DecodeTextW('GLotvUecrBmnemn7t')); // 'Goverment'
+  Text := Block.GetParam('Goverment');
   for i := 0 to 4 do
     if Text = aConst.PlanetGovernmentMarket[TPlanetGovernment(i)].InternalName then
       Government := TPlanetGovernment(i);
-  Orbit.Radius := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('OcrublietyRnakdlipuns'))); // 'OrbitRadius'
-  Orbit.AngleDegrees := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('OsrabniktuAinegilne'))); // 'OrbitAngle'
-  RangerRelations[0] := Pointer(SysUtils.StrToInt(Block.GetParam(DecodeTextW('Rpe7lyamtgi4oendThokP4lWasyfeKry')))); // 'RelationToPlayer'
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordesa')); // 'ShopGoods'
+  Orbit.Radius := ExtractDecimalToSingleW(Block.GetParam('OrbitRadius'));
+  Orbit.AngleDegrees := ExtractDecimalToSingleW(Block.GetParam('OrbitAngle'));
+  RangerRelations[0] := Pointer(SysUtils.StrToInt(Block.GetParam('RelationToPlayer')));
+  Text := Block.GetParam('ShopGoods');
   for i := 0 to 7 do
     Goods[aConst.GoodsTextOrder[i]].Count := SysUtils.StrToInt(ExtractDelimitedPartW(Text, i, ','));
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordesaSrakloe')); // 'ShopGoodsSale'
+  Text := Block.GetParam('ShopGoodsSale');
   for i := 0 to 7 do
     Goods[aConst.GoodsTextOrder[i]].PurchasePrice := SysUtils.StrToInt(ExtractDelimitedPartW(Text, i, ','));
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordesaBruhy')); // 'ShopGoodsBuy'
+  Text := Block.GetParam('ShopGoodsBuy');
   for i := 0 to 7 do
     Goods[aConst.GoodsTextOrder[i]].BaseSalePrice := SysUtils.StrToInt(ExtractDelimitedPartW(Text, i, ','));
-  with Block.GetBlockByPath(DecodeTextW('EdqeSahloEp')) do // 'EqShop'
+  with Block.GetBlockByPath('EqShop') do
   begin
     if (EquipmentShop <> nil) and (EquipmentShop.Count > 0) then
     begin
       for i := 0 to EquipmentShop.Count - 1 do
       begin
         Item := EquipmentShop[i];
-        Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
         Item.LoadFromBlock(GetBlockByPath(Text));
       end;
     end
@@ -1799,11 +1796,11 @@ begin
           Item := Slot.Item;
           if Item <> nil then
           begin
-            Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+            Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
             Item.LoadFromBlock(GetBlockByPath(Text));
           end;
         end;
-    Text := GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+    Text := GetParam('AddItem');
     for i := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, i, ',');
@@ -1829,16 +1826,16 @@ begin
         end;
     end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('Sataokrgalgae')) do // 'Storage'
+  with Block.GetBlockByPath('Storage') do
   begin
     for i := 0 to GetPlayer.StorageEntries.Count - 1 do
       if PStorageEntry(GetPlayer.StorageEntries[i]).LocationOwner = Self then
       begin
         Item := PStorageEntry(GetPlayer.StorageEntries[i]).Item;
-        Text := DecodeTextW('ImtreamrIodo') + SysUtils.IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + SysUtils.IntToStr(Int64(Item.Id));
         Item.LoadFromBlock(GetBlockByPath(Text));
       end;
-    Text := GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+    Text := GetParam('AddItem');
     for i := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, i, ',');
@@ -1865,47 +1862,45 @@ begin
         end;
     end;
   end;
-  Text := Block.GetParam(DecodeTextW('Toe5cfh2LSexvNejlusw')); // 'TechLevels'
+  Text := Block.GetParam('TechLevels');
   for i := Ord(Low(TPlanetInvention)) to Ord(High(TPlanetInvention)) do
     InventionLevels[TPlanetInvention(i)] := SysUtils.StrToInt(ExtractDelimitedPartW(Text, i, ','));
-  CurrentInvention :=
-      TPlanetInvention(SysUtils.StrToInt(Block.GetParam(DecodeTextW('C2u4rrrTeengtyIwnsvgeEn6tjieodn')))); // 'CurrentInvention'
-  CurrentInventionPoints :=
-      ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('CluurtreewnstQIvnhv6eenwtfijo6ntPwoSirn5tts7'))); // 'CurrentInventionPoints'
-  with Block.GetBlockByPath(DecodeTextW('GlamrirLihsaoln')) do // 'Garrison'
+  CurrentInvention := TPlanetInvention(SysUtils.StrToInt(Block.GetParam('CurrentInvention')));
+  CurrentInventionPoints := ExtractDecimalToSingleW(Block.GetParam('CurrentInventionPoints'));
+  with Block.GetBlockByPath('Garrison') do
   begin
     for i := 0 to Warriors.Count - 1 do
     begin
       Ship := Warriors[i];
       if Ship.CurrentStar.Ships.IndexOf(Ship) < 0 then
       begin
-        Text := DecodeTextW('WfajrRrkiSo4rgImd5') + SysUtils.IntToStr(Int64(Ship.Id)); // 'WarriorId'
+        Text := 'WarriorId' + SysUtils.IntToStr(Int64(Ship.Id));
         Ship.LoadFromBlock(GetBlockByPath(Text));
       end;
     end;
   end;
-  WaterTiles := SysUtils.StrToInt(Block.GetParam(DecodeTextW('WuartTewrfSgpwaQcde'))); // 'WaterSpace'
-  WaterExplored := SysUtils.StrToInt(Block.GetParam(DecodeTextW('WbantderrwCSofmgpUlkaltwef'))); // 'WaterComplate'
-  LandTiles := SysUtils.StrToInt(Block.GetParam(DecodeTextW('LLagnsd3SwpFascge4'))); // 'LandSpace'
-  LandExplored := SysUtils.StrToInt(Block.GetParam(DecodeTextW('LgaEnwdsCfogmHpjlya5tre'))); // 'LandComplate'
-  HillTiles := SysUtils.StrToInt(Block.GetParam(DecodeTextW('HbiFldleSrptaycue'))); // 'HillSpace'
-  HillExplored := SysUtils.StrToInt(Block.GetParam(DecodeTextW('HninlglnCfodmFpflFastee'))); // 'HillComplate'
-  ProbeOrbitCount := SysUtils.StrToInt(Block.GetParam(DecodeTextW('OyrebwiftlCknstx'))); // 'OrbitCnt'
-  with Block.GetBlockByPath(DecodeTextW('TurieKalsauOrden')) do // 'Treasure'
+  WaterTiles := SysUtils.StrToInt(Block.GetParam('WaterSpace'));
+  WaterExplored := SysUtils.StrToInt(Block.GetParam('WaterComplate'));
+  LandTiles := SysUtils.StrToInt(Block.GetParam('LandSpace'));
+  LandExplored := SysUtils.StrToInt(Block.GetParam('LandComplate'));
+  HillTiles := SysUtils.StrToInt(Block.GetParam('HillSpace'));
+  HillExplored := SysUtils.StrToInt(Block.GetParam('HillComplate'));
+  ProbeOrbitCount := SysUtils.StrToInt(Block.GetParam('OrbitCnt'));
+  with Block.GetBlockByPath('Treasure') do
   begin
     if SurfaceLootEntries <> nil then
       for i := 0 to SurfaceLootEntries.Count - 1 do
       begin
         Entry := SurfaceLootEntries[i];
-        Text := DecodeTextW('HyiIdedfehnjIytrewm') + SysUtils.IntToStr(i + 1); // 'HiddenItem'
+        Text := 'HiddenItem' + SysUtils.IntToStr(i + 1);
         with GetBlockByPath(Text) do
         begin
-          Entry.TerrainKind := TPlanetTerrainKind(SysUtils.StrToInt(GetParam(DecodeTextW('LaawnedrTtyhpuei')))); // 'LandType'
-          Entry.SurfaceTileIndex := SysUtils.StrToInt(GetParam(DecodeTextW('DjetpEtwh'))); // 'Depth'
-          Entry.Item.LoadFromBlock(GetBlockByPath(DecodeTextW('IrtteEmtIIdy') + SysUtils.IntToStr(Int64(Entry.Item.Id)))); // 'ItemId'
+          Entry.TerrainKind := TPlanetTerrainKind(SysUtils.StrToInt(GetParam('LandType')));
+          Entry.SurfaceTileIndex := SysUtils.StrToInt(GetParam('Depth'));
+          Entry.Item.LoadFromBlock(GetBlockByPath('ItemId' + SysUtils.IntToStr(Int64(Entry.Item.Id))));
         end;
       end;
-    Text := GetParam(DecodeTextW('Cur5erawtre3NregwgHjikdHdgern4IFthejm6')); // 'CreateNewHiddenItem'
+    Text := GetParam('CreateNewHiddenItem');
     for i := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, i, ',');
@@ -1925,7 +1920,7 @@ begin
         end;
     end;
   end;
-  Text := Block.GetParam(DecodeTextW('CorFedaWtaesNfeTwgShhji6pw')); // 'CreateNewShip'
+  Text := Block.GetParam('CreateNewShip');
   for i := 0 to CountDelimitedPartsW(Text, ',') - 1 do
   begin
     Part := ExtractDelimitedPartW(Text, i, ',');

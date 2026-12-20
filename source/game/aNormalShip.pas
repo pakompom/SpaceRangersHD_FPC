@@ -225,19 +225,19 @@ end;
 procedure TNormalShip.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Roarnuke'), WideString(IntToStr(Rank))); // 'Rank'
-  Block.AddParam(DecodeTextW('RearnaksProcitnotas'), WideString(IntToStr(RankPoints))); // 'RankPoints'
-  Block.AddParam(DecodeTextW('PlivroaktrenRiasnuk'), WideString(IntToStr(PirateRank))); // 'PirateRank'
-  Block.AddParam(DecodeTextW('PhilroaAtrelRoasnAkoPiopionatos'), WideString(IntToStr(PirateRankPoints))); // 'PirateRankPoints'
+  Block.AddParam('Rank', WideString(IntToStr(Rank)));
+  Block.AddParam('RankPoints', WideString(IntToStr(RankPoints)));
+  Block.AddParam('PirateRank', WideString(IntToStr(PirateRank)));
+  Block.AddParam('PirateRankPoints', WideString(IntToStr(PirateRankPoints)));
 end;
 
 procedure TNormalShip.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  Rank := StrToInt(AnsiString(Block.GetParam(DecodeTextW('Roarnuke')))); // 'Rank'
-  RankPoints := StrToInt(AnsiString(Block.GetParam(DecodeTextW('RearnaksProcitnotas')))); // 'RankPoints'
-  PirateRank := StrToInt(AnsiString(Block.GetParam(DecodeTextW('PlivroaktrenRiasnuk')))); // 'PirateRank'
-  PirateRankPoints := Word(StrToInt(AnsiString(Block.GetParam(DecodeTextW('PhilroaAtrelRoasnAkoPiopionatos'))))); // 'PirateRankPoints'
+  Rank := StrToInt(AnsiString(Block.GetParam('Rank')));
+  RankPoints := StrToInt(AnsiString(Block.GetParam('RankPoints')));
+  PirateRank := StrToInt(AnsiString(Block.GetParam('PirateRank')));
+  PirateRankPoints := Word(StrToInt(AnsiString(Block.GetParam('PirateRankPoints'))));
 end;
 
 procedure TNormalShip.NextDay;

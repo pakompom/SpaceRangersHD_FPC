@@ -1698,13 +1698,13 @@ var
   Item: TItem;
   HealthBlock: TBlockParEC;
 begin
-  Block.AddParam(DecodeTextW('ImFluelalaNrahmaet'), GetFullName(' ')); // 'IFullName'
-  Block.AddParam(DecodeTextW('InToyAple'), ShipTypeNames[TypeId].Name); // 'IType'
-  Block.AddParam(DecodeTextW('Noasmler'), Name); // 'Name'
-  Block.AddParam(DecodeTextW('Fiascoee'), IntToStr(PortraitFaceId)); // 'Face'
+  Block.AddParam('IFullName', GetFullName(' '));
+  Block.AddParam('IType', ShipTypeNames[TypeId].Name);
+  Block.AddParam('Name', Name);
+  Block.AddParam('Face', IntToStr(PortraitFaceId));
   if ScriptShip <> nil then
     Block.AddParam(
-        DecodeTextW('IsSacaraiOpit'), // 'IScript'
+        'IScript',
         TScriptShip(ScriptShip).Script.ScriptFileName
             + ','
             + TScriptShip(ScriptShip).GetGroup.Name
@@ -1715,25 +1715,25 @@ begin
             + ')'
     );
   if CurrentPlanet <> nil then
-    Block.AddParam(DecodeTextW('ImPolearnBelt'), CurrentPlanet.Name) // 'IPlanet'
+    Block.AddParam('IPlanet', CurrentPlanet.Name)
   else
-    Block.AddParam(DecodeTextW('ImPolearnBelt'), ''); // 'IPlanet'
+    Block.AddParam('IPlanet', '');
   if DockedTo <> nil then
-    Block.AddParam(DecodeTextW('ImRyuWirnas'), DockedTo.Name) // 'IRuins'
+    Block.AddParam('IRuins', DockedTo.Name)
   else
-    Block.AddParam(DecodeTextW('ImRyuWirnas'), ''); // 'IRuins'
+    Block.AddParam('IRuins', '');
   Text := IntToStr(CargoGoods[Ord(t_Food)].Count);
   for I := 1 to 7 do
     Text := Text + ',' + IntToStr(CargoGoods[TGoodsIndex(I)].Count);
-  Block.AddParam(DecodeTextW('Gronordos'), Text); // 'Goods'
+  Block.AddParam('Goods', Text);
   Text := IntToStr(BaseSkills[psAccuracy]);
   for I := 1 to 5 do
     Text := Text + ',' + IntToStr(BaseSkills[TPilotSkill(I)]);
-  Block.AddParam(DecodeTextW('SekaiAlalas'), Text); // 'Skills'
-  Block.AddParam(DecodeTextW('Mnognoenyj'), IntToStr(Money)); // 'Money'
-  Block.AddParam(DecodeTextW('Eoxepl'), IntToStr(TotalExperience)); // 'Exp'
-  Block.AddParam(DecodeTextW('FarweyeAETxopa'), IntToStr(FreeExperience)); // 'FreeExp'
-  HealthBlock := Block.AddBlockByPath(DecodeTextW('Hrenasletaha')); // 'Health'
+  Block.AddParam('Skills', Text);
+  Block.AddParam('Money', IntToStr(Money));
+  Block.AddParam('Exp', IntToStr(TotalExperience));
+  Block.AddParam('FreeExp', IntToStr(FreeExperience));
+  HealthBlock := Block.AddBlockByPath('Health');
   for I := 1 to 24 do
   begin
     if IsHealthEffectActive(TCaptainHealthEffect(I)) then
@@ -1741,52 +1741,52 @@ begin
     else
       RemainingTurns := 0;
     Text := CaptainHealthDefinitions[TCaptainHealthEffect(I)].Name + ',' + IntToStr(RemainingTurns);
-    HealthBlock.AddParam(DecodeTextW('FralcatMoar') + IntToStr(I), Text); // 'Factor'
+    HealthBlock.AddParam('Factor' + IntToStr(I), Text);
   end;
   if HasRadiationSickness then
     RemainingTurns := RadiationHealth[1].ExpireTurn - Galaxy.CurrentTurn
   else
     RemainingTurns := 0;
   Text := RadiationHealthDefinitions[1].Name + ',' + IntToStr(RemainingTurns);
-  HealthBlock.AddParam(DecodeTextW('FralcatMoar') + IntToStr(25), Text); // 'Factor'
-  with Block.AddBlockByPath(DecodeTextW('ElqiLoinsato')) do // 'EqList'
+  HealthBlock.AddParam('Factor' + IntToStr(25), Text);
+  with Block.AddBlockByPath('EqList') do
   begin
     for I := 0 to Inventory.Count - 1 do
     begin
       Item := Inventory[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.SaveToBlock(AddBlockByPath(Text));
     end;
-    AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
+    AddParam('AddItem', '');
   end;
-  with Block.AddBlockByPath(DecodeTextW('AsrotyseLeidsot')) do // 'ArtsList'
+  with Block.AddBlockByPath('ArtsList') do
   begin
     for I := 0 to Artefacts.Count - 1 do
     begin
       Item := Artefacts[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.SaveToBlock(AddBlockByPath(Text));
     end;
-    AddParam(DecodeTextW('AsdediAmrot'), ''); // 'AddArt'
+    AddParam('AddArt', '');
   end;
-  with Block.AddBlockByPath(DecodeTextW('DarlokpuLainsata')) do // 'DropList'
+  with Block.AddBlockByPath('DropList') do
   begin
     for I := 0 to GuaranteedDeathDropItems.Count - 1 do
     begin
       Item := GuaranteedDeathDropItems[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.SaveToBlock(AddBlockByPath(Text));
     end;
-    AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
+    AddParam('AddItem', '');
   end;
   if RangerRelations.Count > 0 then
-    Block.AddParam(DecodeTextW('Rpe7lyamtgi4oendThokP4lWasyfeKry'), IntToStr(Byte(RangerRelations[0]))); // 'RelationToPlayer'
-  Text := DecodeTextW('CrolnatariaOcitaeAddTrogSaheiOppIld'); // 'ContractedToShipId'
+    Block.AddParam('RelationToPlayer', IntToStr(Byte(RangerRelations[0])));
+  Text := 'ContractedToShipId';
   if PartnerShip <> nil then
     Block.AddParam(Text, IntToStr(PartnerShip.Id))
   else
     Block.AddParam(Text, '0');
-  Block.AddParam(DecodeTextW('CrolnatariaOcitaDiaOyeseLaeAfoto'), IntToStr(PartnershipDaysRemaining)); // 'ContractDaysLeft'
+  Block.AddParam('ContractDaysLeft', IntToStr(PartnershipDaysRemaining));
   Text := '';
   if AwardIds <> nil then
     if AwardIds.Count > 0 then
@@ -1795,13 +1795,13 @@ begin
       for I := 1 to AwardIds.Count - 1 do
         Text := Text + ',' + IntToStr(Integer(AwardIds[I]));
     end;
-  Block.AddParam(DecodeTextW('Mreodlaslis'), Text); // 'Medals'
-  Block.AddParam(DecodeTextW('Dreisatarlony'), BoolToWideString(DestroyQueued)); // 'Destroy'
-  Block.AddParam(DecodeTextW('GhilvienOrradlehr'), ''); // 'GiveOrder'
-  Block.AddParam(DecodeTextW('NaosDireosp'), BoolToWideString(NoDrop)); // 'NoDrop'
-  Block.AddParam(DecodeTextW('NoooTraslak'), BoolToWideString(NoTalk)); // 'NoTalk'
-  Block.AddParam(DecodeTextW('NtorSickamn'), BoolToWideString(NoScan)); // 'NoScan'
-  Block.AddParam(DecodeTextW('Sokoilna'), GraphName); // 'Skin'
+  Block.AddParam('Medals', Text);
+  Block.AddParam('Destroy', BoolToWideString(DestroyQueued));
+  Block.AddParam('GiveOrder', '');
+  Block.AddParam('NoDrop', BoolToWideString(NoDrop));
+  Block.AddParam('NoTalk', BoolToWideString(NoTalk));
+  Block.AddParam('NoScan', BoolToWideString(NoScan));
+  Block.AddParam('Skin', GraphName);
 end;
 
 procedure TShip.LoadFromBlock(Block: TBlockParEC);
@@ -1813,18 +1813,18 @@ var
   ItemType: TItemType;
   Destination: TPointF;
 begin
-  Name := Block.GetParam(DecodeTextW('Noasmler')); // 'Name'
-  PortraitFaceId := StrToInt(Block.GetParam(DecodeTextW('Fiascoee'))); // 'Face'
-  Text := Block.GetParam(DecodeTextW('Gronordos')); // 'Goods'
+  Name := Block.GetParam('Name');
+  PortraitFaceId := StrToInt(Block.GetParam('Face'));
+  Text := Block.GetParam('Goods');
   for I := 0 to 7 do
     CargoGoods[TGoodsIndex(I)].Count := StrToInt(ExtractDelimitedPartW(Text, I, ','));
-  Text := Block.GetParam(DecodeTextW('SekaiAlalas')); // 'Skills'
+  Text := Block.GetParam('Skills');
   for I := 0 to 5 do
     BaseSkills[TPilotSkill(I)] := StrToInt(ExtractDelimitedPartW(Text, I, ','));
-  SetMoney(StrToInt(Block.GetParam(DecodeTextW('Mnognoenyj')))); // 'Money'
-  TotalExperience := StrToInt(Block.GetParam(DecodeTextW('Eoxepl'))); // 'Exp'
-  FreeExperience := StrToInt(Block.GetParam(DecodeTextW('FarweyeAETxopa'))); // 'FreeExp'
-  with Block.GetBlockByPath(DecodeTextW('Hrenasletaha')) do // 'Health'
+  SetMoney(StrToInt(Block.GetParam('Money')));
+  TotalExperience := StrToInt(Block.GetParam('Exp'));
+  FreeExperience := StrToInt(Block.GetParam('FreeExp'));
+  with Block.GetBlockByPath('Health') do
   begin
     for I := 1 to 24 do
     begin
@@ -1832,7 +1832,7 @@ begin
         OldTurns := CaptainHealth[TCaptainHealthEffect(I)].ExpireTurn - Galaxy.CurrentTurn
       else
         OldTurns := 0;
-      Text := GetParam(DecodeTextW('FralcatMoar') + IntToStr(I)); // 'Factor'
+      Text := GetParam('Factor' + IntToStr(I));
       NewTurns := StrToInt(ExtractDelimitedPartW(Text, 1, ','));
       if (OldTurns > 0) and (NewTurns = 0) then
       begin
@@ -1851,7 +1851,7 @@ begin
       OldTurns := RadiationHealth[1].ExpireTurn - Galaxy.CurrentTurn
     else
       OldTurns := 0;
-    Text := GetParam(DecodeTextW('FralcatMoar') + IntToStr(25)); // 'Factor'
+    Text := GetParam('Factor' + IntToStr(25));
     NewTurns := StrToInt(ExtractDelimitedPartW(Text, 1, ','));
     if (OldTurns > 0) and (NewTurns = 0) then
     begin
@@ -1866,15 +1866,15 @@ begin
     if (OldTurns > 0) and (NewTurns > 0) then
       RadiationHealth[1].ExpireTurn := NewTurns + Galaxy.CurrentTurn;
   end;
-  with Block.GetBlockByPath(DecodeTextW('ElqiLoinsato')) do // 'EqList'
+  with Block.GetBlockByPath('EqList') do
   begin
     for I := 0 to Inventory.Count - 1 do
     begin
       Item := Inventory[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.LoadFromBlock(GetBlockByPath(Text));
     end;
-    Text := GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+    Text := GetParam('AddItem');
     for I := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, I, ',');
@@ -1891,15 +1891,15 @@ begin
         end;
     end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('AsrotyseLeidsot')) do // 'ArtsList'
+  with Block.GetBlockByPath('ArtsList') do
   begin
     for I := 0 to Artefacts.Count - 1 do
     begin
       Item := Artefacts[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.LoadFromBlock(GetBlockByPath(Text));
     end;
-    Text := GetParam(DecodeTextW('AsdediAmrot')); // 'AddArt'
+    Text := GetParam('AddArt');
     for I := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, I, ',');
@@ -1912,15 +1912,15 @@ begin
         end;
     end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('DarlokpuLainsata')) do // 'DropList'
+  with Block.GetBlockByPath('DropList') do
   begin
     for I := 0 to GuaranteedDeathDropItems.Count - 1 do
     begin
       Item := GuaranteedDeathDropItems[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Item.Id);
       Item.LoadFromBlock(GetBlockByPath(Text));
     end;
-    Text := GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+    Text := GetParam('AddItem');
     for I := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Part := ExtractDelimitedPartW(Text, I, ',');
@@ -1942,14 +1942,14 @@ begin
     end;
   end;
   if RangerRelations.Count > 0 then
-    RangerRelations[0] := Pointer(StrToInt(Block.GetParam(DecodeTextW('Rpe7lyamtgi4oendThokP4lWasyfeKry')))); // 'RelationToPlayer'
-  Text := Block.GetParam(DecodeTextW('CrolnatariaOcitaeAddTrogSaheiOppIld')); // 'ContractedToShipId'
+    RangerRelations[0] := Pointer(StrToInt(Block.GetParam('RelationToPlayer')));
+  Text := Block.GetParam('ContractedToShipId');
   if StrToInt(Text) = 0 then
     PartnerShip := nil
   else
     PartnerShip := TShip(Galaxy.IdToShip(StrToInt(Text), True));
-  PartnershipDaysRemaining := StrToInt(Block.GetParam(DecodeTextW('CrolnatariaOcitaDiaOyeseLaeAfoto'))); // 'ContractDaysLeft'
-  Text := Block.GetParam(DecodeTextW('Mreodlaslis')); // 'Medals'
+  PartnershipDaysRemaining := StrToInt(Block.GetParam('ContractDaysLeft'));
+  Text := Block.GetParam('Medals');
   if AwardIds <> nil then
     AwardIds.Free;
   AwardVisibleCount := 0;
@@ -1964,11 +1964,11 @@ begin
     end;
     AwardVisibleCount := CountDelimitedPartsW(Text, ',');
   end;
-  DestroyQueued := LowerCase(AnsiString(Block.GetParam(DecodeTextW('Dreisatarlony')))) = 'true'; // 'Destroy'
-  Text := Block.GetParam(DecodeTextW('GhilvienOrradlehr')); // 'GiveOrder'
+  DestroyQueued := LowerCase(AnsiString(Block.GetParam('Destroy'))) = 'true';
+  Text := Block.GetParam('GiveOrder');
   if CountDelimitedPartsW(Text, ',') > 1 then
   begin
-    if ExtractDelimitedPartW(Text, 0, ',') = DecodeTextW('JiunmApeThorSitraer') then // 'JumpToStar'
+    if ExtractDelimitedPartW(Text, 0, ',') = 'JumpToStar' then
     begin
       if (CurrentPlanet = nil) and (DockedTo = nil) then
       begin
@@ -1977,7 +1977,7 @@ begin
           OrderStateData := StrToInt(ExtractDelimitedPartW(Text, 2, ','));
       end;
     end
-    else if ExtractDelimitedPartW(Text, 0, ',') = DecodeTextW('JiunmApeIonsHroelMel') then // 'JumpInHole'
+    else if ExtractDelimitedPartW(Text, 0, ',') = 'JumpInHole' then
     begin
       Hole := Galaxy.IdToHole(StrToInt(ExtractDelimitedPartW(Text, 1, ',')));
       if (CurrentPlanet = nil) and (DockedTo = nil) and ((Hole.Star1 = CurrentStar) or (Hole.Star2 = CurrentStar)) then
@@ -1987,18 +1987,18 @@ begin
           OrderStateData := StrToInt(ExtractDelimitedPartW(Text, 2, ','));
       end;
     end
-    else if (ExtractDelimitedPartW(Text, 0, ',') = DecodeTextW('MiokvaenThor')) and InNormalSpace then // 'MoveTo'
+    else if (ExtractDelimitedPartW(Text, 0, ',') = 'MoveTo') and InNormalSpace then
     begin
       Destination.X := ExtractDecimalToSingleW(ExtractDelimitedPartW(Text, 1, ','));
       Destination.Y := ExtractDecimalToSingleW(ExtractDelimitedPartW(Text, 2, ','));
       OrderMove(Destination, True);
     end;
   end;
-  NoDrop := LowerCase(AnsiString(Block.GetParam(DecodeTextW('NaosDireosp')))) = 'true'; // 'NoDrop'
-  NoTalk := LowerCase(AnsiString(Block.GetParam(DecodeTextW('NoooTraslak')))) = 'true'; // 'NoTalk'
-  NoScan := LowerCase(AnsiString(Block.GetParam(DecodeTextW('NtorSickamn')))) = 'true'; // 'NoScan'
+  NoDrop := LowerCase(AnsiString(Block.GetParam('NoDrop'))) = 'true';
+  NoTalk := LowerCase(AnsiString(Block.GetParam('NoTalk'))) = 'true';
+  NoScan := LowerCase(AnsiString(Block.GetParam('NoScan'))) = 'true';
   ReleaseSpaceObject(Graphic);
-  GraphName := Block.GetParam(DecodeTextW('Sokoilna')); // 'Skin'
+  GraphName := Block.GetParam('Skin');
   if GraphName[1] = 'R' then
     RetainSpaceObject(Graphic, CreateSpaceObjectByName('Ruins', GraphName, Classes.Point(0, 0)))
   else

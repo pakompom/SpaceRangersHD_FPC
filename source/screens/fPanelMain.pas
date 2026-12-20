@@ -808,7 +808,7 @@ begin
     Exit;
   if Galaxy.IronWill then
   begin
-    ShowMessageBoxGI(Screen, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel or mbgUnused04);
+    ShowMessageBoxGI(Screen, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel);
     FullFrameRedrawRequested := True;
     Exit;
   end;
@@ -871,7 +871,7 @@ begin
           )
     else
       Text := LookupLocalizedTextByKey('FormSaveManager.QuickNotExist');
-    ShowMessageBoxGI(Screen, Text, mbgOK or mbgUnused04);
+    ShowMessageBoxGI(Screen, Text, mbgOK);
     FullFrameRedrawRequested := True;
   end;
   Screen.SetCursorActive(True);
@@ -1585,7 +1585,7 @@ begin
   if Key = VK_F2 then
   begin
     if Galaxy.IronWill then
-      ShowMessageBoxGI(Screen, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel or mbgUnused04)
+      ShowMessageBoxGI(Screen, LocalizedColorText('FormGameSet2.IronWillText'), mbgCancel)
     else if Galaxy.SpecialSimulationMode = 0 then
     begin
       CaptureSavePreview;

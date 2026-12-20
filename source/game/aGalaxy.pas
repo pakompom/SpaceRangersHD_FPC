@@ -2429,7 +2429,7 @@ begin
   except
     on E: Exception do
     begin
-      AddGameExceptionContext(E, DecodeTextW('TAGSallbanxuy..MLFovasdi') + '; stage=' + IntToStr(Stage)); // 'TGalaxy.Load'
+      AddGameExceptionContext(E, 'TGalaxy.Load; stage=' + IntToStr(Stage));
       raise;
     end;
   end;
@@ -2444,53 +2444,34 @@ var
   HoleBlock: TBlockParEC;
 begin
   GR_Main.EditableSaveBlock.Clear;
-  GR_Main
-      .EditableSaveBlock
-      .AddParam(DecodeTextW('FsignsarltiyzaazthikoEnoNiaemaex'), DecodeTextW(Self.FinalizationNameEncoded)); // 'FinalizationName'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('ImDeary'), WideString(SysUtils.IntToStr(Self.CurrentTurn))); // 'IDay'
-  GR_Main
-      .EditableSaveBlock
-      .AddParam(DecodeTextW('DeieffPhizroantle'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[0]))); // 'DifPirate'
-  GR_Main
-      .EditableSaveBlock
-      .AddParam(DecodeTextW('DuiefsTvrnaSdlej'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[1]))); // 'DifTrade'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('DpiffeSscvn'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[2]))); // 'DifScn'
-  GR_Main
-      .EditableSaveBlock
-      .AddParam(DecodeTextW('DqirfsRfejpyariSra'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[3]))); // 'DifRepair'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('DoitfdTgeecthv'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[4]))); // 'DifTech'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('DpiFfsQvueeYsst'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[5]))); // 'DifQuest'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('DpiwfsHrojlee'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[6]))); // 'DifHole'
-  GR_Main
-      .EditableSaveBlock
-      .AddParam(DecodeTextW('DpiefdBkarlsaGndcVee'), WideString(SysUtils.IntToStr(Self.DifficultyLevels[7]))); // 'DifBalance'
-  GR_Main.EditableSaveBlock.AddParam(
-      DecodeTextW('KvlsiRnsgTshDdeHljtoaRWdifnG'),
-      WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfDominators]))
-  ); // 'KlingsDeltaWin'
-  GR_Main.EditableSaveBlock.AddParam(
-      DecodeTextW('PuirreastTerswDVesltt4a6WHidns'),
-      WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfPirates]))
-  ); // 'PiratesDeltaWin'
-  GR_Main.EditableSaveBlock.AddParam(
-      DecodeTextW('Npo6rdm2aSlfsHDeeyljt4asWCignI'),
-      WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfCoalition]))
-  ); // 'NormalsDeltaWin'
-  GR_Main.EditableSaveBlock.AddParam(DecodeTextW('RlehjieScataPSB'), BoolToWideString(GetPlayer.DeclinePlanetBattleOffers)); // 'RejectPB'
-  GetPlayer.SaveToBlock(GR_Main.EditableSaveBlock.AddBlockByPath(DecodeTextW('Polearymeir'))); // 'Player'
-  HoleBlock := GR_Main.EditableSaveBlock.AddBlockByPath(DecodeTextW('HroslaenLfirs4t')); // 'HoleList'
+  GR_Main.EditableSaveBlock.AddParam('FinalizationName', DecodeTextW(Self.FinalizationNameEncoded));
+  GR_Main.EditableSaveBlock.AddParam('IDay', WideString(SysUtils.IntToStr(Self.CurrentTurn)));
+  GR_Main.EditableSaveBlock.AddParam('DifPirate', WideString(SysUtils.IntToStr(Self.DifficultyLevels[0])));
+  GR_Main.EditableSaveBlock.AddParam('DifTrade', WideString(SysUtils.IntToStr(Self.DifficultyLevels[1])));
+  GR_Main.EditableSaveBlock.AddParam('DifScn', WideString(SysUtils.IntToStr(Self.DifficultyLevels[2])));
+  GR_Main.EditableSaveBlock.AddParam('DifRepair', WideString(SysUtils.IntToStr(Self.DifficultyLevels[3])));
+  GR_Main.EditableSaveBlock.AddParam('DifTech', WideString(SysUtils.IntToStr(Self.DifficultyLevels[4])));
+  GR_Main.EditableSaveBlock.AddParam('DifQuest', WideString(SysUtils.IntToStr(Self.DifficultyLevels[5])));
+  GR_Main.EditableSaveBlock.AddParam('DifHole', WideString(SysUtils.IntToStr(Self.DifficultyLevels[6])));
+  GR_Main.EditableSaveBlock.AddParam('DifBalance', WideString(SysUtils.IntToStr(Self.DifficultyLevels[7])));
+  GR_Main.EditableSaveBlock.AddParam('KlingsDeltaWin', WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfDominators])));
+  GR_Main.EditableSaveBlock.AddParam('PiratesDeltaWin', WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfPirates])));
+  GR_Main.EditableSaveBlock.AddParam('NormalsDeltaWin', WideString(SysUtils.IntToStr(Self.WarDeltaWin[sfCoalition])));
+  GR_Main.EditableSaveBlock.AddParam('RejectPB', BoolToWideString(GetPlayer.DeclinePlanetBattleOffers));
+  GetPlayer.SaveToBlock(GR_Main.EditableSaveBlock.AddBlockByPath('Player'));
+  HoleBlock := GR_Main.EditableSaveBlock.AddBlockByPath('HoleList');
   for i := 0 to Self.Holes.Count - 1 do
   begin
     Hole := Self.Holes[i];
-    Name := DecodeTextW('Heo4lge5I6dY') + WideString(SysUtils.IntToStr(Int64(Hole.Id))); // 'HoleId'
+    Name := 'HoleId' + WideString(SysUtils.IntToStr(Int64(Hole.Id)));
     Hole.SaveToBlock(HoleBlock.AddBlockByPath(Name));
   end;
-  HoleBlock.AddParam(DecodeTextW('CEr2e4aftge4NgehwYHeohlsegs1'), WideString(SysUtils.IntToStr(0))); // 'CreateNewHoles'
-  with GR_Main.EditableSaveBlock.AddBlockByPath(DecodeTextW('SatraproLaiAsot')) do // 'StarList'
+  HoleBlock.AddParam('CreateNewHoles', WideString(SysUtils.IntToStr(0)));
+  with GR_Main.EditableSaveBlock.AddBlockByPath('StarList') do
     for i := 0 to Self.Stars.Count - 1 do
     begin
       Star := Self.Stars[i];
-      Name := DecodeTextW('S5tTaersIed2') + WideString(SysUtils.IntToStr(Int64(Star.Id))); // 'StarId'
+      Name := 'StarId' + WideString(SysUtils.IntToStr(Int64(Star.Id)));
       Star.SaveToBlock(AddBlockByPath(Name));
     end;
 end;
@@ -2507,39 +2488,31 @@ begin
   if FinalizationNameEncoded = '' then
   begin
     GR_Main.CCInterface.SetEditableStateApplied(True);
-    FinalizationNameEncoded :=
-        EncodeTextW(EditableSaveBlock.GetParam(DecodeTextW('FsignsarltiyzaazthikoEnoNiaemaex'))); // 'FinalizationName'
+    FinalizationNameEncoded := EncodeTextW(EditableSaveBlock.GetParam('FinalizationName'));
     if FinalizationNameEncoded <> '' then
       SetCheatPoints(0);
-    DifficultyLevels[0] :=
-        Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DeieffPhizroantle')))))); // 'DifPirate'
-    DifficultyLevels[1] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DuiefsTvrnaSdlej')))))); // 'DifTrade'
-    DifficultyLevels[2] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DpiffeSscvn')))))); // 'DifScn'
-    DifficultyLevels[3] :=
-        Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DqirfsRfejpyariSra')))))); // 'DifRepair'
-    DifficultyLevels[4] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DoitfdTgeecthv')))))); // 'DifTech'
-    DifficultyLevels[5] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DpiFfsQvueeYsst')))))); // 'DifQuest'
-    DifficultyLevels[6] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DpiwfsHrojlee')))))); // 'DifHole'
-    DifficultyLevels[7] :=
-        Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('DpiefdBkarlsaGndcVee')))))); // 'DifBalance'
-    WarDeltaWin[sfDominators] :=
-        StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('KvlsiRnsgTshDdeHljtoaRWdifnG')))); // 'KlingsDeltaWin'
-    WarDeltaWin[sfPirates] :=
-        StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('PuirreastTerswDVesltt4a6WHidns')))); // 'PiratesDeltaWin'
-    WarDeltaWin[sfCoalition] :=
-        StrToInt(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('Npo6rdm2aSlfsHDeeyljt4asWCignI')))); // 'NormalsDeltaWin'
-    GetPlayer.DeclinePlanetBattleOffers :=
-        LowerCase(AnsiString(EditableSaveBlock.GetParam(DecodeTextW('RlehjieScataPSB')))) = 'true'; // 'RejectPB'
-    GetPlayer.LoadFromBlock(EditableSaveBlock.GetBlockByPath(DecodeTextW('Polearymeir'))); // 'Player'
-    HoleBlock := EditableSaveBlock.GetBlockByPath(DecodeTextW('HroslaenLfirs4t')); // 'HoleList'
+    DifficultyLevels[0] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifPirate')))));
+    DifficultyLevels[1] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifTrade')))));
+    DifficultyLevels[2] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifScn')))));
+    DifficultyLevels[3] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifRepair')))));
+    DifficultyLevels[4] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifTech')))));
+    DifficultyLevels[5] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifQuest')))));
+    DifficultyLevels[6] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifHole')))));
+    DifficultyLevels[7] := Max(0, Min(9, StrToInt(AnsiString(EditableSaveBlock.GetParam('DifBalance')))));
+    WarDeltaWin[sfDominators] := StrToInt(AnsiString(EditableSaveBlock.GetParam('KlingsDeltaWin')));
+    WarDeltaWin[sfPirates] := StrToInt(AnsiString(EditableSaveBlock.GetParam('PiratesDeltaWin')));
+    WarDeltaWin[sfCoalition] := StrToInt(AnsiString(EditableSaveBlock.GetParam('NormalsDeltaWin')));
+    GetPlayer.DeclinePlanetBattleOffers := LowerCase(AnsiString(EditableSaveBlock.GetParam('RejectPB'))) = 'true';
+    GetPlayer.LoadFromBlock(EditableSaveBlock.GetBlockByPath('Player'));
+    HoleBlock := EditableSaveBlock.GetBlockByPath('HoleList');
     for I := 0 to Holes.Count - 1 do
     begin
       Hole := Holes[I];
-      Key := DecodeTextW('Heo4lge5I6dY') + IntToStr(Int64(Hole.Id)); // 'HoleId'
+      Key := 'HoleId' + IntToStr(Int64(Hole.Id));
       Hole.LoadFromBlock(HoleBlock.GetBlockByPath(Key));
     end;
-    for I := 0 to StrToInt(AnsiString(HoleBlock.GetParam(DecodeTextW('CEr2e4aftge4NgehwYHeohlsegs1')))) - 1 do
-    begin // 'CreateNewHoles'
+    for I := 0 to StrToInt(AnsiString(HoleBlock.GetParam('CreateNewHoles'))) - 1 do
+    begin
       Hole := THole.Create;
       Hole.InitializeGraphic('');
       Hole.Graphic.SetState(1);
@@ -2554,11 +2527,11 @@ begin
       Hole.HoleType := 1;
       Holes.Add(Hole);
     end;
-    with EditableSaveBlock.GetBlockByPath(DecodeTextW('SatraproLaiAsot')) do // 'StarList'
+    with EditableSaveBlock.GetBlockByPath('StarList') do
       for I := 0 to Stars.Count - 1 do
       begin
         Star := Stars[I];
-        Key := DecodeTextW('S5tTaersIed2') + IntToStr(Int64(Star.Id)); // 'StarId'
+        Key := 'StarId' + IntToStr(Int64(Star.Id));
         Star.LoadFromBlock(GetBlockByPath(Key));
       end;
     EditableSaveBlock.Clear;
@@ -4569,26 +4542,26 @@ end;
 
 procedure THole.SaveToBlock(Block: TBlockParEC);
 begin
-  Block.AddParam(DecodeTextW('Skt5adrs1tI2dx'), IntToStr(Star1.Id)); // 'Star1Id'
-  Block.AddParam(DecodeTextW('S0tua4rw1gCjotoerwd4Xw'), FloatToStr(Position1.X)); // 'Star1CoordX'
-  Block.AddParam(DecodeTextW('S3t4agrj1kCworour4ddYx'), FloatToStr(Position1.Y)); // 'Star1CoordY'
-  Block.AddParam(DecodeTextW('Sltkalru2tIrdd'), IntToStr(Star2.Id)); // 'Star2Id'
-  Block.AddParam(DecodeTextW('Sstfawrr2tC4oyojr7dkX'), FloatToStr(Position2.X)); // 'Star2CoordX'
-  Block.AddParam(DecodeTextW('S2tga5rg2wCxobokrFdsYA'), FloatToStr(Position2.Y)); // 'Star2CoordY'
-  Block.AddParam(DecodeTextW('TtuwrdngshT4oaC2l5ojsden'), IntToStr(CreatedTurn + 200 - Galaxy.CurrentTurn)); // 'TurnsToClose'
-  Block.AddParam(DecodeTextW('MpaypeNqazmveR'), ArcadeMapName); // 'MapName'
+  Block.AddParam('Star1Id', IntToStr(Star1.Id));
+  Block.AddParam('Star1CoordX', FloatToStr(Position1.X));
+  Block.AddParam('Star1CoordY', FloatToStr(Position1.Y));
+  Block.AddParam('Star2Id', IntToStr(Star2.Id));
+  Block.AddParam('Star2CoordX', FloatToStr(Position2.X));
+  Block.AddParam('Star2CoordY', FloatToStr(Position2.Y));
+  Block.AddParam('TurnsToClose', IntToStr(CreatedTurn + 200 - Galaxy.CurrentTurn));
+  Block.AddParam('MapName', ArcadeMapName);
 end;
 
 procedure THole.LoadFromBlock(Block: TBlockParEC);
 begin
-  Star1 := Galaxy.IdToStar(StrToInt(AnsiString(Block.GetParam(DecodeTextW('Skt5adrs1tI2dx'))))); // 'Star1Id'
-  Position1.X := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('S0tua4rw1gCjotoerwd4Xw'))); // 'Star1CoordX'
-  Position1.Y := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('S3t4agrj1kCworour4ddYx'))); // 'Star1CoordY'
-  Star2 := Galaxy.IdToStar(StrToInt(AnsiString(Block.GetParam(DecodeTextW('Sltkalru2tIrdd'))))); // 'Star2Id'
-  Position2.X := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('Sstfawrr2tC4oyojr7dkX'))); // 'Star2CoordX'
-  Position2.Y := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('S2tga5rg2wCxobokrFdsYA'))); // 'Star2CoordY'
-  CreatedTurn := Galaxy.CurrentTurn - 200 + StrToInt(AnsiString(Block.GetParam(DecodeTextW('TtuwrdngshT4oaC2l5ojsden')))); // 'TurnsToClose'
-  ArcadeMapName := Block.GetParam(DecodeTextW('MpaypeNqazmveR')); // 'MapName'
+  Star1 := Galaxy.IdToStar(StrToInt(AnsiString(Block.GetParam('Star1Id'))));
+  Position1.X := ExtractDecimalToSingleW(Block.GetParam('Star1CoordX'));
+  Position1.Y := ExtractDecimalToSingleW(Block.GetParam('Star1CoordY'));
+  Star2 := Galaxy.IdToStar(StrToInt(AnsiString(Block.GetParam('Star2Id'))));
+  Position2.X := ExtractDecimalToSingleW(Block.GetParam('Star2CoordX'));
+  Position2.Y := ExtractDecimalToSingleW(Block.GetParam('Star2CoordY'));
+  CreatedTurn := Galaxy.CurrentTurn - 200 + StrToInt(AnsiString(Block.GetParam('TurnsToClose')));
+  ArcadeMapName := Block.GetParam('MapName');
 end;
 
 constructor TCustomSystemInfo.Create;
@@ -5192,43 +5165,43 @@ var
   Item: TItem;
   ShipBlock: TBlockParEC;
 begin
-  Block.AddParam(DecodeTextW('Sgt3adr3Nsaym7ee'), Name); // 'StarName'
-  Block.AddParam(DecodeTextW('ImSkyasUDOiranma'), IntToStr(ComputeMapDiameter)); // 'ISysDiam'
+  Block.AddParam('StarName', Name);
+  Block.AddParam('ISysDiam', IntToStr(ComputeMapDiameter));
   Block.AddParam('X', SysUtils.FloatToStr(Position.X));
   Block.AddParam('Y', SysUtils.FloatToStr(Position.Y));
-  Key := DecodeTextW('O3wHnfeWrss2'); // 'Owners'
+  Key := 'Owners';
   case ControlFaction of
-    sfCoalition: Block.AddParam(Key, DecodeTextW('Ndo3rFm3awlfs')); // 'Normals'
-    sfPirates: Block.AddParam(Key, DecodeTextW('Pui4rfawtqeEs')); // 'Pirates'
-    sfDominators: Block.AddParam(Key, DecodeTextW('Kzlwiqndgus')); // 'Klings'
+    sfCoalition: Block.AddParam(Key, 'Normals');
+    sfPirates: Block.AddParam(Key, 'Pirates');
+    sfDominators: Block.AddParam(Key, 'Klings');
   end;
-  Block.AddParam(DecodeTextW('D9o5meScewr3iwegs4'), DominatorSeriesNames[DominatorSeries]); // 'DomSeries'
-  ShipBlock := Block.AddBlockByPath(DecodeTextW('SahainpaLeikswt')); // 'ShipList'
+  Block.AddParam('DomSeries', DominatorSeriesNames[DominatorSeries]);
+  ShipBlock := Block.AddBlockByPath('ShipList');
   for I := 0 to Ships.Count - 1 do
   begin
     Ship := Ships[I];
-    Key := DecodeTextW('S5heifphI4d') + IntToStr(Ship.Id); // 'ShipId'
+    Key := 'ShipId' + IntToStr(Ship.Id);
     if GetPlayer <> Ship then
       Ship.SaveToBlock(ShipBlock.AddBlockByPath(Key));
   end;
-  ShipBlock.AddParam(DecodeTextW('CorzeSafteetNgehwjRuuti5nrse'), ''); // 'CreateNewRuins'
-  with Block.AddBlockByPath(DecodeTextW('PalkainrestaLuiksete')) do
-  begin // 'PlanetList'
+  ShipBlock.AddParam('CreateNewRuins', '');
+  with Block.AddBlockByPath('PlanetList') do
+  begin
     for I := 0 to Planets.Count - 1 do
     begin
       Planet := Planets[I];
-      Key := DecodeTextW('PwlgaRneeZtfI6d3') + IntToStr(Int64(Planet.Id)); // 'PlanetId'
+      Key := 'PlanetId' + IntToStr(Int64(Planet.Id));
       Planet.SaveToBlock(AddBlockByPath(Key));
     end;
-    AddParam(DecodeTextW('CorzeSafteetNgehwjPoloaInuent'), '0'); // 'CreateNewPlanet'
+    AddParam('CreateNewPlanet', '0');
   end;
-  with Block.AddBlockByPath(DecodeTextW('JoulnAk')) do
-  begin // 'Junk'
+  with Block.AddBlockByPath('Junk') do
+  begin
     if Items <> nil then
       for I := 0 to Items.Count - 1 do
       begin
         Item := Items[I];
-        Key := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+        Key := 'ItemId' + IntToStr(Item.Id);
         with AddBlockByPath(Key) do
         begin
           AddParam('X', SysUtils.FloatToStr(Item.Position.X));
@@ -5236,9 +5209,9 @@ begin
         end;
         Item.SaveToBlock(GetBlockByPath(Key));
       end;
-    AddParam(DecodeTextW('Cur5erawtre3NregwgJou1nfk'), ''); // 'CreateNewJunk'
+    AddParam('CreateNewJunk', '');
   end;
-  Block.AddParam(DecodeTextW('CtrGefaEtdefNgeywuAksltkeuryoTirdesd'), '0'); // 'CreateNewAsteroids'
+  Block.AddParam('CreateNewAsteroids', '0');
 end;
 
 procedure TStar.LoadFromBlock(Block: TBlockParEC);
@@ -5257,7 +5230,7 @@ var
   ItemType: TItemType;
   Angle: Double;
 begin
-  Name := Block.GetParam(DecodeTextW('Sgt3adr3Nsaym7ee')); // 'StarName'
+  Name := Block.GetParam('StarName');
   X := ExtractDecimalToSingleW(Block.GetParam('X'));
   Y := ExtractDecimalToSingleW(Block.GetParam('Y'));
   for I := 0 to Constellation.StarLinks.Count - 1 do
@@ -5276,27 +5249,27 @@ begin
   end;
   Position.X := X;
   Position.Y := Y;
-  Key := Block.GetParam(DecodeTextW('O3wHnfeWrss2')); // 'Owners'
-  if Key = DecodeTextW('Ndo3rFm3awlfs') then
-    ControlFaction := sfCoalition // 'Normals'
-  else if Key = DecodeTextW('Pui4rfawtqeEs') then
-    ControlFaction := sfPirates // 'Pirates'
-  else if Key = DecodeTextW('Kzlwiqndgus') then
-    ControlFaction := sfDominators; // 'Klings'
-  Key := Block.GetParam(DecodeTextW('D9o5meScewr3iwegs4')); // 'DomSeries'
+  Key := Block.GetParam('Owners');
+  if Key = 'Normals' then
+    ControlFaction := sfCoalition
+  else if Key = 'Pirates' then
+    ControlFaction := sfPirates
+  else if Key = 'Klings' then
+    ControlFaction := sfDominators;
+  Key := Block.GetParam('DomSeries');
   for I := Ord(Low(TDominatorSeries)) to Ord(High(TDominatorSeries)) do
     if Key = DominatorSeriesNames[TDominatorSeries(I)] then
       DominatorSeries := TDominatorSeries(I);
-  with Block.GetBlockByPath(DecodeTextW('SahainpaLeikswt')) do
-  begin // 'ShipList'
+  with Block.GetBlockByPath('ShipList') do
+  begin
     for I := 0 to Ships.Count - 1 do
     begin
       Ship := Ships[I];
-      Key := DecodeTextW('S5heifphI4d') + IntToStr(Ship.Id); // 'ShipId'
+      Key := 'ShipId' + IntToStr(Ship.Id);
       if GetPlayer <> Ship then
         Ship.LoadFromBlock(GetBlockByPath(Key));
     end;
-    Key := GetParam(DecodeTextW('CorzeSafteetNgehwjRuuti5nrse')); // 'CreateNewRuins'
+    Key := GetParam('CreateNewRuins');
     for I := 0 to CountDelimitedPartsW(Key, ',') - 1 do
     begin
       Value := ExtractDelimitedPartW(Key, I, ',');
@@ -5308,29 +5281,29 @@ begin
         end;
     end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('PalkainrestaLuiksete')) do
-  begin // 'PlanetList'
+  with Block.GetBlockByPath('PlanetList') do
+  begin
     for I := 0 to Planets.Count - 1 do
     begin
       Planet := Planets[I];
-      Key := DecodeTextW('PwlgaRneeZtfI6d3') + IntToStr(Planet.Id); // 'PlanetId'
+      Key := 'PlanetId' + IntToStr(Planet.Id);
       Planet.LoadFromBlock(GetBlockByPath(Key));
     end;
-    for I := 0 to StrToInt(AnsiString(GetParam(DecodeTextW('CorzeSafteetNgehwjPoloaInuent')))) - 1 do
-    begin // 'CreateNewPlanet'
+    for I := 0 to StrToInt(AnsiString(GetParam('CreateNewPlanet'))) - 1 do
+    begin
       Planet := TPlanet.Create;
       Planet.InitGeneratedUninhabited(Self);
       Planets.Add(Planet);
       Galaxy.Planets.Add(Planet);
     end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('JoulnAk')) do
-  begin // 'Junk'
+  with Block.GetBlockByPath('Junk') do
+  begin
     if Items <> nil then
       for I := 0 to Items.Count - 1 do
       begin
         Item := Items[I];
-        Key := DecodeTextW('ImtreamrIodo') + IntToStr(Item.Id); // 'ItemId'
+        Key := 'ItemId' + IntToStr(Item.Id);
         with GetBlockByPath(Key) do
         begin
           Item.Position.X := ExtractDecimalToSingleW(GetParam('X'));
@@ -5338,7 +5311,7 @@ begin
         end;
         Item.LoadFromBlock(GetBlockByPath(Key));
       end;
-    Key := GetParam(DecodeTextW('Cur5erawtre3NregwgJou1nfk')); // 'CreateNewJunk'
+    Key := GetParam('CreateNewJunk');
     for I := 0 to CountDelimitedPartsW(Key, ',') - 1 do
     begin
       Value := ExtractDelimitedPartW(Key, I, ',');
@@ -5362,9 +5335,9 @@ begin
         end;
     end;
   end;
-  Key := DecodeTextW('AfsBtfegrFodiDdf'); // 'Asteroid'
-  for I := 0 to StrToInt(AnsiString(Block.GetParam(DecodeTextW('CtrGefaEtdefNgeywuAksltkeuryoTirdesd')))) - 1 do
-  begin // 'CreateNewAsteroids'
+  Key := 'Asteroid';
+  for I := 0 to StrToInt(AnsiString(Block.GetParam('CreateNewAsteroids'))) - 1 do
+  begin
     if BackgroundImage < 10 then
       Style := GameDataConfig.GetBlockByPath('Style' + Key).GetParam('0' + IntToStr(BackgroundImage))
     else

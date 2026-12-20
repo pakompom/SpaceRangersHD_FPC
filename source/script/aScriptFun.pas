@@ -16123,12 +16123,12 @@ begin
         ScriptUseItem := nil;
       GetPlayer.RefreshDerivedStats(True);
       SoundManager.PlaySound('Sound.UseATranc');
-      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseTranclucator'), mbgOK or mbgUnused04);
+      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseTranclucator'), mbgOK);
     end
     else
     begin
       SoundManager.PlaySound('Sound.NoMoney');
-      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.NotUseTranclucator'), mbgCancel or mbgUnused04);
+      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.NotUseTranclucator'), mbgCancel);
     end;
   end;
 end;
@@ -16153,7 +16153,7 @@ begin
   if not (GetPlayer.InNormalSpace or not ShowFeedback) then
   begin
     SoundManager.PlaySound('Sound.NoMoney');
-    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel or mbgUnused04);
+    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel);
   end
   else if GetPlayer.UseDominatorTransmitter(Artefact) then
   begin
@@ -16163,7 +16163,7 @@ begin
       ShowMessageBoxGI(
           ShipScreen,
           FormatText1(LocalizedColorText('FormShip.UseTransmitter'), TextHighlightColorTag, '<Star>', GetPlayer.CurrentStar.Name),
-          mbgCancel or mbgUnused04
+          mbgCancel
       );
     end;
   end
@@ -16179,7 +16179,7 @@ begin
             '<Count>',
             WideString(IntToStr(MinTransmitterPower - (ScriptUseItem as TArtefactTransmitter).Power))
         ),
-        mbgCancel or mbgUnused04
+        mbgCancel
     );
   end;
 end;
@@ -16210,7 +16210,7 @@ begin
     if not GetPlayer.InNormalSpace then
     begin
       SoundManager.PlaySound('Sound.NoMoney');
-      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel or mbgUnused04);
+      ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel);
     end
     else
     begin
@@ -16272,7 +16272,7 @@ begin
   if not GetPlayer.InNormalSpace then
   begin
     SoundManager.PlaySound('Sound.NoMoney');
-    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel or mbgUnused04);
+    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseOnlyInSpace'), mbgCancel);
   end
   else
   begin
@@ -16280,7 +16280,7 @@ begin
       with TMissile(GetPlayer.CurrentStar.Missiles[I]) do
         if GetPlayer = OwnerShip then
           FlightTicks := 10000;
-    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseMissileDef'), mbgCancel or mbgUnused04);
+    ShowMessageBoxGI(ShipScreen, LocalizedColorText('FormShip.UseMissileDef'), mbgCancel);
   end;
 end;
 
@@ -16292,7 +16292,7 @@ begin
   if High(av) < 1 then
     raise Exception.Create('Error.Script MessageBox');
   if High(av) < 2 then
-    Options := mbgCancel or mbgUnused04
+    Options := mbgCancel
   else
     Options := av[2].AsInteger;
   if High(av) < 3 then

@@ -766,14 +766,14 @@ end;
 
 procedure TItem.SaveToBlock(Block: TBlockParEC);
 begin
-  Block.AddParam(DecodeTextW('IQNaaWmee'), GetDisplayName); // 'IName'
-  Block.AddParam(DecodeTextW('InToyAple'), ItemTypeNames[ItemType]); // 'IType'
-  Block.AddParam(DecodeTextW('OpwRn3ewr'), OwnerInfo[OwnerId].InternalName); // 'Owner'
-  Block.AddParam(DecodeTextW('SaiRzoe'), IntToStr(Weight)); // 'Size'
-  Block.AddParam(DecodeTextW('CfoTsat'), IntToStr(Cost)); // 'Cost'
-  Block.AddParam(DecodeTextW('NeonDarlokpl'), IntToStr(NoDropFlag)); // 'NoDrop'
+  Block.AddParam('IName', GetDisplayName);
+  Block.AddParam('IType', ItemTypeNames[ItemType]);
+  Block.AddParam('Owner', OwnerInfo[OwnerId].InternalName);
+  Block.AddParam('Size', IntToStr(Weight));
+  Block.AddParam('Cost', IntToStr(Cost));
+  Block.AddParam('NoDrop', IntToStr(NoDropFlag));
   if ScriptItem <> nil then
-    Block.AddParam(DecodeTextW('IsSacaraiOpit'), TScriptItem(ScriptItem).Script.ScriptFileName); // 'IScript'
+    Block.AddParam('IScript', TScriptItem(ScriptItem).Script.ScriptFileName);
 end;
 
 procedure TItem.LoadFromBlock(Block: TBlockParEC);
@@ -781,13 +781,13 @@ var
   I: Integer;
   Text: WideString;
 begin
-  Text := Block.GetParam(DecodeTextW('OpwRn3ewr')); // 'Owner'
+  Text := Block.GetParam('Owner');
   for I := 0 to 7 do
     if Text = OwnerInfo[TOwnerId(I)].InternalName then
       OwnerId := TOwnerId(I);
-  Weight := StrToInt(Block.GetParam(DecodeTextW('SaiRzoe'))); // 'Size'
-  Cost := StrToInt(Block.GetParam(DecodeTextW('CfoTsat'))); // 'Cost'
-  Text := LowerCase(Block.GetParam(DecodeTextW('NeonDarlokpl'))); // 'NoDrop'
+  Weight := StrToInt(Block.GetParam('Size'));
+  Cost := StrToInt(Block.GetParam('Cost'));
+  Text := LowerCase(Block.GetParam('NoDrop'));
   if Text = 'false' then
     NoDropFlag := 0
   else if Text = 'true' then
@@ -1272,14 +1272,14 @@ var
   Text, ModuleName: WideString;
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('DyuRrdawbRiblNijtSyp'), FloatToStr(ConditionPercent)); // 'Durability'
-  Block.AddParam(DecodeTextW('BorYorkNeln'), BoolToWideString(Boolean(BrokenFlag))); // 'Broken'
-  Block.AddParam(DecodeTextW('BrognWulso'), IntToStr(MicroModuleIndex)); // 'Bonus'
+  Block.AddParam('Durability', FloatToStr(ConditionPercent));
+  Block.AddParam('Broken', BoolToWideString(Boolean(BrokenFlag)));
+  Block.AddParam('Bonus', IntToStr(MicroModuleIndex));
   if MicroModuleIndex <> 0 then
-    Block.AddParam(DecodeTextW('IQBaodn4ursTNgatm2e'), MicroModuleTemplates[MicroModuleIndex - 1].Name); // 'IBonusName'
-  Block.AddParam(DecodeTextW('SrpeeIcjigaEl4'), IntToStr(SpecialModuleIndex)); // 'Special'
+    Block.AddParam('IBonusName', MicroModuleTemplates[MicroModuleIndex - 1].Name);
+  Block.AddParam('Special', IntToStr(SpecialModuleIndex));
   if SpecialModuleIndex <> 0 then
-    Block.AddParam(DecodeTextW('IaSopRefcGihajl6NtaEm3ew'), MicroModuleTemplates[SpecialModuleIndex - 1].Name); // 'ISpecialName'
+    Block.AddParam('ISpecialName', MicroModuleTemplates[SpecialModuleIndex - 1].Name);
   if ExtraSpecials <> nil then
   begin
     Text := '';
@@ -1302,9 +1302,9 @@ begin
         Text := Text + ModuleName;
     end;
     if Text <> '' then
-      Block.AddParam(DecodeTextW('IaEoxRtfrGahSjp6etcEi3awlhs4'), Text); // 'IExtraSpecials'
+      Block.AddParam('IExtraSpecials', Text);
   end;
-  Block.AddParam(DecodeTextW('D9o5meScewr3iwegs4'), DominatorSeriesNames[DominatorSeries]); // 'DomSeries'
+  Block.AddParam('DomSeries', DominatorSeriesNames[DominatorSeries]);
 end;
 
 procedure TEquipment.LoadFromBlock(Block: TBlockParEC);
@@ -1313,11 +1313,11 @@ var
   Text: WideString;
 begin
   inherited LoadFromBlock(Block);
-  ConditionPercent := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('DyuRrdawbRiblNijtSyp'))); // 'Durability'
-  BrokenFlag := Byte(LowerCase(Block.GetParam(DecodeTextW('BorYorkNeln'))) = 'true'); // 'Broken'
-  MicroModuleIndex := StrToInt(Block.GetParam(DecodeTextW('BrognWulso'))); // 'Bonus'
-  SpecialModuleIndex := StrToInt(Block.GetParam(DecodeTextW('SrpeeIcjigaEl4'))); // 'Special'
-  Text := Block.GetParam(DecodeTextW('D9o5meScewr3iwegs4')); // 'DomSeries'
+  ConditionPercent := ExtractDecimalToSingleW(Block.GetParam('Durability'));
+  BrokenFlag := Byte(LowerCase(Block.GetParam('Broken')) = 'true');
+  MicroModuleIndex := StrToInt(Block.GetParam('Bonus'));
+  SpecialModuleIndex := StrToInt(Block.GetParam('Special'));
+  Text := Block.GetParam('DomSeries');
   for SeriesIndex := Ord(Low(TDominatorSeries)) to Ord(High(TDominatorSeries)) do
     if Text = DominatorSeriesNames[TDominatorSeries(SeriesIndex)] then
       DominatorSeries := TDominatorSeries(SeriesIndex);
@@ -2092,25 +2092,25 @@ end;
 procedure THull.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Hristophorisnotuse'), IntToStr(HullPoints)); // 'Hitpoints'
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Alrumuotr'), IntToStr(Armor)); // 'Armor'
-  Block.AddParam(DecodeTextW('SohtiEprTtyopwec'), IntToStr(Ord(HullType))); // 'ShipType'
-  Block.AddParam(DecodeTextW('Stearoidess'), IntToStr(HullSeries)); // 'Series'
+  Block.AddParam('Hitpoints', IntToStr(HullPoints));
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Armor', IntToStr(Armor));
+  Block.AddParam('ShipType', IntToStr(Ord(HullType)));
+  Block.AddParam('Series', IntToStr(HullSeries));
   if HullSeries <> -1 then
-    Block.AddParam(DecodeTextW('IfSoenrOilets2Noarmye'), GetSeriesName); // 'ISeriesName'
-  Block.AddParam(DecodeTextW('BlueivlitoBuyAPIinroaLtte'), BoolToWideString(PirateBuilt)); // 'BuiltByPirate'
+    Block.AddParam('ISeriesName', GetSeriesName);
+  Block.AddParam('BuiltByPirate', BoolToWideString(PirateBuilt));
 end;
 
 procedure THull.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  HullPoints := StrToInt(Block.GetParam(DecodeTextW('Hristophorisnotuse'))); // 'Hitpoints'
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  Armor := StrToInt(Block.GetParam(DecodeTextW('Alrumuotr'))); // 'Armor'
-  HullType := THullType(StrToInt(Block.GetParam(DecodeTextW('SohtiEprTtyopwec')))); // 'ShipType'
-  HullSeries := StrToInt(Block.GetParam(DecodeTextW('Stearoidess'))); // 'Series'
-  PirateBuilt := LowerCase(Block.GetParam(DecodeTextW('BlueivlitoBuyAPIinroaLtte'))) = 'true'; // 'BuiltByPirate'
+  HullPoints := StrToInt(Block.GetParam('Hitpoints'));
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  Armor := StrToInt(Block.GetParam('Armor'));
+  HullType := THullType(StrToInt(Block.GetParam('ShipType')));
+  HullSeries := StrToInt(Block.GetParam('Series'));
+  PirateBuilt := LowerCase(Block.GetParam('BuiltByPirate')) = 'true';
 end;
 
 function THull.CalculateGeneratedArmor: ShortInt;
@@ -2549,17 +2549,17 @@ end;
 procedure TFuelTanks.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('FiuNeol'), IntToStr(Fuel)); // 'Fuel'
-  Block.AddParam(DecodeTextW('CraspiaNcliotay'), IntToStr(Capacity)); // 'Capacity'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Fuel', IntToStr(Fuel));
+  Block.AddParam('Capacity', IntToStr(Capacity));
 end;
 
 procedure TFuelTanks.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  Fuel := Word(StrToInt(Block.GetParam(DecodeTextW('FiuNeol')))); // 'Fuel'
-  Capacity := StrToInt(Block.GetParam(DecodeTextW('CraspiaNcliotay'))); // 'Capacity'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  Fuel := Word(StrToInt(Block.GetParam('Fuel')));
+  Capacity := StrToInt(Block.GetParam('Capacity'));
 end;
 
 function TFuelTanks.CalculateGeneratedCapacity: Byte;
@@ -2715,17 +2715,17 @@ end;
 procedure TEngine.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Sapreneld'), IntToStr(Speed)); // 'Speed'
-  Block.AddParam(DecodeTextW('JiuOmipa'), IntToStr(JumpRange)); // 'Jump'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Speed', IntToStr(Speed));
+  Block.AddParam('Jump', IntToStr(JumpRange));
 end;
 
 procedure TEngine.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  Speed := Word(StrToInt(Block.GetParam(DecodeTextW('Sapreneld')))); // 'Speed'
-  JumpRange := StrToInt(Block.GetParam(DecodeTextW('JiuOmipa'))); // 'Jump'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  Speed := Word(StrToInt(Block.GetParam('Speed')));
+  JumpRange := StrToInt(Block.GetParam('Jump'));
 end;
 
 function TEngine.CalculateGeneratedSpeed: Integer;
@@ -2956,15 +2956,15 @@ end;
 procedure TRadar.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Rialdoinurs'), IntToStr(Range)); // 'Radius'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Radius', IntToStr(Range));
 end;
 
 procedure TRadar.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  Range := Word(StrToInt(Block.GetParam(DecodeTextW('Rialdoinurs')))); // 'Radius'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  Range := Word(StrToInt(Block.GetParam('Radius')));
 end;
 
 function TRadar.CalculateGeneratedRange: Integer;
@@ -3105,15 +3105,15 @@ end;
 procedure TScaner.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Prouwseor'), IntToStr(ScanPower)); // 'Power'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Power', IntToStr(ScanPower));
 end;
 
 procedure TScaner.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  ScanPower := StrToInt(Block.GetParam(DecodeTextW('Prouwseor'))); // 'Power'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  ScanPower := StrToInt(Block.GetParam('Power'));
 end;
 
 function TScaner.CalculateGeneratedScanPower: Integer;
@@ -3262,15 +3262,15 @@ end;
 procedure TRepairRobot.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Raenplavikr'), IntToStr(RepairPoints)); // 'Repair'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Repair', IntToStr(RepairPoints));
 end;
 
 procedure TRepairRobot.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  RepairPoints := StrToInt(Block.GetParam(DecodeTextW('Raenplavikr'))); // 'Repair'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  RepairPoints := StrToInt(Block.GetParam('Repair'));
 end;
 
 function TRepairRobot.CalculateGeneratedRepairPoints: Byte;
@@ -3419,21 +3419,21 @@ end;
 procedure TCargoHook.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Prouwseor'), IntToStr(PickupPower)); // 'Power'
-  Block.AddParam(DecodeTextW('Rialdoinurs'), IntToStr(Range)); // 'Radius'
-  Block.AddParam(DecodeTextW('SapperenduMaidno'), FloatToStr(MinPullSpeed)); // 'SpeedMin'
-  Block.AddParam(DecodeTextW('Suplexe2d3Moarxi'), FloatToStr(MaxPullSpeed)); // 'SpeedMax'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Power', IntToStr(PickupPower));
+  Block.AddParam('Radius', IntToStr(Range));
+  Block.AddParam('SpeedMin', FloatToStr(MinPullSpeed));
+  Block.AddParam('SpeedMax', FloatToStr(MaxPullSpeed));
 end;
 
 procedure TCargoHook.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  PickupPower := Word(StrToInt(Block.GetParam(DecodeTextW('Prouwseor')))); // 'Power'
-  Range := Word(StrToInt(Block.GetParam(DecodeTextW('Rialdoinurs')))); // 'Radius'
-  MinPullSpeed := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('SapperenduMaidno'))); // 'SpeedMin'
-  MaxPullSpeed := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('Suplexe2d3Moarxi'))); // 'SpeedMax'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  PickupPower := Word(StrToInt(Block.GetParam('Power')));
+  Range := Word(StrToInt(Block.GetParam('Radius')));
+  MinPullSpeed := ExtractDecimalToSingleW(Block.GetParam('SpeedMin'));
+  MaxPullSpeed := ExtractDecimalToSingleW(Block.GetParam('SpeedMax'));
 end;
 
 function TCargoHook.CalculateGeneratedPickupPower: Integer;
@@ -3660,15 +3660,15 @@ end;
 procedure TDefGenerator.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Prouwseor'), FloatToStr(1 - DamageFactor)); // 'Power'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Power', FloatToStr(1 - DamageFactor));
 end;
 
 procedure TDefGenerator.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  DamageFactor := 1 - ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('Prouwseor'))); // 'Power'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  DamageFactor := 1 - ExtractDecimalToSingleW(Block.GetParam('Power'));
 end;
 
 function TDefGenerator.CalculateGeneratedDamageFactor: Single;
@@ -3934,34 +3934,34 @@ end;
 procedure TWeapon.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Tre4cwh0L6eHv3ealf'), IntToStr(TechLevel)); // 'TechLevel'
-  Block.AddParam(DecodeTextW('Rialdoinurs'), IntToStr(Range)); // 'Radius'
-  Block.AddParam(DecodeTextW('MailnoDrakmoarglen'), IntToStr(MinDamage)); // 'MinDamage'
-  Block.AddParam(DecodeTextW('MianxaDoarmuavgre'), IntToStr(MaxDamage)); // 'MaxDamage'
-  Block.AddParam(DecodeTextW('Almamuo'), IntToStr(Ammo)); // 'Ammo'
-  Block.AddParam(DecodeTextW('MraixoAsmImGod'), IntToStr(AmmoCapacity)); // 'MaxAmmo'
+  Block.AddParam('TechLevel', IntToStr(TechLevel));
+  Block.AddParam('Radius', IntToStr(Range));
+  Block.AddParam('MinDamage', IntToStr(MinDamage));
+  Block.AddParam('MaxDamage', IntToStr(MaxDamage));
+  Block.AddParam('Ammo', IntToStr(Ammo));
+  Block.AddParam('MaxAmmo', IntToStr(AmmoCapacity));
 end;
 
 procedure TCustomWeapon.SaveToBlock(Block: TBlockParEC);
 begin
-  Block.AddParam(DecodeTextW('CrulsitroimaTryspie'), CustomInfo.ConfigName); // 'CustomType'
+  Block.AddParam('CustomType', CustomInfo.ConfigName);
   inherited SaveToBlock(Block);
 end;
 
 procedure TWeapon.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TechLevel := StrToInt(Block.GetParam(DecodeTextW('Tre4cwh0L6eHv3ealf'))); // 'TechLevel'
-  Range := Word(StrToInt(Block.GetParam(DecodeTextW('Rialdoinurs')))); // 'Radius'
-  MinDamage := StrToInt(Block.GetParam(DecodeTextW('MailnoDrakmoarglen'))); // 'MinDamage'
-  MaxDamage := StrToInt(Block.GetParam(DecodeTextW('MianxaDoarmuavgre'))); // 'MaxDamage'
-  Ammo := StrToInt(Block.GetParam(DecodeTextW('Almamuo'))); // 'Ammo'
-  AmmoCapacity := StrToInt(Block.GetParam(DecodeTextW('MraixoAsmImGod'))); // 'MaxAmmo'
+  TechLevel := StrToInt(Block.GetParam('TechLevel'));
+  Range := Word(StrToInt(Block.GetParam('Radius')));
+  MinDamage := StrToInt(Block.GetParam('MinDamage'));
+  MaxDamage := StrToInt(Block.GetParam('MaxDamage'));
+  Ammo := StrToInt(Block.GetParam('Ammo'));
+  AmmoCapacity := StrToInt(Block.GetParam('MaxAmmo'));
 end;
 
 procedure TCustomWeapon.LoadFromBlock(Block: TBlockParEC);
 begin
-  CustomInfo := Galaxy.RequireCustomWeaponInfo(Block.GetParam(DecodeTextW('CrulsitroimaTryspie'))); // 'CustomType'
+  CustomInfo := Galaxy.RequireCustomWeaponInfo(Block.GetParam('CustomType'));
   inherited LoadFromBlock(Block);
 end;
 
@@ -4904,13 +4904,13 @@ end;
 procedure TUselessItem.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('SoyIsaNoarmoed'), ConfigBlockName); // 'SysName'
+  Block.AddParam('SysName', ConfigBlockName);
 end;
 
 procedure TUselessItem.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  ConfigBlockName := Block.GetParam(DecodeTextW('SoyIsaNoarmoed')); // 'SysName'
+  ConfigBlockName := Block.GetParam('SysName');
   CheckIfWeDisplayAsArtefact;
 end;
 
@@ -5038,15 +5038,15 @@ end;
 procedure TCistern.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('FiuNeol'), IntToStr(Fuel)); // 'Fuel'
-  Block.AddParam(DecodeTextW('CraspiaNcliotay'), IntToStr(Capacity)); // 'Capacity'
+  Block.AddParam('Fuel', IntToStr(Fuel));
+  Block.AddParam('Capacity', IntToStr(Capacity));
 end;
 
 procedure TCistern.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  Fuel := StrToInt(Block.GetParam(DecodeTextW('FiuNeol'))); // 'Fuel'
-  Capacity := StrToInt(Block.GetParam(DecodeTextW('CraspiaNcliotay'))); // 'Capacity'
+  Fuel := StrToInt(Block.GetParam('Fuel'));
+  Capacity := StrToInt(Block.GetParam('Capacity'));
 end;
 
 function TCistern.GetDisplayName: WideString;
@@ -5150,21 +5150,21 @@ end;
 procedure TSatellite.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('ToyIprey'), IntToStr(SatelliteTypeId)); // 'Type'
-  Block.AddParam(DecodeTextW('WuartTewrf'), IntToStr(WaterExplorationRate)); // 'Water'
-  Block.AddParam(DecodeTextW('LLagnsd3'), IntToStr(LandExplorationRate)); // 'Land'
-  Block.AddParam(DecodeTextW('HbiFldle'), IntToStr(HillExplorationRate)); // 'Hill'
-  Block.AddParam(DecodeTextW('WoeIamrr'), FloatToStr(WearPerTurn)); // 'Wear'
+  Block.AddParam('Type', IntToStr(SatelliteTypeId));
+  Block.AddParam('Water', IntToStr(WaterExplorationRate));
+  Block.AddParam('Land', IntToStr(LandExplorationRate));
+  Block.AddParam('Hill', IntToStr(HillExplorationRate));
+  Block.AddParam('Wear', FloatToStr(WearPerTurn));
 end;
 
 procedure TSatellite.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  SatelliteTypeId := StrToInt(Block.GetParam(DecodeTextW('ToyIprey'))); // 'Type'
-  WaterExplorationRate := StrToInt(Block.GetParam(DecodeTextW('WuartTewrf'))); // 'Water'
-  LandExplorationRate := StrToInt(Block.GetParam(DecodeTextW('LLagnsd3'))); // 'Land'
-  HillExplorationRate := StrToInt(Block.GetParam(DecodeTextW('HbiFldle'))); // 'Hill'
-  WearPerTurn := ExtractDecimalToSingleW(Block.GetParam(DecodeTextW('WoeIamrr'))); // 'Wear'
+  SatelliteTypeId := StrToInt(Block.GetParam('Type'));
+  WaterExplorationRate := StrToInt(Block.GetParam('Water'));
+  LandExplorationRate := StrToInt(Block.GetParam('Land'));
+  HillExplorationRate := StrToInt(Block.GetParam('Hill'));
+  WearPerTurn := ExtractDecimalToSingleW(Block.GetParam('Wear'));
 end;
 
 procedure TSatellite.ResolveLoadedReferences(Galaxy: TGalaxy);
@@ -6547,13 +6547,13 @@ end;
 procedure TArtefactTransmitter.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Prouwseor'), IntToStr(Power)); // 'Power'
+  Block.AddParam('Power', IntToStr(Power));
 end;
 
 procedure TArtefactTransmitter.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  Power := StrToInt(Block.GetParam(DecodeTextW('Prouwseor'))); // 'Power'
+  Power := StrToInt(Block.GetParam('Power'));
 end;
 
 function TArtefactTransmitter.GetInfoText(ColorTag: WideString; Ship: Pointer): WideString;
@@ -6637,13 +6637,13 @@ end;
 procedure TArtefactTranclucator.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  TTranclucator(Ship).SaveToBlock(Block.AddBlockByPath(DecodeTextW('S5heifphI4d') + IntToStr(TTranclucator(Ship).Id))); // 'ShipId'
+  TTranclucator(Ship).SaveToBlock(Block.AddBlockByPath('ShipId' + IntToStr(TTranclucator(Ship).Id)));
 end;
 
 procedure TArtefactTranclucator.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  TTranclucator(Ship).LoadFromBlock(Block.GetBlockByPath(DecodeTextW('S5heifphI4d') + IntToStr(TTranclucator(Ship).Id))); // 'ShipId'
+  TTranclucator(Ship).LoadFromBlock(Block.GetBlockByPath('ShipId' + IntToStr(TTranclucator(Ship).Id)));
 end;
 
 procedure TArtefactTranclucator.ResolveLoadedReferences(Galaxy: TGalaxy);
@@ -6763,17 +6763,17 @@ end;
 procedure TArtefactCustom.SaveToBlock(Block: TBlockParEC);
 begin
   inherited SaveToBlock(Block);
-  Block.AddParam(DecodeTextW('Drastuan' + IntToStr(1)), IntToStr(Data[1])); // 'Data1'
-  Block.AddParam(DecodeTextW('Drastuan' + IntToStr(2)), IntToStr(Data[2])); // 'Data2'
-  Block.AddParam(DecodeTextW('Drastuan' + IntToStr(3)), IntToStr(Data[3])); // 'Data3'
+  Block.AddParam('Data1', IntToStr(Data[1]));
+  Block.AddParam('Data2', IntToStr(Data[2]));
+  Block.AddParam('Data3', IntToStr(Data[3]));
 end;
 
 procedure TArtefactCustom.LoadFromBlock(Block: TBlockParEC);
 begin
   inherited LoadFromBlock(Block);
-  Data[1] := StrToInt(Block.GetParam(DecodeTextW('Drastuan' + IntToStr(1)))); // 'Data1'
-  Data[2] := StrToInt(Block.GetParam(DecodeTextW('Drastuan' + IntToStr(2)))); // 'Data2'
-  Data[3] := StrToInt(Block.GetParam(DecodeTextW('Drastuan' + IntToStr(3)))); // 'Data3'
+  Data[1] := StrToInt(Block.GetParam('Data1'));
+  Data[2] := StrToInt(Block.GetParam('Data2'));
+  Data[3] := StrToInt(Block.GetParam('Data3'));
 end;
 
 function TArtefactCustom.GetInfoText(ColorTag: WideString; Ship: Pointer): WideString;
@@ -6895,7 +6895,7 @@ begin
     if Item <> nil then
       case ItemType of
         t_Protoplasm: TProtoplasm(Item).Init(10, 0);
-        t_UselessItem: TUselessItem(Item).Init(DecodeTextW('EdxYahmrpelwefAjsktleoruoeiddc'), dsBlazer, 0, False); // 'ExampleAsteroid'
+        t_UselessItem: TUselessItem(Item).Init('ExampleAsteroid', dsBlazer, 0, False);
         t_MicroModule: TMicroModule(Item).Init(1);
         t_Cistern: TCistern(Item).Init(10, 10, oiUninhabited);
         t_Satellite: TSatellite(Item).InitGenerated(1, GetPlayer.OwnerId, NextRandomIntRange(1, 10000, Galaxy.RandomState));

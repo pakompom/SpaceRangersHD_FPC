@@ -830,10 +830,7 @@ begin
   Result.SetTextAlignX(taxLeft);
   Result.SetTextAlignY(tayAuto);
   Result.SetTextColor(CurrentPixelFormat.PackRgbBytes(205, 205, 205));
-  if MobileDpScale > 0 then
-    Result.SetText(Caption)
-  else
-    Result.SetText(Caption + '.');
+  Result.SetText(Caption);
   Result.HelpText := Caption;
   Result.SetTextAlignY(tayTop);
   Result.SetSize(Classes.Point(Result.ClientSize.X, Result.ClientSize.Y + 1));
@@ -1347,7 +1344,7 @@ begin
   SetOptionValue('RobotMusic', 1);
   SetOptionValue('RobotMusicVolume', 75);
   ActiveGroupIndex := SavedGroup;
-  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMax'), mbgOK or mbgUnused04);
+  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMax'), mbgOK);
 end;
 
 procedure TfCfgSettings.MediumPresetClicked(Sender: TObjectGI);
@@ -1405,7 +1402,7 @@ begin
   SetOptionValue('RobotMusic', 1);
   SetOptionValue('RobotMusicVolume', 75);
   ActiveGroupIndex := SavedGroup;
-  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMiddle'), mbgOK or mbgUnused04);
+  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMiddle'), mbgOK);
 end;
 
 procedure TfCfgSettings.LowPresetClicked(Sender: TObjectGI);
@@ -1464,7 +1461,7 @@ begin
   SetOptionValue('RobotMusic', 0);
   SetOptionValue('RobotMusicVolume', 75);
   ActiveGroupIndex := SavedGroup;
-  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMin'), mbgOK or mbgUnused04);
+  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.AutoMin'), mbgOK);
 end;
 
 procedure TfCfgSettings.AutoPresetClicked(Sender: TObjectGI);
@@ -1614,7 +1611,7 @@ begin
   SetOptionValue('RobotMusic', Ord(ClockMHz >= 1500));
   SetOptionValue('RobotMusicVolume', 75);
   ActiveGroupIndex := SavedGroup;
-  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.Auto'), mbgOK or mbgUnused04);
+  ShowMessageBoxGI(Self, LookupLocalizedTextByKey('FormCfgSettings.Auto'), mbgOK);
 end;
 
 procedure TfCfgSettings.CancelClicked(Sender: TObjectGI);

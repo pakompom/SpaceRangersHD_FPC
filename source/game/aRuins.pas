@@ -594,22 +594,22 @@ begin
   Text := IntToStr(ShopGoods[GoodsTextOrder[0]].Count);
   for I := 1 to 7 do
     Text := Text + ',' + IntToStr(ShopGoods[GoodsTextOrder[Byte(I)]].Count);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesa'), Text); // 'ShopGoods'
+  Block.AddParam('ShopGoods', Text);
   Text := IntToStr(ShopGoods[GoodsTextOrder[0]].PurchasePrice);
   for I := 1 to 7 do
     Text := Text + ',' + IntToStr(ShopGoods[GoodsTextOrder[Byte(I)]].PurchasePrice);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesaSrakloe'), Text); // 'ShopGoodsSale'
+  Block.AddParam('ShopGoodsSale', Text);
   Text := IntToStr(ShopGoods[GoodsTextOrder[0]].BaseSalePrice);
   for I := 1 to 7 do
     Text := Text + ',' + IntToStr(ShopGoods[GoodsTextOrder[Byte(I)]].BaseSalePrice);
-  Block.AddParam(DecodeTextW('SihrolpaGloiordesaBruhy'), Text); // 'ShopGoodsBuy'
-  ShopBlock := Block.AddBlockByPath(DecodeTextW('EdqeSahloEp')); // 'EqShop'
+  Block.AddParam('ShopGoodsBuy', Text);
+  ShopBlock := Block.AddBlockByPath('EqShop');
   if (EquipmentShop <> nil) and (EquipmentShop.Count > 0) then
   begin
     for I := 0 to EquipmentShop.Count - 1 do
     begin
       Item := EquipmentShop[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Int64(Item.Id));
       Item.SaveToBlock(ShopBlock.AddBlockByPath(Text));
     end;
   end
@@ -620,21 +620,21 @@ begin
       Item := Slot.Item;
       if Item <> nil then
       begin
-        Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + IntToStr(Int64(Item.Id));
         Item.SaveToBlock(ShopBlock.AddBlockByPath(Text));
       end;
     end;
-  ShopBlock.AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
-  with Block.AddBlockByPath(DecodeTextW('Sataokrgalgae')) do // 'Storage'
+  ShopBlock.AddParam('AddItem', '');
+  with Block.AddBlockByPath('Storage') do
   begin
     for I := 0 to GetPlayer.StorageEntries.Count - 1 do
       if PStorageEntry(GetPlayer.StorageEntries[I]).LocationOwner = Self then
       begin
         Item := PStorageEntry(GetPlayer.StorageEntries[I]).Item;
-        Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + IntToStr(Int64(Item.Id));
         Item.SaveToBlock(AddBlockByPath(Text));
       end;
-    AddParam(DecodeTextW('AodEdrIstaelma'), ''); // 'AddItem'
+    AddParam('AddItem', '');
   end;
 end;
 
@@ -649,22 +649,22 @@ var
   ShopBlock: TBlockParEC;
 begin
   inherited LoadFromBlock(Block);
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordes')); // 'ShopGoods'
+  Text := Block.GetParam('ShopGoods');
   for I := 0 to 7 do
     ShopGoods[GoodsTextOrder[TGoodsIndex(I)]].Count := StrToInt(ExtractDelimitedPartW(Text, I, ','));
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordesaSrakloe')); // 'ShopGoodsSale'
+  Text := Block.GetParam('ShopGoodsSale');
   for I := 0 to 7 do
     ShopGoods[GoodsTextOrder[TGoodsIndex(I)]].PurchasePrice := StrToInt(ExtractDelimitedPartW(Text, I, ','));
-  Text := Block.GetParam(DecodeTextW('SihrolpaGloiordesaBruhy')); // 'ShopGoodsBuy'
+  Text := Block.GetParam('ShopGoodsBuy');
   for I := 0 to 7 do
     ShopGoods[GoodsTextOrder[TGoodsIndex(I)]].BaseSalePrice := StrToInt(ExtractDelimitedPartW(Text, I, ','));
-  ShopBlock := Block.GetBlockByPath(DecodeTextW('EdqeSahloEp')); // 'EqShop'
+  ShopBlock := Block.GetBlockByPath('EqShop');
   if (EquipmentShop <> nil) and (EquipmentShop.Count > 0) then
   begin
     for I := 0 to EquipmentShop.Count - 1 do
     begin
       Item := EquipmentShop[I];
-      Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+      Text := 'ItemId' + IntToStr(Int64(Item.Id));
       Item.LoadFromBlock(ShopBlock.GetBlockByPath(Text));
     end;
   end
@@ -675,11 +675,11 @@ begin
       Item := Slot.Item;
       if Item <> nil then
       begin
-        Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + IntToStr(Int64(Item.Id));
         Item.LoadFromBlock(ShopBlock.GetBlockByPath(Text));
       end;
     end;
-  Text := ShopBlock.GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+  Text := ShopBlock.GetParam('AddItem');
   for I := 0 to CountDelimitedPartsW(Text, ',') - 1 do
   begin
     Name := ExtractDelimitedPartW(Text, I, ',');
@@ -704,16 +704,16 @@ begin
         Break;
       end;
   end;
-  with Block.GetBlockByPath(DecodeTextW('Sataokrgalgae')) do // 'Storage'
+  with Block.GetBlockByPath('Storage') do
   begin
     for I := 0 to GetPlayer.StorageEntries.Count - 1 do
       if PStorageEntry(GetPlayer.StorageEntries[I]).LocationOwner = Self then
       begin
         Item := PStorageEntry(GetPlayer.StorageEntries[I]).Item;
-        Text := DecodeTextW('ImtreamrIodo') + IntToStr(Int64(Item.Id)); // 'ItemId'
+        Text := 'ItemId' + IntToStr(Int64(Item.Id));
         Item.LoadFromBlock(GetBlockByPath(Text));
       end;
-    Text := GetParam(DecodeTextW('AodEdrIstaelma')); // 'AddItem'
+    Text := GetParam('AddItem');
     for I := 0 to CountDelimitedPartsW(Text, ',') - 1 do
     begin
       Name := ExtractDelimitedPartW(Text, I, ',');
