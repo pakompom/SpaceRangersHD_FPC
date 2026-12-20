@@ -8505,6 +8505,8 @@ begin
     if TurnCalculationThread.IdleEvent = 0 then
       ;
   SetGameEvent(TalkCompletedEvent);
+  // The next request stays signaled even if the worker starts another
+  // conversation before we enter WaitGameEvents.
   Events[0] := TurnCalculationThread.IdleEvent;
   Events[1] := TalkRequestEvent;
   EventList := @Events;

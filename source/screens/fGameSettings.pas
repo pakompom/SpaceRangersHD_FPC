@@ -705,8 +705,6 @@ begin
       Exit;
     for I := 1 to GalaxyWarmupTurns do
     begin
-      if I mod 20 = 0 then
-        SysUtils.Sleep(1);
       StartPlayerStarTurnCalculation;
       WaitForCalculation;
       if IsStopRequested or ExitScreenLoop then

@@ -36,7 +36,6 @@ type
 implementation
 
 uses
-  SysUtils,
   EC_Mem,
   Types;
 
@@ -130,7 +129,6 @@ begin
     Inc(FillAvailable, ByteCount);
     if Integer(SourceFile.GetPointer) > FileSize then
       EndOfFile := True;
-    SysUtils.Sleep(0);
   end;
 end;
 

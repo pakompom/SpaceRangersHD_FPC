@@ -14347,7 +14347,6 @@ begin
   begin
     ResetGameEvent(ScriptUiRequestEvent);
     TalkScripted := False;
-    SysUtils.Sleep(10);
     Result := True;
   end;
 end;

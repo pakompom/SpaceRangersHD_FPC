@@ -4117,8 +4117,6 @@ begin
     ab_Polygon_SelectVisibilityCell;
     ab_Polygon_ProjectVisiblePoints;
   end;
-  if ArcadeViewMode = 5 then
-    SysUtils.Sleep(10);
   InvalidateFrame;
   Background := GetByName('StarField') as TStarFieldGI;
   Background.UpdateBackgroundBounds;

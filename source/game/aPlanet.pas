@@ -2992,10 +2992,7 @@ begin
     ResetGameEvent(TalkRequestEvent);
   end
   else
-  begin
-    SysUtils.Sleep(10);
     Result := True;
-  end;
 end;
 
 procedure TPlanet.UpdateOwnerFlags;

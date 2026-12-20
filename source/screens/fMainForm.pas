@@ -367,9 +367,6 @@ begin
   if (Galaxy <> nil) and not Galaxy.Destroying then
     Galaxy.Free;
   Galaxy := nil;
-  // Retained native wait follows clearing the global, even on the standalone path.
-  while (Galaxy <> nil) and Galaxy.Destroying do
-    SysUtils.Sleep(1);
   I := 0;
   while FindControlByPath('TempGAI' + IntToStr(I)) <> nil do
   begin
