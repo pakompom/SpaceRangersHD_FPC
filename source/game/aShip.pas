@@ -7078,12 +7078,25 @@ function TShip.GetTotalStatBonus(BonusKind: TEquipmentBonusKind): Integer;
 var
   Item: TEquipment;
   I, Strength: Integer;
+  MayDelegate, IsDominator: Boolean;
 begin
   Result := GetOwnStatBonus(BonusKind);
+  MayDelegate := Self is TTranclucator;
+  IsDominator := Self is TKling;
   for I := 0 to Inventory.Count - 1 do
   begin
     Item := Inventory[I];
-    if ((I = 0) or (Item.EquippedFlag <> 0)) and IsEquipmentUsable(Item) then
+    // The hull in slot zero counts even with its equipped flag clear.
+    if (I <> 0) and (Item.EquippedFlag = 0) then
+      Continue;
+
+    // These are the only three sources of bonuses in TEquipment.GetStatBonus.
+    // Without them even usable gear adds zero. Preserve the tech check when
+    // it can follow a tranclucator's owner or look up Dominator tech levels.
+    if (Item <> nil) and (Item.MicroModuleIndex = 0) and (Item.SpecialModuleIndex = 0)
+        and (Item.ExtraSpecials = nil) and not MayDelegate and (IsDominator or (Item.OwnerId <> oiDominator)) then
+      Continue;
+    if IsEquipmentUsable(Item) then
       Inc(Result, GetEquipmentStatBonus(BonusKind, Item));
   end;
   if Artefacts <> nil then
