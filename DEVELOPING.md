@@ -45,13 +45,13 @@ then update the `vendor/fpc` submodule.
   For a helper needing ordinary precision, account for both settings and restore
   any floating-point environment you change.
 
-- **`Extended` depends on the target ABI.**
-  Linux x86-64, Intel macOS and 32-bit x86 use the 80-bit x87 format.
-  Win64, ARM64 and Wasm use the size of `Double`. The compiler can keep
-  proven Single and Double inputs in SSE registers on x86-64. Use the RTL
-  routines to keep x87 and SSE rounding modes in sync. Keep the original
-  source types because `DELPHIORDER` uses them for scheduling even when
-  their storage sizes match.
+- **Pascal `Extended` is 8 bytes on every game target.**
+  The build passes `-dFPC_DOUBLE_EXTENDED` to the x86 target RTL, packages
+  and game to match Win64, ARM and Wasm. Use the same flags for standalone
+  tests. Keep the original source types because `DELPHIORDER` uses them
+  for scheduling. Use `ctypes.clongdouble` for a C library's `long double`.
+  PC24 operations can still overflow or underflow at the limits of
+  `Single`, even when the destination is `Extended`.
 
 - **Stateful expressions need not run left-to-right.**
   `DELPHIORDER` changes FPC's usual scheduling independently of `LEGACYPC24`.

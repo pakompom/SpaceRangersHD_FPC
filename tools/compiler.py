@@ -425,6 +425,10 @@ def prepare_target_runtime(
         llvm_flags += ("-CpARMV7A", "-CfVFPV3_D16", "-CaEABI", "-gw3")
     if plan.llvm and target in ("linux", "android", "switch", "win32", "win64"):
         llvm_flags += ("-Aclang-llvm",)
+    if cpu in ("i386", "x86_64"):
+        # Match the other targets' 8-byte Pascal Extended in the game and
+        # its RTL. The compiler bootstrap retains the host's native types.
+        llvm_flags += ("-dFPC_DOUBLE_EXTENDED",)
     if cpu == "x86_64":
         llvm_flags += ("-CpX86-64-V2", "-CfX86-64-V2")
         # FPC defaults Intel macOS to 10.8. The app and native renderer
