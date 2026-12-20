@@ -51,7 +51,6 @@ type
   TObjectGI = class(TObjectEx)
     FirstChild: TObjectGI;
     LastChild: TObjectGI;
-    DepthHint: TObjectGI;
     PrevSibling: TObjectGI;
     NextSibling: TObjectGI;
     Parent: TObjectGI;
@@ -165,7 +164,6 @@ type
     destructor Destroy; override;
     procedure FreeOwnedChildren;
     procedure AttachOwnedChild(Child: TObjectGI);
-    procedure InsertOwnedChildBefore(BeforeChild: TObjectGI; Child: TObjectGI);
     procedure InsertOwnedChildByDepth(Child: TObjectGI; NewDepth: Double);
     procedure FreeOwnedChild(Child: TObjectGI);
     procedure UnlinkOwnedChild(Child: TObjectGI);
@@ -185,6 +183,8 @@ type
     procedure DispatchNamedEvent(EventKind: TNamedControlEventGI; Param1: Integer; Param2: Integer);
     procedure InvalidateChildren(IncludePanels: Boolean);
     procedure ReloadFromBlock;
+  private
+    DepthHint, PreviousDepthHint: TObjectGI;
   end;
 
   PCursorStateGI = PointerToTCursorStateGI;
@@ -492,7 +492,10 @@ begin
   OriginPoint.X := 0;
   OriginPoint.Y := 0;
   if (Parent <> nil) and (Depth <> 0) then
+  begin
     Parent.DepthHint := nil;
+    Parent.PreviousDepthHint := nil;
+  end;
   Depth := 0;
   PositionModeW := False;
   Active := True;
@@ -515,11 +518,29 @@ begin
   Child.MessageLoop := MessageLoop;
 end;
 
-procedure TObjectGI.InsertOwnedChildBefore(BeforeChild, Child: TObjectGI);
+procedure TObjectGI.InsertOwnedChildByDepth(Child: TObjectGI; NewDepth: Double);
+var
+  BeforeChild: TObjectGI;
 begin
+  Child.Depth := NewDepth;
+  // Salvos alternate between two layers (weapons and damage labels).
+  // Each hint is the first match for its depth. A higher layer goes
+  // before it and a lower one after it, so only ties replace a match.
+  BeforeChild := DepthHint;
+  if (BeforeChild = nil) or (BeforeChild.Depth <> NewDepth) then
+  begin
+    BeforeChild := PreviousDepthHint;
+    PreviousDepthHint := DepthHint;
+    if (BeforeChild = nil) or (BeforeChild.Depth <> NewDepth) then
+    begin
+      BeforeChild := FirstChild;
+      while (BeforeChild <> nil) and not (BeforeChild.Depth <= NewDepth) do
+        BeforeChild := BeforeChild.NextSibling;
+    end;
+  end;
+  DepthHint := Child;
   if BeforeChild <> nil then
   begin
-    DepthHint := nil;
     Child.PrevSibling := BeforeChild.PrevSibling;
     Child.NextSibling := BeforeChild;
     if BeforeChild.PrevSibling <> nil then
@@ -534,24 +555,6 @@ begin
     AttachOwnedChild(Child);
 end;
 
-procedure TObjectGI.InsertOwnedChildByDepth(Child: TObjectGI; NewDepth: Double);
-var
-  BeforeChild: TObjectGI;
-begin
-  Child.Depth := NewDepth;
-  // A salvo creates thousands of siblings on one layer. The last child
-  // inserted at that depth is already the first match for the same scan.
-  BeforeChild := DepthHint;
-  if (BeforeChild = nil) or (BeforeChild.Depth <> NewDepth) then
-  begin
-    BeforeChild := FirstChild;
-    while (BeforeChild <> nil) and not (BeforeChild.Depth <= NewDepth) do
-      BeforeChild := BeforeChild.NextSibling;
-  end;
-  InsertOwnedChildBefore(BeforeChild, Child);
-  DepthHint := Child;
-end;
-
 procedure TObjectGI.FreeOwnedChild(Child: TObjectGI);
 begin
   UnlinkOwnedChild(Child);
@@ -561,7 +564,12 @@ end;
 procedure TObjectGI.UnlinkOwnedChild(Child: TObjectGI);
 begin
   if DepthHint = Child then
-    DepthHint := nil;
+  begin
+    DepthHint := PreviousDepthHint;
+    PreviousDepthHint := nil;
+  end
+  else if PreviousDepthHint = Child then
+    PreviousDepthHint := nil;
   if Child.PrevSibling <> nil then
     Child.PrevSibling.NextSibling := Child.NextSibling;
   if Child.NextSibling <> nil then
