@@ -1621,7 +1621,14 @@ begin
 end;
 
 procedure TWarrior.ManeuverFlagship;
+type
+  TShipStats = record
+    MinRange, MaxRange: Integer;
+    Attack: Single;
+    Defense, Repair: Double;
+  end;
 var
+  EnemyStats, AllyStats: array of TShipStats;
   Enemies: TList;
   SupportWeight: Single;
   OwnMinRange, OwnMaxRange: Integer;
@@ -1714,12 +1721,24 @@ var
       Result := Point;
   end;
 
+  procedure PrepareStats(Ship: TShip; IsEnemy: Boolean; out Stats: TShipStats);
+  begin
+    GetWeaponRangeBounds(Ship, Stats.MinRange, Stats.MaxRange);
+    if IsEnemy then
+    begin
+      Stats.Attack := Ship.CalculateAttackStrength * (1 + AreaWeaponScore(Ship) * (0.1 * RemapClamped(SupportWeight, 0, 2, 0.1, 1)));
+      Stats.Repair := Ship.GetRepairStrengthFactor;
+    end
+    else
+      Stats.Attack := Ship.CalculateAttackStrength;
+    Stats.Defense := Ship.CalculateDefenseStrength;
+  end;
+
   function EvaluatePosition(Point: TPointF): Single;
   var
     Ship: TShip;
     AttackPotential, SupportPotential, IncomingStrength, NodeValue, Benefit, Risk, Threat, BestEnemyPotential: Single;
     Distance, HookRange: Single;
-    Minimum, Maximum: Integer;
     ShipDistance, Attack: Single;
     I: Integer;
     Item: TItem;
@@ -1732,12 +1751,11 @@ var
     for I := 0 to Enemies.Count - 1 do
     begin
       Ship := Enemies[I];
-      GetWeaponRangeBounds(Ship, Minimum, Maximum);
       ShipDistance := PointDistance(Point, Ship.Position);
-      Attack := Ship.CalculateAttackStrength * (1 + AreaWeaponScore(Ship) * (0.1 * RemapClamped(SupportWeight, 0, 2, 0.1, 1)));
-      Threat := Attack * RemapClamped(ShipDistance, Minimum, Maximum, 1, 0);
+      Attack := EnemyStats[I].Attack;
+      Threat := Attack * RemapClamped(ShipDistance, EnemyStats[I].MinRange, EnemyStats[I].MaxRange, 1, 0);
       if Attack * 0.99 > Threat then
-        Threat := Threat + (Attack - Threat) * Ship.Speed / (Ship.Speed + ShipDistance - Minimum);
+        Threat := Threat + (Attack - Threat) * Ship.Speed / (Ship.Speed + ShipDistance - EnemyStats[I].MinRange);
       if Ship.OrderTarget = Self then
         Threat := Threat * RemapClamped(Speed / Max(1, Ship.Speed), 0.5, 1, 0, 1);
       IncomingStrength := IncomingStrength + Threat;
@@ -1746,8 +1764,8 @@ var
         Threat := Threat + (Attack - Threat) * Speed / (Speed + ShipDistance - OwnMinRange);
       Threat :=
           Threat
-              / (Max(OwnAttack, Ship.CalculateDefenseStrength)
-                  * (1 + Ship.GetRepairStrengthFactor * (0.1 * RemapClamped(SupportWeight, 0, 2, 1, 0.1))));
+              / (Max(OwnAttack, EnemyStats[I].Defense)
+                  * (1 + EnemyStats[I].Repair * (0.1 * RemapClamped(SupportWeight, 0, 2, 1, 0.1))));
       if (Ship is TKling) and ((Ship as TKling).KlingType = ktBertor) then
         Threat := 1.5 * Threat;
       if Threat > BestEnemyPotential then
@@ -1758,16 +1776,15 @@ var
     for I := 0 to Allies.Count - 1 do
     begin
       Ship := Allies[I];
-      GetWeaponRangeBounds(Ship, Minimum, Maximum);
       ShipDistance := PointDistance(Point, Ship.Position);
-      Attack := Ship.CalculateAttackStrength;
+      Attack := AllyStats[I].Attack;
       SupportPotential :=
           SupportPotential
-              + Attack * RemapClamped(ShipDistance, OwnMinRange, OwnMaxRange, 1, 0) / Max(OwnAttack, Ship.CalculateDefenseStrength);
-      Threat := Attack * RemapClamped(ShipDistance, Minimum, Maximum, 1, 0);
+              + Attack * RemapClamped(ShipDistance, OwnMinRange, OwnMaxRange, 1, 0) / Max(OwnAttack, AllyStats[I].Defense);
+      Threat := Attack * RemapClamped(ShipDistance, AllyStats[I].MinRange, AllyStats[I].MaxRange, 1, 0);
       Attack := Attack - Threat;
       if Attack > Threat * 0.01 then
-        Threat := Threat + Attack * Ship.Speed / (Ship.Speed + ShipDistance - Minimum);
+        Threat := Threat + Attack * Ship.Speed / (Ship.Speed + ShipDistance - AllyStats[I].MinRange);
       IncomingStrength := IncomingStrength - 0.5 * Threat;
     end;
     if GetCargoHook <> nil then
@@ -1875,6 +1892,14 @@ begin
   AttackWeight := 1;
   SupportWeight := RemapClamped(AllyAreaScore * EnemyRepair - EnemyAreaScore * AllyRepair, -100, 100, -2, 2);
   FearWeight := RemapClamped(GetHull.HullPoints, 0, GetHull.Weight, 2, 0.75);
+  // Every candidate sees the same ships after BoostWithNodes. Read their gear
+  // once per maneuver, keeping the original Single rounding of weighted attack.
+  SetLength(EnemyStats, Enemies.Count);
+  for I := 0 to Enemies.Count - 1 do
+    PrepareStats(Enemies[I], True, EnemyStats[I]);
+  SetLength(AllyStats, Allies.Count);
+  for I := 0 to Allies.Count - 1 do
+    PrepareStats(Allies[I], False, AllyStats[I]);
   BestShip := nil;
   BestShipScore := 0;
   for I := 0 to Allies.Count - 1 do
