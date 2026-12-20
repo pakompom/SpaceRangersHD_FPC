@@ -5383,12 +5383,16 @@ begin
   begin
     if Src.Target <> nil then
     begin
+      // Each internal target has one clone. External jumps keep the pointer copied above.
       SrcTarget := Source.First;
       DestTarget := First;
       while SrcTarget <> nil do
       begin
         if Src.Target = SrcTarget then
+        begin
           Dest.Target := DestTarget;
+          Break;
+        end;
         SrcTarget := SrcTarget.Next;
         DestTarget := DestTarget.Next;
       end;
@@ -6518,6 +6522,9 @@ var
   Item: TCodeUnitEC;
   i: Integer;
 begin
+  // A failed lookup leaves the previous binding intact, including in nested code.
+  if (Scope <> nil) and (Scope.Count = 0) then
+    Exit;
   Item := First;
   while Item <> nil do
   begin
