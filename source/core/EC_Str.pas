@@ -718,40 +718,8 @@ begin
 end;
 
 function ReplaceAllWideString(const Text, Search, Replacement: WideString): WideString;
-var
-  TextLength, SearchLength, i, j: Integer;
 begin
-  Result := '';
-  TextLength := Length(Text);
-  SearchLength := Length(Search);
-  if (TextLength < SearchLength) or (TextLength < 1) or (SearchLength < 1) then
-  begin
-    Result := Text;
-    Exit
-  end;
-  i := 0;
-  while i <= TextLength - SearchLength do
-  begin
-    j := 0;
-    while j < SearchLength do
-    begin
-      if Text[i + j + 1] <> Search[j + 1] then
-        Break;
-      Inc(j);
-    end;
-    if j >= SearchLength then
-    begin
-      Result := Result + Replacement;
-      Inc(i, SearchLength);
-    end
-    else
-    begin
-      Result := Result + Text[i + 1];
-      Inc(i);
-    end;
-  end;
-  if i < TextLength then
-    Result := Result + Copy(Text, i + 1, TextLength - i);
+  Result := SysUtils.WideStringReplace(Text, Search, Replacement, [rfReplaceAll]);
 end;
 
 function CardinalToHexWideString(Value: Cardinal): WideString;

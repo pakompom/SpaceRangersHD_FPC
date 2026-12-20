@@ -1376,7 +1376,8 @@ begin
   Entry := InternedFileListHeadRef^;
   while Entry <> nil do
   begin
-    if Entry.FileRef.GetFileName = FileName then
+    // GetFileName would copy a Windows BSTR for every entry in this scan.
+    if Entry.FileRef.FileName = FileName then
     begin
       Result := Entry;
       Exit
