@@ -776,7 +776,7 @@ var
   procedure DrawPoints;
   var
     Batch: array[0..128 * 6 - 1] of TSDL_Vertex;
-    R: TSDL_Rect;
+    R, Bounds: TSDL_Rect;
     J, N: Integer;
     CX, CY: Single;
     Color: TSDL_Color;
@@ -791,6 +791,11 @@ var
     end;
 
   begin
+    Bounds := Default(TSDL_Rect);
+    Bounds.W := RasterWidth;
+    Bounds.H := RasterHeight;
+    if ClipPtr <> nil then
+      Bounds := Clip;
     N := 0;
     for J := 0 to Count - 1 do
     begin
@@ -808,6 +813,11 @@ var
         CheckGameSDL(SDL_RenderFillRect(GameSDLRenderer, @R), 'SDL_RenderFillRect');
         Continue;
       end;
+      // Particle effects can span the whole system. Cull the rounded
+      // pixel footprint before expanding each point into six vertices.
+      if (R.X >= Bounds.X + Bounds.W) or (R.Y >= Bounds.Y + Bounds.H)
+          or (R.X + R.W <= Bounds.X) or (R.Y + R.H <= Bounds.Y) then
+        Continue;
       // Keep differently colored stars and antialiased edges in one ordered draw.
       Emit(R.X, R.Y);
       Emit(R.X + R.W, R.Y);
@@ -815,12 +825,14 @@ var
       Emit(R.X + R.W, R.Y);
       Emit(R.X, R.Y + R.H);
       Emit(R.X + R.W, R.Y + R.H);
-      if (N = Length(Batch)) or (J = Count - 1) then
+      if N = Length(Batch) then
       begin
         Submit(@Batch, N);
         N := 0;
       end;
     end;
+    if N <> 0 then
+      Submit(@Batch, N);
   end;
 
   procedure DrawEdge(const A, B: TSDL_Vertex);
