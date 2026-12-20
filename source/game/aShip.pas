@@ -2291,7 +2291,14 @@ begin
       if (GetPlayer <> Self) and (TypeId <> stTranclucator) then
       begin
         AutoEquipInventory;
-        AutoEquipArtefacts;
+        // AutoEquipInventory ends with RefreshDerivedStats. Only this adjacent
+        // call can skip a second refresh when there are no artefacts to equip.
+        // An extra hull can change slot counts during a rebuild, and the
+        // artefact chooser also inspects weapons the first refresh skipped.
+        if (Artefacts.Count <> 0)
+            or ((GetSlotCountForItemType(t_Artefact) > 0)
+                and ((WeaponCount <> UsableWeaponCount) or (CountCarriedEquipmentByType(t_Hull) <> 0))) then
+          AutoEquipArtefacts;
         if InNormalSpace then
           DropCargoUntilNotOverloaded;
         if not (Self is TRuins) and (DaysSincePlayerSeen > 100) and ((aGalaxy.Galaxy.CurrentTurn + Id) mod 50 = 0) then
@@ -8705,6 +8712,12 @@ end;
 
 function TShip.EvaluateItem(Item: TItem; PriceMode: Byte): Single;
 begin
+  // TKling inherits TShip.AdjustItemEvaluation, which recalculates Effectiveness
+  // before reading it. Overrides may use the first score. Weapon variation
+  // uses a local seed with chaotic random temporarily disabled, but removing
+  // an equipped weapon during evaluation can run scripts.
+  if (Self.ClassType = TKling) and (Item is TEquipment) and (TEquipment(Item).EquippedFlag = 0) then
+    Exit(AdjustItemEvaluation(Item, PriceMode, 0));
   Result := AdjustItemEvaluation(Item, PriceMode, CalculateItemEffectiveness(Item));
 end;
 
