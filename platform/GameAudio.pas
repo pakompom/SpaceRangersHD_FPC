@@ -42,6 +42,7 @@ type
     Notifications: array of TDSPositionNotify;
     procedure UpdateGains;
     function Sample(Frame, Channel: Integer): Single;
+    procedure NotifyRange(FirstByte, AfterByte: Cardinal);
     procedure Mix(Output: PSingle; Frames: Integer);
   public
     constructor Create(AOwner: TGameSound; const Format: TSoundWaveFormat; ByteCount: Cardinal);
@@ -273,9 +274,27 @@ begin
   end;
 end;
 
+procedure TGameSoundBuffer.NotifyRange(FirstByte, AfterByte: Cardinal);
+var
+  Notice: Integer;
+begin
+  for Notice := 0 to High(Notifications) do
+    if (Notifications[Notice].Offset >= FirstByte) and (Notifications[Notice].Offset < AfterByte) then
+    begin
+      // Stop here, before another sample can wrap into stale ring data.
+      // The decoder thread may not run until after this mixer block.
+      if Notifications[Notice].StopPlayback then
+      begin
+        Playing := False;
+        Cursor := 0;
+      end;
+      SetGameEvent(Notifications[Notice].EventHandle);
+    end;
+end;
+
 procedure TGameSoundBuffer.Mix(Output: PSingle; Frames: Integer);
 var
-  Index, FrameCount, Frame, NextFrame, Channel, Notice: Integer;
+  Index, FrameCount, Frame, NextFrame, Channel, LastFrame: Integer;
   OldByte, NewByte: Cardinal;
   Fraction, Step, Value: Double;
   Wrapped: Boolean;
@@ -285,12 +304,19 @@ begin
   FrameCount := Length(Data) div Wave.BlockAlign;
   if FrameCount = 0 then
     Exit;
+  // During the final drain only the end marker remains. Resampling must
+  // never interpolate the last valid frame with data beyond the marker.
+  LastFrame := -1;
+  if (Length(Notifications) = 1) and Notifications[0].StopPlayback then
+    LastFrame := Notifications[0].Offset div Wave.BlockAlign;
   Step := Wave.SamplesPerSecond / 44100;
   for Index := 0 to Frames - 1 do
   begin
     Frame := Trunc(Cursor);
     NextFrame := Frame + 1;
-    if NextFrame >= FrameCount then
+    if Frame = LastFrame then
+      NextFrame := Frame
+    else if NextFrame >= FrameCount then
       if Looping then
         NextFrame := 0
       else
@@ -309,9 +335,12 @@ begin
     Cursor := Cursor + Step;
     Wrapped := Cursor >= FrameCount;
     NewByte := Min(Trunc(Cursor), FrameCount) * Wave.BlockAlign;
-    for Notice := 0 to High(Notifications) do
-      if (Notifications[Notice].Offset >= OldByte) and (Notifications[Notice].Offset < NewByte) then
-        SetGameEvent(Notifications[Notice].EventHandle);
+    if Length(Notifications) <> 0 then
+    begin
+      NotifyRange(OldByte, NewByte);
+      if not Playing then
+        Break;
+    end;
     if Wrapped then
     begin
       if not Looping then
@@ -323,9 +352,9 @@ begin
       while Cursor >= FrameCount do
         Cursor := Cursor - FrameCount;
       NewByte := Trunc(Cursor) * Wave.BlockAlign;
-      for Notice := 0 to High(Notifications) do
-        if Notifications[Notice].Offset < NewByte then
-          SetGameEvent(Notifications[Notice].EventHandle);
+      NotifyRange(0, NewByte);
+      if not Playing then
+        Break;
     end;
   end;
 end;

@@ -48,9 +48,10 @@ type
     Next: TSoundBuffer;
     AutoRelease: Boolean;
     Streaming: Boolean;
+    StreamDraining: Boolean;
     DirectBuffer: IDirectSoundBuffer;
     Notify: IDirectSoundNotify;
-    StreamEvents: array of TGameEventHandle;
+    ShutdownEvent, RefillEvent, EndEvent: TGameEventHandle;
     BufferBytes: Integer;
     WaveFormat: TSoundWaveFormat;
     Volume: Single;
@@ -59,7 +60,6 @@ type
     SoundGroup: Integer;
     Controller: TSoundBufferControl;
     WriteOffset: Integer;
-    LastPlayCursor: Cardinal;
     constructor Create(Kind: TSoundBufferKind);
     destructor Destroy; override;
     procedure Clear;
@@ -115,8 +115,6 @@ uses
 const
   UnsignedPcmSilence = $80;
   StreamChunkCount = 3;
-  StopSlot = 0;
-  FirstChunkSlot = 1;
 
 function SoundErrorText(Code: Integer): AnsiString;
 begin
@@ -244,29 +242,26 @@ begin
 end;
 
 constructor TSoundBuffer.Create(Kind: TSoundBufferKind);
-var
-  i: Integer;
 begin
   inherited Create;
   Volume := 1;
   VolumeScale := 1;
   // Shutdown can arrive before InitStream or between tracks. Keep the manual
-  // stop event across Clear and reset only chunk notifications on Play.
+  // stop event across Clear and reset only playback notifications on Play.
   if Kind = sbStream then
   begin
-    SetLength(StreamEvents, FirstChunkSlot + StreamChunkCount);
-    for i := 0 to High(StreamEvents) do
-      StreamEvents[i] := CreateGameEvent(i = StopSlot, False);
+    ShutdownEvent := CreateGameEvent(True, False);
+    RefillEvent := CreateGameEvent(False, False);
+    EndEvent := CreateGameEvent(False, False);
   end;
 end;
 
 destructor TSoundBuffer.Destroy;
-var
-  Event: TGameEventHandle;
 begin
   Clear;
-  for Event in StreamEvents do
-    CloseGameEvent(Event);
+  CloseGameEvent(ShutdownEvent);
+  CloseGameEvent(RefillEvent);
+  CloseGameEvent(EndEvent);
   inherited Destroy;
 end;
 
@@ -286,6 +281,7 @@ begin
     DirectBuffer := nil;
     BufferBytes := 0;
     Streaming := False;
+    StreamDraining := False;
     FillChar(WaveFormat, SizeOf(WaveFormat), 0);
   finally
     SoundManager.Lock.Leave;
@@ -316,11 +312,10 @@ var
 begin
   SoundManager.Lock.Enter;
   try
-    if StreamEvents = nil then
+    if ShutdownEvent = 0 then
       raise EGameDiagnosticException.Create('InitStream requires a streaming buffer');
     Clear;
     WriteOffset := 0;
-    LastPlayCursor := 0;
     BufferBytes := ChunkBytes;
     WaveFormat := Format^;
     Status := SoundManager.DirectSound.CreateSoundBuffer(WaveFormat, ChunkBytes * StreamChunkCount, DirectBuffer);
@@ -329,11 +324,9 @@ begin
     CheckSoundStatus(Status, 'QueryInterface(stream notifications)');
     for i := 0 to High(Positions) do
     begin
-      Positions[i].EventHandle := StreamEvents[FirstChunkSlot + i];
-      if i = 0 then
-        Positions[i].Offset := ChunkBytes * StreamChunkCount - 1
-      else
-        Positions[i].Offset := i * ChunkBytes - 1;
+      Positions[i].EventHandle := RefillEvent;
+      Positions[i].StopPlayback := False;
+      Positions[i].Offset := (i + 1) * ChunkBytes - 1;
     end;
     Status := Notify.SetNotificationPositions(Length(Positions), @Positions[0]);
     CheckSoundStatus(Status, 'SetNotificationPositions(stream)');
@@ -397,105 +390,71 @@ end;
 
 function TSoundBuffer.WriteStream(Mode: TStreamWrite; var Decoder: TOggWorker): Boolean;
 var
-  Offset: Integer;
-  Dest: Pointer;
-  LockedBytes: Cardinal;
-  Status, ReadBytes, WantedBytes: Integer;
-  Temp: Pointer;
-  PlayCursor, WriteCursor, PlayedChunkStart: Cardinal;
+  Dest, Temp: Pointer;
+  LockedBytes, PlayCursor: Cardinal;
+  Status, ReadBytes, WantedBytes, RingBytes, PlayingOffset: Integer;
+  LastSample: TDSPositionNotify;
 begin
-  SoundManager.Lock.Enter;
-  Result := False;
-  try
-    if not Streaming then
-      Exit;
-    if DirectBuffer = nil then
-      Exit;
-    if Mode = swPrime then
-    begin
-      Offset := 0;
-      WantedBytes := BufferBytes * StreamChunkCount;
-    end
-    else
-    begin
-      DirectBuffer.GetCurrentPosition(@PlayCursor, @WriteCursor);
-      PlayedChunkStart := PlayCursor div Cardinal(BufferBytes) * Cardinal(BufferBytes);
-      if LastPlayCursor = PlayedChunkStart then
-      begin
-        Result := True;
-        Exit;
-      end;
-      LastPlayCursor := PlayedChunkStart;
-      if Cardinal(WriteOffset) >= PlayedChunkStart then
-      begin
-        if Cardinal(WriteOffset) >= WriteCursor then
-        begin
-          WantedBytes := BufferBytes * StreamChunkCount - WriteOffset;
-          Offset := WriteOffset;
-          WriteOffset := 0;
-        end
-        else
-        begin
-          Offset := (Cardinal(BufferBytes) + WriteCursor - 1) div Cardinal(BufferBytes) * Cardinal(BufferBytes);
-          if BufferBytes * StreamChunkCount <= Offset then
-          begin
-            Offset := 0;
-            WantedBytes := PlayedChunkStart;
-            WriteOffset := PlayedChunkStart;
-          end
-          else
-          begin
-            WriteOffset := 0;
-            WantedBytes := BufferBytes * StreamChunkCount - Offset;
-          end;
-        end;
-      end
-      else
-      begin
-        Offset := WriteOffset;
-        WantedBytes := PlayedChunkStart - Cardinal(Offset);
-        if WantedBytes <= 0 then
-        begin
-          Result := True;
-          Exit;
-        end;
-        Inc(WriteOffset, WantedBytes);
-      end;
-    end;
-    ReadBytes := WantedBytes;
-    Temp := AllocEC(ReadBytes);
-    try
-      if ReadVorbisSamples(Decoder, Temp, ReadBytes) = 0 then
-        ReadBytes := 0;
-      if ReadBytes > 0 then
-      begin
-        Dest := nil;
-        LockedBytes := 0;
-        Status := DirectBuffer.Lock(Offset, ReadBytes, @Dest, @LockedBytes, nil, nil, 0);
-        CheckSoundStatus(Status, 'Lock(write stream)');
-        System.Move(Pointer(Temp)^, Pointer(Dest)^, ReadBytes);
-        if BufferBytes > ReadBytes then
-        begin
-          if WaveFormat.BitsPerSample = 8 then
-            System.FillChar(Pointer(PAnsiChar(Dest) + ReadBytes)^, BufferBytes - ReadBytes, UnsignedPcmSilence)
-          else
-            FillChar(Pointer(PAnsiChar(Dest) + ReadBytes)^, BufferBytes - ReadBytes, 0);
-        end;
-        Status := DirectBuffer.Unlock(Dest, LockedBytes, nil, 0);
-        CheckSoundStatus(Status, 'Unlock(write stream)');
-      end;
-    finally
-      FreeEC(Temp);
-    end;
-  finally
-    SoundManager.Lock.Leave;
+  // Only the music worker initializes, fills and clears this stream. Don't
+  // hold SoundManager.Lock across file reads or decoding. The mixer lock
+  // below protects the PCM copy and its notifications together.
+  if not Streaming or (DirectBuffer = nil) then
+    Exit(False);
+  RingBytes := BufferBytes * StreamChunkCount;
+  if Mode = swPrime then
+  begin
+    WantedBytes := RingBytes;
+    PlayingOffset := 0;
+  end
+  else
+  begin
+    // Several boundaries can pass before the worker runs. Refill every
+    // consumed chunk in order, even if the play cursor wrapped meanwhile.
+    CheckSoundStatus(DirectBuffer.GetCurrentPosition(@PlayCursor, nil), 'GetCurrentPosition(stream)');
+    PlayingOffset := Integer(PlayCursor) div BufferBytes * BufferBytes;
+    if WriteOffset = PlayingOffset then
+      Exit(True);
+    WantedBytes := BufferBytes;
   end;
-  Result := ReadBytes >= WantedBytes;
+  Temp := AllocEC(WantedBytes);
+  try
+    repeat
+      ReadBytes := WantedBytes;
+      ReadVorbisSamples(Decoder, Temp, ReadBytes);
+      if (Mode = swPrime) and (ReadBytes = 0) then
+        Exit(False);
+      Dest := nil;
+      LockedBytes := 0;
+      Status := DirectBuffer.Lock(WriteOffset, WantedBytes, @Dest, @LockedBytes, nil, nil, 0);
+      CheckSoundStatus(Status, 'Lock(write stream)');
+      try
+        if ReadBytes > 0 then
+          System.Move(Temp^, Dest^, ReadBytes);
+        if ReadBytes < WantedBytes then
+        begin
+          // The decoder can reach EOF several seconds ahead of playback.
+          // A zero-byte refill ends at the preceding byte, including at wrap.
+          LastSample.Offset := (WriteOffset + ReadBytes + RingBytes - 1) mod RingBytes;
+          LastSample.EventHandle := EndEvent;
+          LastSample.StopPlayback := True;
+          CheckSoundStatus(Notify.SetNotificationPositions(1, @LastSample), 'SetNotificationPositions(stream end)');
+          StreamDraining := True;
+        end;
+      finally
+        Status := DirectBuffer.Unlock(Dest, LockedBytes, nil, 0);
+      end;
+      CheckSoundStatus(Status, 'Unlock(write stream)');
+      WriteOffset := (WriteOffset + WantedBytes) mod RingBytes;
+    until StreamDraining or (WriteOffset = PlayingOffset);
+  finally
+    FreeEC(Temp);
+  end;
+  Result := True;
 end;
 
 procedure TSoundBuffer.Play(Looping: Boolean);
 var
-  Status, i: Integer;
+  Status: Integer;
 begin
   SoundManager.Lock.Enter;
   try
@@ -511,8 +470,8 @@ begin
     end
     else
     begin
-      for i := FirstChunkSlot to High(StreamEvents) do
-        ResetGameEvent(StreamEvents[i]);
+      ResetGameEvent(RefillEvent);
+      ResetGameEvent(EndEvent);
       Status := DirectBuffer.Play(0, 0, DSBPLAY_LOOPING);
       CheckSoundStatus(Status, 'Play(stream)');
     end;
@@ -523,29 +482,28 @@ end;
 
 function TSoundBuffer.WaitForStream(Stop, Fade, StartPlayback: TGameEventHandle; Timeout: Cardinal): TStreamWake;
 var
-  Events: array[0..2 + StreamChunkCount] of TGameEventHandle;
-  Count, Index: Integer;
+  Events: array[0..3] of TGameEventHandle;
 begin
   // Wait-any takes the first ready event. Shutdown survives track changes. The
   // worker's own stop and fade signals also interrupt deferred playback.
-  Events[0] := StreamEvents[StopSlot];
+  Events[0] := ShutdownEvent;
   Events[1] := Stop;
   Events[2] := Fade;
   if StartPlayback <> 0 then
-  begin
-    Events[3] := StartPlayback;
-    Count := 4;
-  end
+    Events[3] := StartPlayback
+  else if StreamDraining then
+    // Ignore any queued refill notification from before EOF.
+    Events[3] := EndEvent
   else
-  begin
-    for Index := 0 to StreamChunkCount - 1 do
-      Events[3 + Index] := StreamEvents[FirstChunkSlot + Index];
-    Count := Length(Events);
-  end;
-  case WaitGameEvents(Count, @Events[0], False, Timeout) of
+    Events[3] := RefillEvent;
+  case WaitGameEvents(Length(Events), @Events[0], False, Timeout) of
     WAIT_OBJECT_0, WAIT_OBJECT_0 + 1: Result := swStopped;
     WAIT_OBJECT_0 + 2: Result := swFade;
-    WAIT_OBJECT_0 + 3..WAIT_OBJECT_0 + 2 + StreamChunkCount: Result := swReady;
+    WAIT_OBJECT_0 + 3:
+      if (StartPlayback = 0) and StreamDraining then
+        Result := swStopped
+      else
+        Result := swReady;
     WAIT_TIMEOUT: Result := swTimeout;
   else
     raise EGameDiagnosticException.Create('Waiting for music stream');
@@ -931,8 +889,8 @@ begin
     Buffer := FirstBuffer;
     while Buffer <> nil do
     begin
-      if Buffer.StreamEvents <> nil then
-        SetGameEvent(Buffer.StreamEvents[StopSlot]);
+      if Buffer.ShutdownEvent <> 0 then
+        SetGameEvent(Buffer.ShutdownEvent);
       Buffer := Buffer.Next;
     end;
   finally

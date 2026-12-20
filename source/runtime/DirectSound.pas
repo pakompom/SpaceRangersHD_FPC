@@ -50,6 +50,7 @@ type
   TDSPositionNotify = record
     Offset: Cardinal;
     EventHandle: TGameEventHandle;
+    StopPlayback: Boolean;
   end;
 
   IDirectSound = interface(IInterface)

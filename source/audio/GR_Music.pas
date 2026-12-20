@@ -82,7 +82,6 @@ uses
 
 const
   MusicChunkBytes = 2 * VorbisOutputBytesPerSecond;
-  MusicEndFadeThresholdBytes = $C800;
   VolumeTickMs = 100;
 
 type
@@ -203,13 +202,14 @@ end;
 
 procedure TMusicUnit.PlayStream;
 var
-  Intro, Ended, FadeAtNextChunk: Boolean;
+  Intro: Boolean;
   VolumeStep: Single;
   NextTick, NowTick: QWord;
   Timeout: Cardinal;
 begin
   Intro := (RequestedFileName = 'music\1c.dat') or (RequestedFileName = 'music\logo.dat') or (RequestedFileName = 'music\intro.dat');
-  if Intro then
+  // A mod can supply a cue shorter than the fade-in itself.
+  if Intro or Buffer.StreamDraining then
   begin
     Buffer.SetVolumeScale(1);
     VolumeStep := 0;
@@ -229,8 +229,6 @@ begin
     Lock.Leave;
   end;
   NextTick := GetTickCount64 + VolumeTickMs;
-  FadeAtNextChunk := False;
-  Ended := False;
   repeat
     // Keep the 100 ms ramp cadence even when chunk notifications arrive
     // between ticks. At full volume the worker only wakes for real events.
@@ -264,19 +262,8 @@ begin
         end;
       end;
       swReady:
-      begin
-        if Ended then
+        if not Buffer.WriteStream(swRefill, Decoder) then
           Exit;
-        // The decoder reads ahead. Preserve the final chunk of music when
-        // fading at EOF, while explicit fade requests interrupt immediately.
-        if FadeAtNextChunk and (VolumeStep >= 0) then
-        begin
-          VolumeStep := -0.1;
-          NextTick := GetTickCount64 + VolumeTickMs;
-        end;
-        Ended := not Buffer.WriteStream(swRefill, Decoder);
-        FadeAtNextChunk := not Intro and Stream.EndOfFile and (Stream.FillAvailable + Stream.ReadAvailable <= MusicEndFadeThresholdBytes);
-      end;
     end;
   until False;
 end;
@@ -306,7 +293,7 @@ begin
     try
       Clear;
     finally
-      // Short clips, invalid streams, cancellations and cleanup failures
+      // Empty clips, invalid streams, cancellations and cleanup failures
       // must also release a movie waiting for this specific attempt.
       SetGameEvent(Playback.Finished);
     end;
