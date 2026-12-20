@@ -238,8 +238,6 @@ type
     function AllocateObject: TEFilmObj;
     procedure RemoveObject(Obj: TEFilmObj);
     function ObjectCount: Integer;
-    function ObjToNom(Obj: TEFilmObj): Integer;
-    function FindObjectIndex(Obj: TEFilmObj): Integer;
     function NomToObj(Index: Integer): TEFilmObj;
     function ContainsObject(Obj: TEFilmObj): Boolean;
     function FindObject(const KindName: WideString; const GraphKey: WideString; ObjectId: Cardinal): TEFilmObj;
@@ -473,57 +471,6 @@ begin
     Entry := Entry.Next;
   end;
   Result := Count;
-end;
-
-function TEFilm.ObjToNom(Obj: TEFilmObj): Integer;
-var
-  Index: Integer;
-  Entry: TEFilmObj;
-begin
-  if Obj = nil then
-  begin
-    Result := FilmNullObjectIndex;
-    Exit
-  end;
-  Index := 0;
-  Entry := FirstObject;
-  while Entry <> nil do
-  begin
-    if Entry = Obj then
-    begin
-      Result := Index;
-      Exit
-    end;
-    Inc(Index);
-    Entry := Entry.Next;
-  end;
-  raise Exception.Create('Error in TEFilm.ObjToNom');
-  Result := -1; // Retained after the native raise.
-end;
-
-function TEFilm.FindObjectIndex(Obj: TEFilmObj): Integer;
-var
-  Index: Integer;
-  Entry: TEFilmObj;
-begin
-  if Obj = nil then
-  begin
-    Result := FilmNullObjectIndex;
-    Exit
-  end;
-  Index := 0;
-  Entry := FirstObject;
-  while Entry <> nil do
-  begin
-    if Entry = Obj then
-    begin
-      Result := Index;
-      Exit
-    end;
-    Inc(Index);
-    Entry := Entry.Next;
-  end;
-  Result := -1;
 end;
 
 function TEFilm.NomToObj(Index: Integer): TEFilmObj;
@@ -1339,6 +1286,40 @@ var
   I, Count: Integer;
   Data: TBufEC;
   ObjectIndex: Integer;
+  Slot, Mask: SizeUInt;
+  Numbers: array of record
+    Entry: TEFilmObj;
+    Number: Integer;
+  end;
+
+  // Commands refer to entries by pointer. ObjectId can repeat, and a removed
+  // weapon endpoint may no longer be safe to dereference.
+  function SlotFor(Entry: TEFilmObj): SizeUInt;
+  begin
+    Result := ((PtrUInt(Entry) shr 4) xor (PtrUInt(Entry) shr 17)) and Mask;
+    while (Numbers[Result].Entry <> nil) and (Numbers[Result].Entry <> Entry) do
+      Result := (Result + 1) and Mask;
+  end;
+
+  function FindObjectIndex(Entry: TEFilmObj): Integer;
+  var
+    Index: SizeUInt;
+  begin
+    if Entry = nil then
+      Exit(FilmNullObjectIndex);
+    Index := SlotFor(Entry);
+    if Numbers[Index].Entry = nil then
+      Exit(-1);
+    Result := Numbers[Index].Number;
+  end;
+
+  function ObjToNom(Entry: TEFilmObj): Integer;
+  begin
+    Result := FindObjectIndex(Entry);
+    if Result = -1 then
+      raise Exception.Create('Error in TEFilm.ObjToNom');
+  end;
+
 begin
   Buffer.Clear;
   Buffer.AddWideStringZ(SystemProcessName);
@@ -1364,10 +1345,23 @@ begin
     Data := DataBuffers[I];
     Buffer.AddBuffer(Data);
   end;
-  Buffer.AddWideChar(WideChar(ObjectCount));
+  // Number objects in file order once per save. Keep the linear-probe table
+  // at most half full so every lookup ends at a match or an empty slot.
+  Count := ObjectCount;
+  Buffer.AddWideChar(WideChar(Count));
+  Mask := 1;
+  while Mask < SizeUInt(Count) * 2 do
+    Mask := Mask * 2;
+  SetLength(Numbers, Mask);
+  Dec(Mask);
+  I := 0;
   Obj := FirstObject;
   while Obj <> nil do
   begin
+    Slot := SlotFor(Obj);
+    Numbers[Slot].Entry := Obj;
+    Numbers[Slot].Number := I;
+    Inc(I);
     Buffer.AddDWord(Obj.ObjectId);
     Buffer.AddWideStringZ(Obj.KindName);
     Buffer.AddWideStringZ(Obj.GraphKey);
