@@ -309,10 +309,10 @@ The HUD and radar scale independently of the camera zoom.
 - **Shop quotas.** `LegacyPlanetShopQuota` in `source/game/aPlanet.pas` replaces reads
   past the race table with explicit next-race/station accesses. All weapon subtypes
   share one stock bucket.
-- **Address-dependent item size.** `GetAverageItemSize` in `source/game/aConst.pas`
-  explicitly takes the cached food trade-name pointer's low 32 bits as a signed value
-  for custom weapons. Treasure hints in `source/game/aPlanet.pas` retain 32-bit
-  multiplication overflow. This historical quirk still depends on allocation addresses.
+- **Planet treasure hints.** The Analyzer uses each weapon's configured average
+  size in `source/game/aPlanet.pas`. For custom weapons, the original game reads
+  past the standard weapon table and uses a string address, so the same loot
+  can receive different ratings across launches. The loot itself is unchanged.
 - **Arcade exit shuffle.** `TfAB.ABSpaceBuild` in `source/arcade/ab_MainForm.pas`
   retains the zero-filled portal-count field and ten RNG calls per node. A declared
   `Exits[-1]` slot models the original stack overlap, initialized from map-center Y and

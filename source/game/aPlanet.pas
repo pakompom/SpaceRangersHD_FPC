@@ -5227,6 +5227,7 @@ var
   Index: Integer;
   Score: Double;
   Item: TItem;
+  Info: PWeaponInfo;
 begin
   if (OwnerId <> oiUninhabited) or (SurfaceLootEntries = nil) or (SurfaceLootEntries.Count = 0) then
   begin
@@ -5240,17 +5241,18 @@ begin
     if Item is TGoods then
       Score := Score + Item.Cost * aConst.GoodsMarket[Ord(Item.ItemType)].AveragePrice * 0.000001
     else if Item.ItemType in WeaponItemTypes then
-      // Original x86 IMUL keeps only the signed low 32 bits before FILD:
-      // October 2025 $77F9B0, August 2026 $794EAC. Force the same truncation
-      // on 64-bit targets, especially for the pointer-valued custom-weapon
-      // result from GetAverageItemSize; widening changes the treasure hint.
+    begin
+      // Custom weapons share one item type but each definition has its own
+      // average size. The original type lookup read past the standard table.
+      Info := TWeapon(Item).GetWeaponInfo;
       Score :=
           Score
-              + LongInt(Item.Cost * GetAverageItemSize(Item.ItemType))
+              + LongInt(Item.Cost * Info^.AverageSize)
                   / Math.Max(Item.Weight, 1)
                   * TEquipment(Item).GetLevel
-                  * TWeapon(Item).GetWeaponInfo^.TechLevel
-                  * 0.000025
+                  * Info^.TechLevel
+                  * 0.000025;
+    end
     else if Item.ItemType in [t_Hull..t_DefGenerator] then
       Score := Score + Item.Cost * GetAverageItemSize(Item.ItemType) / Math.Max(Item.Weight, 1) * Sqr(TEquipment(Item).GetLevel) * 0.000025
     else if Item is TMicroModule then
