@@ -66,6 +66,22 @@ then update the `vendor/fpc` submodule.
   destination before raw writes; see `TVarEC.PackAnsiString` in
   [`EC_Expression.pas`](source/script/EC_Expression.pas).
 
+## Checking simulation changes
+
+Measure turn calculation separately from loading, film playback and rendering.
+Run both builds from the same save with the same mods and settings. Include
+the player-star and galaxy jobs and their waits. Equipment selection costs
+vary with difficulty, and modded turns can spend much of their time resolving
+script names.
+
+For replay comparisons, disable chaotic random and set the same global
+`RandSeed` after loading. Missiles can use this stream even in that mode.
+Compare intermediate state as well as the final turn. A temporary difference
+can disappear by the end, and equal seeds can hide draws assigned to different
+objects. Account for script object addresses separately from scalar values.
+The normal save path can run scripts and mutate the world, so keep observation
+free of save side effects.
+
 ## Mobile UI
 
 Use `GameMobileUiEnabled` for layout and `GameWindowIsMobile` for Android or

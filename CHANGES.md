@@ -8,8 +8,9 @@ original behavior that the port preserves for compatibility.
 - **Compiler settings.** `source/GameOptions.inc` centralizes wrapping arithmetic,
   short-circuit Boolean evaluation and maximum field alignment, plus the FPC fork's
   `LEGACYPC24`, `DELPHIORDER` and `DELPHIINTEGER32` directives. These preserve
-  arithmetic boundaries and expression scheduling; optimization levels come from the
-  build configuration.
+  arithmetic boundaries and expression scheduling. `PC24COMPACT` shares rounding
+  helpers across call sites without changing where arithmetic rounds.
+  The build configuration selects the optimization level.
 - **Floating-point environment.** `source/GR_Main.pas` and `source/game/ThreadCalc.pas`
   use FPC's `Math` unit to select masked exceptions, nearest rounding and 24-bit x87
   precision. CPUs without selectable precision retain their native mode. SDL startup in
@@ -241,6 +242,26 @@ The HUD and radar scale independently of the camera zoom.
 | Text quests | Scrollable choices, compact toolbar and optional enlarged statistics | `TextQuestInterface.pas`, `TextFieldClass.pas`, `QuestArtwork.pas` |
 | Arcade | Larger controls and results independent of the battle view | `ab_MainForm.pas`, `ArcadeControls.java` |
 
+## Turn calculation
+
+- **Ship bonuses.** `TShip.GetTotalStatBonus` in `source/game/aShip.pas` skips
+  equipment that cannot contribute a bonus when the technology check is trivial.
+  Each query reads the current loadout. The hull still counts with its equipped
+  flag clear, and tranclucators can still use their owner's technology knowledge.
+- **NPC equipment.** Daily inventory selection already refreshes ship stats.
+  NPCs with no artefacts usually skip the second refresh. The original checks
+  still run when the artefact pass can inspect unusable weapons or an extra
+  hull can affect slot counts. Dominators score loose equipment once. Evaluating
+  an equipped weapon can trigger scripts, so both evaluations remain.
+- **Game scripts.** In `source/script/EC_Expression.pas`, an empty scope leaves
+  existing bindings intact, so `LinkAll` skips the entire traversal.
+  `CopyFromFast` stops looking for a jump destination once it finds the matching
+  instruction. Jumps outside the copied function keep their original targets.
+- **Missiles.** `source/game/aMissile.pas` skips irrelevant collision scans while
+  preserving target order and random draws. The overshoot delay uses the global
+  random stream even with chaotic random disabled. Matching galaxy and ship
+  seeds alone therefore cannot guarantee identical trajectories.
+
 ## Preserved gameplay quirks and targeted corrections
 
 - **Scripts.** Script planet-list sorts release their score cells,
@@ -250,14 +271,17 @@ The HUD and radar scale independently of the camera zoom.
 - **Custom weapon levels.** `SF_CreateCustomWeapon` explicitly keeps the low seven bits
   of the script level, matching the original executable. This avoids depending on Delphi's
   optimized subrange conversion; it is not a clamp to the usual eight equipment levels.
-- **Native correctness fixes.** Surface-loot clearing stays within its arrays while
-  explicitly retaining the original eight occupancy resets that affect duplicate
-  placement. Captain portraits retain native zero initialization and player exclusion;
-  government portraits keep the original selection when multiple candidates exist and
-  fall back to the first written face (or zero) for incomplete configurations. Satellite
-  markers wrap exact trajectory endpoints. Empty planet filters accept all planets, and named
-  state changes reject empty state lists. See `aPlanet.pas`, `aShip.pas`, `fPlanetNO.pas`
-  and `aScriptFun.pas`.
+- **Planet surface loot.** When moving duplicate items, `source/game/aPlanet.pas`
+  clears only the search's visited cells. Occupied cells stay reserved. This
+  matches the November 2026 Universe build. The original code writes eight bytes
+  past the array, so other Delphi builds can place loot differently depending
+  on stack layout.
+- **Native correctness fixes.** Captain portraits retain native zero initialization
+  and player exclusion. Government portraits keep the original selection when
+  multiple candidates exist and fall back to the first written face (or zero)
+  for incomplete configurations. Satellite markers wrap exact trajectory endpoints.
+  Empty planet filters accept all planets, and named state changes reject empty
+  state lists. See `aPlanet.pas`, `aShip.pas`, `fPlanetNO.pas` and `aScriptFun.pas`.
 - **Undefined UI and arcade values.** Buttons without normal artwork start sizing at
   zero. Unsupported CenterFill visual-center queries return zero before allocating or
   changing bounds, matching the drawing path's lack of CenterFill support. Arcade
