@@ -15,6 +15,8 @@ uses
   SE_Space;
 
 const
+  FighterSwarmGraphKey = 'Ruins.FighterSwarm';
+
   rsInitial = 0;
   rsIdle = 1;
   rsDisappearing = 2;

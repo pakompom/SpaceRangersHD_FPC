@@ -16032,7 +16032,7 @@ begin
   Target.InterceptorPassesRemaining := GetInterceptorPassCount;
   if Target.InterceptorGraphic = nil then
   begin
-    RetainSpaceObject(Target.InterceptorGraphic, CreateSpaceObjectByName('Ruins', 'Ruins.FighterSwarm'));
+    RetainSpaceObject(Target.InterceptorGraphic, CreateSpaceObjectByName('Ruins', FighterSwarmGraphKey));
     Target.InterceptorGraphic.SetPosition(Target.Position);
     Target.InterceptorGraphic.SetAngle(HeadingDegreesToByte(Target.MovementDirection));
     Target.InterceptorGraphic.SetAlpha(0);

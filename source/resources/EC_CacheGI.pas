@@ -298,9 +298,13 @@ begin
 end;
 
 procedure TCGiEC.LoadFromConfigBuffer(SourceBuffer: TBufEC; const LoadOption: WideString);
+const
+  GiMagic: array[0..3] of AnsiChar = ('g', 'i', #0, #0);
 begin
   if SourceBuffer.DataSize < SizeOf(TgiHeaderGR) then
     raise Exception.Create('Missing GI header');
+  if not CompareMem(SourceBuffer.Data, @GiMagic, SizeOf(GiMagic)) then
+    raise Exception.Create('Invalid GI signature');
   Image.TakeRawGiBuffer(SourceBuffer);
   Bounds := Image.GetBoundsRect;
   ApplyWideScreenLayoutFixups(CacheKey);
