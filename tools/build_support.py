@@ -24,7 +24,7 @@ DEPENDENCY_SOURCES = {
         "71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459",
     ),
     "xvid": (
-        "https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2",
+        "https://distfiles.macports.org/XviD/xvidcore-1.3.7.tar.bz2",
         "aeeaae952d4db395249839a3bd03841d6844843f5a4f84c271ff88f7aa1acff7",
     ),
     "zlib": (
