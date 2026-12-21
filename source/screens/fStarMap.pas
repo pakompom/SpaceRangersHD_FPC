@@ -7258,10 +7258,9 @@ begin
   Obj := SecondaryFilm.FirstObject;
   while Obj <> nil do
   begin
-    // The interceptor effect shares its target's ship ID and has no GI portrait of its own.
     if (Obj.SceneObject <> nil)
         and (Obj.SceneObject is TRuinsSE)
-        and (Obj.SceneObject.GraphKey <> FighterSwarmGraphKey)
+        and (Obj.SceneObject.GraphKey <> 'Ruins.FighterSwarm')
         and Obj.SceneObject.HitTestCursor then
     begin
       Result := Obj.SceneObject;
@@ -8028,7 +8027,7 @@ begin
             if (FilmObject.SceneObject.GraphKey <> 'Ruins.Blazer')
                 and (FilmObject.SceneObject.GraphKey <> 'Ruins.Keller')
                 and (FilmObject.SceneObject.GraphKey <> 'Ruins.Terron')
-                and (FilmObject.SceneObject.GraphKey <> FighterSwarmGraphKey) then
+                and (FilmObject.SceneObject.GraphKey <> 'Ruins.FighterSwarm') then
             begin
               Ship := Snapshot.FindShip(FilmObject.ObjectId);
               if Ship <> nil then

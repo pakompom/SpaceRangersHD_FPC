@@ -273,17 +273,14 @@ var
   Image: TCGiEC;
 begin
   Control := TCGiControlEC.Create;
+  Control.SetCacheKey(GiPath);
+  Image := AcquireCachedGi(Control);
   try
-    Control.SetCacheKey(GiPath);
-    Image := AcquireCachedGi(Control);
-    try
-      Image.DecodeToGraphBuf(Destination);
-    finally
-      Control.Release;
-    end;
+    Image.DecodeToGraphBuf(Destination);
   finally
-    Control.Free;
+    Control.Release;
   end;
+  Control.Free;
 end;
 
 end.
