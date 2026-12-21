@@ -18,6 +18,11 @@ from pathlib import Path, PureWindowsPath
 from targets import ROOT, BuildConfig
 
 DEPENDENCY_SOURCES = {
+    "sdl2": (
+        "https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-2.32.10",
+        "001738b610b42a8f8badfd6af3402f0a1a8601034adef0b8c702dd2b1951dc1b"
+        "71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459",
+    ),
     "xvid": (
         "https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2",
         "aeeaae952d4db395249839a3bd03841d6844843f5a4f84c271ff88f7aa1acff7",
@@ -400,14 +405,17 @@ def dependency_archive(name: str) -> Path:
     url, checksum = DEPENDENCY_SOURCES[name]
     downloads = ROOT / ".local/downloads"
     downloads.mkdir(parents=True, exist_ok=True)
-    archive = downloads / url.rsplit("/", 1)[1]
-    if not archive.is_file():
-        partial = archive.with_suffix(archive.suffix + ".partial")
-        print(f"Downloading {url}", flush=True)
-        urllib.request.urlretrieve(url, partial)
-        partial.replace(archive)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
-        raise RuntimeError(f"Dependency checksum mismatch: {archive}")
+    # The SDL codeload URL ends in a tag. Keep the ZIP name and SHA512 pin used by CMake.
+    archive = downloads / ("SDL2.zip" if name == "sdl2" else url.rsplit("/", 1)[1])
+    digest = hashlib.sha512 if name == "sdl2" else hashlib.sha256
+    if archive.is_file() and digest(archive.read_bytes()).hexdigest() == checksum:
+        return archive
+    partial = archive.with_suffix(archive.suffix + ".partial")
+    print(f"Downloading {url}", flush=True)
+    urllib.request.urlretrieve(url, partial)
+    if digest(partial.read_bytes()).hexdigest() != checksum:
+        raise RuntimeError(f"Dependency checksum mismatch: {partial}")
+    partial.replace(archive)
     return archive
 
 
@@ -519,10 +527,17 @@ def build_native(
         if any(option.startswith("-DCMAKE_C_FLAGS_RELEASE=") for option in options)
         else ["-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG"]
     )
+    sdl_flags = []
+    if config.target in ("win32", "win64", "android", "ios", "ios-simulator", "wasm"):
+        sdl_flags = [
+            f"-DSDL2_ARCHIVE={dependency_archive('sdl2').as_posix()}",
+            f"-DSDL2_SHA512={DEPENDENCY_SOURCES['sdl2'][1]}",
+        ]
     compiler_changed = configure_native(work, directory, [
         *(["emcmake"] if wasm else []),
         "cmake", "-S", ROOT / "native", "-B", directory, f"-DCMAKE_BUILD_TYPE={configuration}",
         f"-DXVID_SRC={dependency_source('xvid').as_posix()}/src",
+        *sdl_flags,
         "-DRANGERS_MATRIX=" + ("ON" if config.matrix else "OFF"),
         *release_flags,
         *options,

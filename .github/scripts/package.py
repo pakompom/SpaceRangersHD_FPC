@@ -86,6 +86,8 @@ def package_sources(destination: Path) -> None:
     """Export the release commit and its pinned trees, never the runner's working files."""
     revision = git("rev-parse", "HEAD")
     name = "SpaceRangersHD-Source"
+    # Resolve the pinned downloads before writing the archive, even without a native build.
+    downloads = [dependency_archive(key) for key in DEPENDENCY_SOURCES]
     with tarfile.open(destination / f"{name}.tar.gz", "w:gz", compresslevel=6) as archive:
         for path in ("", "native/matrix", "vendor/fpc"):
             tree = git("rev-parse", f"{revision}:{path}") if path else revision
@@ -98,9 +100,6 @@ def package_sources(destination: Path) -> None:
                 if export.wait():
                     raise RuntimeError(f"Failed to export {path or name} at {tree}")
 
-        # Only the original source downloads belong here. The cache also holds SDK binaries.
-        downloads = [ROOT / ".local/downloads/SDL2.zip"]
-        downloads.extend(dependency_archive(key) for key in DEPENDENCY_SOURCES)
         for path in downloads:
             archive.add(path, arcname=f"{name}/.local/downloads/{path.name}")
 

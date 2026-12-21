@@ -73,15 +73,14 @@ if(ANDROID
     set(SDL_PATCH_COMMAND "")
   endif()
   set(SDL_SOURCE_DIR "${CMAKE_BINARY_DIR}/_deps/sdl2-${SDL_PATCH_HASH}-src")
+  if(NOT EXISTS "${SDL2_ARCHIVE}" OR NOT SDL2_SHA512)
+    message(FATAL_ERROR "Set SDL2_ARCHIVE and SDL2_SHA512 or use tools/build.py")
+  endif()
   FetchContent_Declare(
     SDL2
     SOURCE_DIR "${SDL_SOURCE_DIR}"
-    # Keep the pristine archive for release sources, before platform patches.
-    DOWNLOAD_DIR "${RANGERS_SOURCE_ROOT}/.local/downloads"
-    DOWNLOAD_NAME SDL2.zip
-    URL https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-2.32.10
-    URL_HASH
-      SHA512=001738b610b42a8f8badfd6af3402f0a1a8601034adef0b8c702dd2b1951dc1b71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459
+    URL "${SDL2_ARCHIVE}"
+    URL_HASH "SHA512=${SDL2_SHA512}"
     PATCH_COMMAND ${SDL_PATCH_COMMAND})
   set(SDL_TEST
       OFF
