@@ -396,12 +396,8 @@ def copy_if_changed(source: Path, destination: Path) -> bool:
     return True
 
 
-def dependency_source(name: str) -> Path:
+def dependency_archive(name: str) -> Path:
     url, checksum = DEPENDENCY_SOURCES[name]
-    # Keep the path already recorded in existing Android CMake caches.
-    source = ROOT / ".local/android-sources" / f"{name}-{checksum[:12]}"
-    if (source / ".complete").is_file():
-        return source
     downloads = ROOT / ".local/downloads"
     downloads.mkdir(parents=True, exist_ok=True)
     archive = downloads / url.rsplit("/", 1)[1]
@@ -412,6 +408,16 @@ def dependency_source(name: str) -> Path:
         partial.replace(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         raise RuntimeError(f"Dependency checksum mismatch: {archive}")
+    return archive
+
+
+def dependency_source(name: str) -> Path:
+    _, checksum = DEPENDENCY_SOURCES[name]
+    # Keep the path already recorded in existing Android CMake caches.
+    source = ROOT / ".local/android-sources" / f"{name}-{checksum[:12]}"
+    if (source / ".complete").is_file():
+        return source
+    archive = dependency_archive(name)
     source.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive) as contents:
         for member in contents.getmembers():
@@ -428,15 +434,14 @@ def package_licenses(config: BuildConfig) -> dict[str, Path]:
     root = config.root
     licenses = {
         "spacerangershd-fpc-fixes.txt": root / "licenses/spacerangershd-fpc-fixes.txt",
-        "Xvid.txt": dependency_source("xvid") / "LICENSE",
+        "GPL-2.0.txt": dependency_source("xvid") / "LICENSE",
         "OKGF.txt": root / "native/okgf/LICENSE",
         "FPC.txt": root / "vendor/fpc/rtl/COPYING.FPC",
         "FPC-LGPL.txt": root / "vendor/fpc/rtl/COPYING.txt",
         "paszlib.txt": root / "vendor/fpc/packages/paszlib/readme.txt",
     }
     if config.matrix:
-        licenses["MatrixGame.txt"] = root / "native/matrix/LICENSE"
-        licenses["Sokol.txt"] = root / "vendor/sokol/LICENSE"
+        licenses["Sokol.txt"] = root / "native/matrix/ThirdParty/sokol/LICENSE"
     if config.target in ("android", "win32", "win64"):
         licenses["jpeg.txt"] = dependency_source("jpeg") / "LICENSE.md"
         licenses["jpeg-IJG.txt"] = dependency_source("jpeg") / "README.ijg"

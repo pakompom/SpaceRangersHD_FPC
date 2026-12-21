@@ -11,6 +11,8 @@ Development uses AI assistance through Codex.
 decodes and processes images through `GR_Native`. Keep texture uploads and disposal on the render
 thread. During planetary battles, [MatrixGame](native/matrix/README.md)
 receives raw SDL input and runs its own frame loop on the shared display.
+Commit engine changes in [MatrixGame](https://github.com/pakompom/MatrixGame),
+then stage `native/matrix` here to pin that revision.
 
 - Keep [MatrixSession.pas](source/game/MatrixSession.pas) in sync with the
   [SDL2 runtime](native/matrix/MatrixGame/Hosted/SDL2/Runtime.hpp) and
@@ -18,7 +20,7 @@ receives raw SDL input and runs its own frame loop on the shared display.
   Check the API version, record layout, string encoding and calling convention.
 - Regenerate shader headers for `native/gpu/screen.glsl` and
   `native/matrix/MatrixLib/Render/Battle.glsl` with the
-  [pinned shader compiler](vendor/sokol/README.md).
+  [pinned shader compiler](native/matrix/ThirdParty/sokol/README.md).
 - To test drawing without game assets, run
   `cmake --build <build-dir>/native --target sr_gpu_test` after a desktop
   build. Replace `<build-dir>` with the profile directory, such as

@@ -17,10 +17,13 @@ It is not affiliated with the game's developers or publisher.
   behavior and script interface.
 - Image processing and decoding incorporate code from [OKGF](https://github.com/pakompom/okgf)
   under its [MIT license](native/okgf/LICENSE).
-- Planetary battles use [MatrixGame](https://github.com/pakompom/MatrixGame)
-  under [GNU GPL v2 or later](native/matrix/LICENSE).
+- Planetary battles use [MatrixGame](https://github.com/pakompom/MatrixGame),
+  © 2012 Elemental Games, Katauri Interactive and CHK-Games, with changes
+  from [murgesku](https://github.com/murgesku/MatrixGame),
+  [vladislavrv](https://github.com/vladislavrv/MatrixGame) and the FPC port
+  contributors, under [GNU GPL v2 or later](native/matrix/LICENSE).
 - The shared renderer uses [sokol_gfx](https://github.com/floooh/sokol), under
-  its [zlib license](vendor/sokol/LICENSE).
+  its [zlib license](native/matrix/ThirdParty/sokol/LICENSE).
 - Windowing, input, audio and fallback rendering use [SDL](https://libsdl.org/), under its zlib license.
 - Ogg/Vorbis audio decoding: [Xiph.Org libraries](https://xiph.org/), under BSD-style licenses.
 - AVI video decoding uses [Xvid 1.3.7](https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2)
@@ -34,6 +37,13 @@ It is not affiliated with the game's developers or publisher.
   [rushellxyz/SpaceRangersHD_FPC](https://github.com/rushellxyz/SpaceRangersHD_FPC),
   under the same [MIT license](LICENSE).
 
-The [MIT license](LICENSE) covers custom additions and modifications made for
-this port. The recovered game and third-party components retain their original
-notices and license terms.
+## Native library and sources
+
+The combined `sr_gpu` library (`sr_gpu.dll` or `libsr_gpu.so`) is distributed
+under GNU GPL v2 or later. The [MIT license](LICENSE) covers original port
+contributions. The recovered game and third-party components retain their
+respective notices and terms.
+
+For the matching source and build scripts, download **SpaceRangersHD-Source.tar.gz**
+from the [same release](https://github.com/pakompom/SpaceRangersHD_FPC/releases)
+as your binary. GitHub's automatic source archives omit the submodule contents.

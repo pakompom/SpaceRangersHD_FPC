@@ -1,8 +1,16 @@
 License scope
 
-The MIT license below applies to custom additions and modifications made for
-this FPC port. The underlying game decompilation and third-party components
-retain their existing terms. See NOTICE.md for attribution.
+The combined sr_gpu library is distributed under the GNU General Public
+License, version 2 or (at your option) any later version. It includes Xvid
+and, in builds with planetary battles, MatrixGame. It comes WITHOUT ANY
+WARRANTY, including the implied warranties of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See licenses/GPL-2.0.txt in binary packages or
+native/matrix/LICENSE in the source distribution.
+
+The MIT license below applies to original contributions to this FPC port,
+including independently authored renderer code. It grants no rights to
+the recovered game code or third-party components. Modified MatrixGame
+sources remain under GPL version 2 or later. See NOTICE.md for credits.
 
 MIT License
 

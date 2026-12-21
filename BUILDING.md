@@ -20,8 +20,15 @@ Linux and macOS builds use the host CPU: x86_64 or AArch64. x86_64 requires x86-
 
 ## Build and run
 
-From the repository root, run `git submodule update --init --recursive` once
-after cloning. On Windows, continue with the [PowerShell setup](#windows).
+After cloning or updating the repository, run `git submodule update --init --recursive`
+from its root to check out the pinned MatrixGame and Free Pascal revisions.
+
+If you downloaded **SpaceRangersHD-Source.tar.gz** from a release, skip the Git
+step. The archive contains both submodules and the original SDL2 and codec
+downloads in `.local/downloads/`. Keep that directory when extracting. You
+still need the toolchain and system libraries for your target.
+
+On Windows, continue with the [PowerShell setup](#windows).
 On Linux and macOS, build and run with the following commands.
 
 ```sh

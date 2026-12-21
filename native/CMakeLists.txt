@@ -76,6 +76,9 @@ if(ANDROID
   FetchContent_Declare(
     SDL2
     SOURCE_DIR "${SDL_SOURCE_DIR}"
+    # Keep the pristine archive for release sources, before platform patches.
+    DOWNLOAD_DIR "${RANGERS_SOURCE_ROOT}/.local/downloads"
+    DOWNLOAD_NAME SDL2.zip
     URL https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-2.32.10
     URL_HASH
       SHA512=001738b610b42a8f8badfd6af3402f0a1a8601034adef0b8c702dd2b1951dc1b71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459
@@ -142,6 +145,9 @@ endif()
 target_link_libraries(sr_gpu PRIVATE sr_image sr_video)
 
 if(RANGERS_MATRIX)
+  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/matrix/MatrixGame/Hosted/CMakeLists.txt")
+    message(FATAL_ERROR "Initialize MatrixGame with git submodule update --init native/matrix")
+  endif()
   if(NOT TARGET SDL2::SDL2)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2>=2.26)
