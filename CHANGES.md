@@ -361,9 +361,14 @@ The HUD and radar scale independently of the camera zoom.
 ## Optional native mods
 
 - **Utility Functions Pack.** The original mod's script functions work across
-  platforms through `source/mods/UtilityFunctionsPack.pas`, retaining DLL behavior
-  and saved import names. String results preserve Unicode beyond the original
-  game's ANSI codepage. Its configuration and script resources are still required.
+  platforms through `source/mods/UtilityFunctionsPack.pas`, retaining saved import
+  names. Older packs can import `Exponent` and `GetGalaxyGenerationSeed`.
+  Universe Redux adds nine functions for planet text quests, quest targets,
+  star events, planetary battles and ship kills. Shared functions retain standard
+  UFP behavior. In particular, `SetPlanetOrbitProbe` rejects occupied orbits
+  even though Redux allows them. As in UFP 2.2.2, `OpenExternalLink` preserves
+  Unicode in URLs and local paths. The port also preserves Unicode when copying
+  text to the clipboard. The mod's configuration and scripts are still required.
 - **AutoSearch.** `source/mods/AutoSearch.pas` provides the original mod's equipment
   search across platforms, preserving filter behavior and result order. Its
   configuration and script resources are still required.

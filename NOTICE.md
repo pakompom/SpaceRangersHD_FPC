@@ -11,7 +11,10 @@ It is not affiliated with the game's developers or publisher.
   [SpaceRangersHD_decomp at `cd488c5`](https://github.com/pakompom/SpaceRangersHD_decomp/tree/cd488c5be075beec9e97e54c2dd92a7ff8e5b1a7).
 - Utility Functions Pack compatibility: KIaxons' [Utility-Functions-Pack](https://github.com/KIaxons/Utility-Functions-Pack),
   version 2.2.1, reference revision `b24d0fd`. The native Pascal implementation
-  follows the reference source and the distributed DLL's script interface.
+  follows the reference source and the script interface of the
+  [distributed 2.2.2 DLL](https://github.com/space-rangers-mods-museum/UtilityFunctionsPack__uni/releases/tag/v1.0.0).
+  Additional bindings follow the [legacy UFP 1.5.016 source](https://github.com/denballakh/SR-Mods/blob/8ac10a71e9dfc99602f0b91ef37b3c9d074b69ff/src/UtilityFunctionsPack/main.cpp)
+  and the [Universe Redux UFP extensions](https://github.com/MarshalskaRokossovsky/Universe-Redux/blob/b590d8949324e25c91470845d1cacca902ea2c19/Tweaks/UtilityFunctionsPack/Source/CustomFunctions/dllmain.cpp#L449-L646).
 - AutoSearch compatibility: ExpAutoSearch by uhanich, 100kg, and Klaxons.
   The native Pascal implementation follows the distributed AutoSearch.dll's
   behavior and script interface.

@@ -7,7 +7,7 @@ unit UtilityFunctionsPack;
 {$EXCESSPRECISION OFF}
 {$DELPHIORDER OFF}
 
-// Native implementation of UtilityFunctions.dll 2.2.1. All mod-specific state
+// Native UFP 2.2.1 plus legacy and Universe Redux exports. All mod-specific state
 // and behavior live here; the host only registers the library and forwards
 // galaxy teardown/capital recalculation. No Win32 object layouts or DLL ABI.
 interface
@@ -36,6 +36,7 @@ uses
   aGalaxyStruct,
   aPlanet,
   aShip,
+  aNormalShip,
   aItem,
   aPlayer,
   aScript,
@@ -110,6 +111,13 @@ begin
   if not (Obj is TPlanet) then
     UtilityError('Expected planet');
   Result := TPlanet(Obj);
+end;
+
+function UtilityStar(Value: TVarEC): TStar;
+begin
+  Result := TStar(UtilityObject(Value.GetDword));
+  if not (Result is TStar) then
+    UtilityError('Expected star');
 end;
 
 function UtilityBinding(Ship: TShip): TScriptShip;
@@ -329,6 +337,13 @@ end;
 procedure SF_UFP_GetObjectGenerationSeed(av: array of TVarEC; code: TCodeEC);
 begin
   av[0].SetInt(Integer(UtilitySeed(TObject(av[1].GetDword), True)^));
+end;
+
+// UFP 1.x takes no object argument and always reads the galaxy's initial seed.
+procedure SF_UFP_GetGalaxyGenerationSeed(av: array of TVarEC; code: TCodeEC);
+begin
+  UtilityRequireGalaxy;
+  av[0].SetInt(Integer(Galaxy.GenerationSeed));
 end;
 
 procedure SF_UFP_GetObjectSeed(av: array of TVarEC; code: TCodeEC);
@@ -1393,9 +1408,7 @@ var
   I, J, Marks: Integer;
   Text: WideString;
 begin
-  Star := TStar(UtilityObject(av[1].GetDword));
-  if not (Star is TStar) then
-    UtilityError('Expected star');
+  Star := UtilityStar(av[1]);
   Text := '';
   for I := 0 to Galaxy.Scripts.Count - 1 do
   begin
@@ -1927,6 +1940,151 @@ begin
   av[0].SetInt(Ord(OpenGameURL(UtilityDllText(av[1].GetString))));
 end;
 
+// Universe Redux UFP extensions (MarshalskaRokossovsky/Universe-Redux b590d89,
+// Tweaks/UtilityFunctionsPack/Source/CustomFunctions/dllmain.cpp).
+procedure SF_UFP_PlanetTextQuestId(av: array of TVarEC; code: TCodeEC);
+begin
+  av[0].SetInt(UtilityPlanet(av[1]).TextQuestId);
+end;
+
+procedure SF_UFP_SetPlanetTextQuestId(av: array of TVarEC; code: TCodeEC);
+begin
+  UtilityPlanet(av[1]).TextQuestId := av[2].GetInt;
+end;
+
+type
+  PReduxQuestTarget = ^TShip;
+
+function ReduxQuestTarget(Player: TPlayer; Kind: Integer): PReduxQuestTarget;
+begin
+  case Kind of
+    0: Result := @Player.QuestTargetKillShip;
+    1: Result := @Player.QuestTargetDefendShip;
+  else
+    UtilityError('Invalid quest target kind');
+    Result := nil;
+  end;
+end;
+
+function ReduxLiveShip(Ship: TShip): Boolean;
+var
+  I: Integer;
+begin
+  // Redux only counts ships in a star's ship list. A ship in transit can
+  // still be allocated. Compare addresses without dereferencing a stale target.
+  Result := False;
+  if not IsLiveGameObject(Ship) or (Galaxy.Stars = nil) then
+    Exit;
+  for I := 0 to Galaxy.Stars.Count - 1 do
+    if UtilityListContains(TStar(Galaxy.Stars[I]).Ships, Ship) then
+      Exit(True);
+end;
+
+procedure SF_UFP_GetPlayerQuestTarget(av: array of TVarEC; code: TCodeEC);
+var
+  Target: PReduxQuestTarget;
+begin
+  Target := ReduxQuestTarget(UtilityPlayer, av[1].GetInt);
+  if not ReduxLiveShip(Target^) then
+    Target^ := nil;
+  av[0].SetDword(PtrUInt(Target^));
+end;
+
+procedure SF_UFP_SetPlayerQuestTarget(av: array of TVarEC; code: TCodeEC);
+var
+  Player: TPlayer;
+  Target: PReduxQuestTarget;
+  Ship: TShip;
+begin
+  Player := UtilityPlayer;
+  Target := ReduxQuestTarget(Player, av[1].GetInt);
+  Ship := TShip(av[2].GetDword);
+  if (Ship = Player) or not ReduxLiveShip(Ship) then
+    Ship := nil;
+  Target^ := Ship;
+  av[0].SetInt(Ord(Ship <> nil));
+end;
+
+procedure SF_UFP_GetStarEventTurn(av: array of TVarEC; code: TCodeEC);
+var
+  Star: TStar;
+begin
+  Star := UtilityStar(av[1]);
+  case av[2].GetInt of
+    0: av[0].SetInt(Star.LastDominatorPresenceTurn);
+    1: av[0].SetInt(Star.LastPiratePresenceTurn);
+    2: av[0].SetInt(Star.LastLiberationRewardsTurn);
+  else
+    UtilityError('Invalid star event kind');
+  end;
+end;
+
+procedure SF_UFP_GetPlayerPlanetBattleStat(av: array of TVarEC; code: TCodeEC);
+var
+  Player: TPlayer;
+begin
+  Player := UtilityPlayer;
+  case av[1].GetInt of
+    0: av[0].SetInt(Player.PlanetBattles);
+    1: av[0].SetInt(Player.LastPlanetBattleTurn);
+    2: av[0].SetInt(Ord(Player.DeclinePlanetBattleOffers));
+  else
+    UtilityError('Invalid planet battle statistic');
+  end;
+end;
+
+procedure SF_UFP_SetPlayerPlanetBattleStat(av: array of TVarEC; code: TCodeEC);
+var
+  Player: TPlayer;
+  Value: Integer;
+begin
+  Player := UtilityPlayer;
+  Value := av[2].GetInt;
+  case av[1].GetInt of
+    0: Player.PlanetBattles := Value;
+    1: Player.LastPlanetBattleTurn := Value;
+    2: Player.DeclinePlanetBattleOffers := Value <> 0;
+  else
+    UtilityError('Invalid planet battle statistic');
+  end;
+end;
+
+function ReduxSystemKills(Ship: TShip; Kind: Integer): PWord;
+begin
+  if (Kind < 0) or (Kind > 3) then
+    UtilityError('Invalid system kill kind');
+  UtilityRequireGalaxy;
+  if not IsLiveGameObject(Ship) or not (Ship is TNormalShip) or not (Ship.TypeId in [stRanger..stWarrior]) then
+    Exit(nil);
+  case Kind of
+    0: Result := @TNormalShip(Ship).CurrentSystemKills.Normal;
+    1: Result := @TNormalShip(Ship).CurrentSystemKills.Dominator;
+    2: Result := @TNormalShip(Ship).CurrentSystemKills.Pirate;
+  else
+    Result := @TNormalShip(Ship).CurrentSystemKills.Custom;
+  end;
+end;
+
+procedure SF_UFP_GetShipSystemKills(av: array of TVarEC; code: TCodeEC);
+var
+  Kills: PWord;
+begin
+  Kills := ReduxSystemKills(TShip(av[1].GetDword), av[2].GetInt);
+  if Kills = nil then
+    av[0].SetInt(-1)
+  else
+    av[0].SetInt(Kills^);
+end;
+
+procedure SF_UFP_SetShipSystemKills(av: array of TVarEC; code: TCodeEC);
+var
+  Kills: PWord;
+begin
+  Kills := ReduxSystemKills(TShip(av[1].GetDword), av[2].GetInt);
+  if Kills <> nil then
+    Kills^ := EnsureRange(av[3].GetInt, 0, High(Word));
+end;
+
 procedure ResetUtilityFunctionsPack;
 begin
   SetLength(UtilityNearbyShips, 0);
@@ -1989,6 +2147,22 @@ begin
   RegisterExport('str,TrimNumbers,str', @SF_UFP_TrimNumbers);
   RegisterExport('void,UtilityFunctionsLibInit,dword', @SF_UFP_UtilityFunctionsLibInit);
   RegisterExport('int,GetObjectSeed,dword', @SF_UFP_GetObjectSeed);
+
+  // Legacy UFP 1.x imports.
+  RegisterExport('float,Exponent,float,float', @SF_UFP_Power);
+  RegisterExport('int,GetGalaxyGenerationSeed', @SF_UFP_GetGalaxyGenerationSeed);
+
+  // Universe Redux UFP extensions. Shared names retain standard UFP behavior,
+  // including the occupied-orbit check in SetPlanetOrbitProbe.
+  RegisterExport('int,PlanetTextQuestId,dword', @SF_UFP_PlanetTextQuestId);
+  RegisterExport('void,SetPlanetTextQuestId,dword,int', @SF_UFP_SetPlanetTextQuestId);
+  RegisterExport('dword,GetPlayerQuestTarget,int', @SF_UFP_GetPlayerQuestTarget);
+  RegisterExport('int,SetPlayerQuestTarget,int,dword', @SF_UFP_SetPlayerQuestTarget);
+  RegisterExport('int,GetStarEventTurn,dword,int', @SF_UFP_GetStarEventTurn);
+  RegisterExport('int,GetPlayerPlanetBattleStat,int', @SF_UFP_GetPlayerPlanetBattleStat);
+  RegisterExport('void,SetPlayerPlanetBattleStat,int,int', @SF_UFP_SetPlayerPlanetBattleStat);
+  RegisterExport('int,GetShipSystemKills,dword,int', @SF_UFP_GetShipSystemKills);
+  RegisterExport('void,SetShipSystemKills,dword,int,int', @SF_UFP_SetShipSystemKills);
 end;
 
 initialization
